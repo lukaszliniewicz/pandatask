@@ -1,0 +1,212 @@
+{
+  "task_private_note_update": {
+    "method": "POST",
+    "path": "/tasks/12/private-note",
+    "query": {},
+    "body": {
+      "content": "<p>Private</p>",
+      "share_with_assignees": true,
+      "share_with_supervisors": false,
+      "expected_version": 4
+    },
+    "idempotencyKey": null
+  },
+  "task_checklist_update": {
+    "method": "POST",
+    "path": "/tasks/12/checklist",
+    "query": {},
+    "body": {
+      "expected_version": 3,
+      "items": []
+    },
+    "idempotencyKey": "checklist-diff-1"
+  },
+  "task_set_schedule": {
+    "method": "PATCH",
+    "path": "/tasks/12",
+    "query": {},
+    "body": {
+      "start_date": "",
+      "deadline": ""
+    },
+    "idempotencyKey": null
+  },
+  "task_recurrence_get": {
+    "method": "GET",
+    "path": "/tasks/12/recurrence",
+    "query": {
+      "limit": "10",
+      "before_sequence": "3"
+    },
+    "body": null,
+    "idempotencyKey": null
+  },
+  "task_time_log": {
+    "method": "POST",
+    "path": "/users/me/work-entries",
+    "query": {},
+    "body": {
+      "title": "Focused",
+      "notes": "Details",
+      "activity_type": "deep_work",
+      "work_date": "2026-09-20",
+      "duration_seconds": 600,
+      "capacity": "volunteer",
+      "allocations": [
+        {
+          "task_id": 12,
+          "seconds": 600
+        }
+      ]
+    },
+    "idempotencyKey": "time-log-diff-1"
+  },
+  "work_log": {
+    "method": "POST",
+    "path": "/users/me/work-entries",
+    "query": {},
+    "body": {
+      "title": "Split",
+      "notes": "Details",
+      "activity_type": "deep_work",
+      "work_date": "2026-09-20",
+      "duration_seconds": 3600,
+      "capacity": "volunteer",
+      "allocations": [
+        {
+          "task_id": 12,
+          "seconds": 1800
+        },
+        {
+          "board_name": "group_42",
+          "seconds": 900
+        }
+      ]
+    },
+    "idempotencyKey": "work-log-diff-1"
+  },
+  "work_update": {
+    "method": "PATCH",
+    "path": "/work-entries/5",
+    "query": {},
+    "body": {
+      "capacity": null,
+      "allocations": []
+    },
+    "idempotencyKey": "work-update-diff-1"
+  },
+  "work_list": {
+    "method": "GET",
+    "path": "/users/me/work-entries",
+    "query": {
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "search": "weekly review",
+      "activity_type": "research",
+      "capacity": "volunteer",
+      "kind": "entry",
+      "board_name": "group_42",
+      "project_id": "19",
+      "category_id": "8",
+      "sort_by": "duration_seconds",
+      "order": "desc",
+      "limit": "25",
+      "offset": "5"
+    },
+    "body": null,
+    "idempotencyKey": null
+  },
+  "work_report": {
+    "method": "GET",
+    "path": "/users/me/work-report",
+    "query": {
+      "period": "custom",
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "search": "weekly review",
+      "activity_type": "research",
+      "capacity": "volunteer",
+      "kind": "entry",
+      "board_name": "group_42",
+      "project_id": "19",
+      "category_id": "8",
+      "breakdown_sort_by": "name",
+      "breakdown_order": "asc"
+    },
+    "body": null,
+    "idempotencyKey": null
+  },
+  "work_log_sharing_get": {
+    "method": "GET",
+    "path": "/users/me/work-log-sharing",
+    "query": {},
+    "body": null,
+    "idempotencyKey": null
+  },
+  "work_log_sharing_update": {
+    "method": "PUT",
+    "path": "/users/me/work-log-sharing",
+    "query": {},
+    "body": {
+      "group_ids": [
+        42,
+        43
+      ]
+    },
+    "idempotencyKey": "sharing-replace-1"
+  },
+  "group_work_logs": {
+    "method": "GET",
+    "path": "/groups/42/work-logs",
+    "query": {
+      "period": "custom",
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30"
+    },
+    "body": null,
+    "idempotencyKey": null
+  },
+  "group_work_log": {
+    "method": "GET",
+    "path": "/groups/42/work-logs/11",
+    "query": {
+      "period": "custom",
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "search": "weekly review",
+      "activity_type": "research",
+      "capacity": "volunteer",
+      "kind": "entry",
+      "board_name": "group_42",
+      "project_id": "19",
+      "category_id": "8",
+      "sort_by": "work_date",
+      "order": "asc",
+      "limit": "20",
+      "offset": "10",
+      "include_report": "false"
+    },
+    "body": null,
+    "idempotencyKey": null
+  },
+  "group_work_report": {
+    "method": "GET",
+    "path": "/groups/42/work-logs/11/report",
+    "query": {
+      "period": "custom",
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "search": "weekly review",
+      "activity_type": "research",
+      "capacity": "volunteer",
+      "kind": "entry",
+      "board_name": "group_42",
+      "project_id": "19",
+      "category_id": "8",
+      "breakdown_sort_by": "name",
+      "breakdown_order": "asc"
+    },
+    "body": null,
+    "idempotencyKey": null
+  }
+}

@@ -1,0 +1,327 @@
+@use "../base/variables" as *;
+
+.pandat69-kanban-board {
+	display: flex;
+	gap: 12px;
+	width: 100%;
+	overflow-x: auto;
+	scroll-snap-type: x proximity;
+	scrollbar-width: auto;
+	padding: 10px 0;
+}
+
+.pandat69-kanban-column {
+	flex: 1 0 240px;
+	min-width: 0;
+	max-width: none;
+	scroll-snap-align: start;
+	background-color: transparent;
+	border-radius: $border-radius;
+	display: flex;
+	flex-direction: column;
+	max-height: calc(80vh - 40px);
+}
+
+.pandat69-kanban-column-head {
+	border-bottom: 1px solid var(--pandatask-color-border);
+	flex-shrink: 0;
+}
+
+.pandat69-kanban-column-title {
+	padding: 12px 15px;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	color: var(--pandatask-color-muted);
+	margin: 0;
+	text-align: left;
+}
+
+.pandat69-kanban-column-title:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: -2px;
+}
+
+/* The column jump select is only offered where columns scroll. */
+.pandat69-kanban-go-to-column {
+	display: none;
+}
+
+/* Wide containers: five columns fit side by side without scrolling. */
+@container pandatask-board (min-width: 1024px) {
+
+	.pandat69-kanban-column {
+		flex: 1 1 0;
+	}
+}
+
+/* Narrow containers: columns scroll-snap one at a time. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-kanban-board {
+		scroll-snap-type: x mandatory;
+	}
+
+	.pandat69-kanban-column {
+		flex: 0 0 min(85cqw, 320px);
+	}
+
+	.pandat69-kanban-go-to-column {
+		display: block;
+		padding: 0 15px 12px;
+
+		select {
+			width: 100%;
+			min-height: var(--pandatask-control-touch, 44px);
+		}
+	}
+
+	.pandat69-container .pandat69-kanban-go-to-column select,
+	.pandat69-container .pandat69-kanban-go-to-column select.pandat69-ui-select {
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+}
+
+.pandat69-kanban-column-content {
+	padding: 10px;
+	min-height: 100px;
+	overflow-y: auto;
+	flex-grow: 1;
+	border-radius: 0 0 $border-radius $border-radius;
+
+	&::-webkit-scrollbar {
+		width: 6px;
+	}
+
+	&::-webkit-scrollbar-track {
+		background: var(--pandatask-color-canvas);
+		border-radius: 3px;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		background: var(--pandatask-color-sunken);
+		border-radius: 3px;
+
+		&:hover {
+			background: var(--pandatask-color-sunken);
+		}
+	}
+}
+
+/* Kanban Card */
+.pandat69-kanban-card {
+	background-color: var(--pandatask-color-surface);
+	border-radius: 3px;
+	border: 1px solid var(--pandatask-color-border);
+	padding: 10px;
+	margin-bottom: 10px;
+	transition: box-shadow 0.2s ease, border-color 0.2s ease;
+	position: relative;
+
+	&:hover {
+		box-shadow: 0 4px 8px color-mix(in srgb, var(--pandatask-color-action) 15%, transparent);
+		border-color: $primary-color;
+	}
+
+	&.pandat69-kanban-drop-target {
+		outline: 2px dashed var(--pandatask-kanban-drop-outline);
+		box-shadow: 0 0 10px color-mix(in srgb, var(--pandatask-kanban-drop-outline) 30%, transparent);
+	}
+
+	&.pandat69-status-pending {
+		border-left: 4px solid var(--pandatask-status-warning);
+	}
+
+	&.pandat69-status-in-progress {
+		border-left: 4px solid var(--pandatask-status-progress);
+	}
+
+	&.pandat69-status-done {
+		border-left: 4px solid var(--pandatask-status-success);
+	}
+
+	&.pandat69-overdue-task {
+		border-color: $danger-color;
+	}
+
+	&.pandat69-indented-subtask {
+		margin-left: 20px;
+		border-left-color: var(--pandatask-color-border); // Distinct color for subtasks?
+	}
+}
+
+.pandat69-kanban-card-title {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	font-weight: 600;
+	color: var(--pandatask-color-text);
+	margin-bottom: 8px;
+	font-size: 1em;
+	cursor: grab;
+}
+
+/* The keyboard and pointer drag activator (I-21). It is a plain icon
+   button in the board palette: always visible, at least 24 px, and
+   never the only way to start a pointer drag (the card body still
+   drags), so it need not grow in narrow containers. */
+.pandat69-kanban-drag-handle {
+	appearance: none;
+	background: transparent;
+	border: 0;
+	border-radius: var(--pandatask-radius-control, 4px);
+	color: var(--pandatask-color-muted);
+	cursor: grab;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 28px;
+	height: 28px;
+	min-width: 28px;
+	min-height: 28px;
+	margin-left: -4px;
+	padding: 0;
+	transition: color 0.15s ease, background-color 0.15s ease;
+
+	&:hover,
+	&:focus-visible {
+		background: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-text);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 1px;
+	}
+
+	&:active {
+		cursor: grabbing;
+	}
+
+	.pandat69-icon {
+		width: 16px;
+		height: 16px;
+	}
+}
+
+.pandat69-kanban-card-title-button {
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	flex: 1 1 auto;
+	font: inherit;
+	min-width: 0;
+	padding: 0;
+	text-align: left;
+
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
+.pandat69-kanban-card-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	font-size: 0.85em;
+	color: var(--pandatask-color-muted);
+	align-items: center;
+	margin-bottom: 8px;
+
+	span {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		white-space: nowrap;
+	}
+
+	.pandat69-icon {
+		width: 16px;
+		height: 16px;
+	}
+}
+
+.pandat69-kanban-card-users {
+	margin-top: 8px;
+	margin-bottom: 8px;
+}
+
+.pandat69-kanban-card-footer {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 5px;
+	padding-top: 8px;
+	margin-top: 8px;
+	border-top: 1px solid $light-border-color;
+
+	.pandat69-icon-button {
+		width: 28px;
+		height: 28px;
+		min-width: 28px;
+
+		.pandat69-icon {
+			width: 16px;
+			height: 16px;
+		}
+	}
+}
+
+/* Indicators */
+.pandat69-kanban-subtask-label {
+	font-size: 0.8em;
+	color: var(--pandatask-color-muted);
+	margin-bottom: 8px;
+	padding: 4px 6px;
+	background-color: $medium-bg;
+	border-radius: 3px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	.pandat69-icon {
+		flex-shrink: 0;
+	}
+}
+
+.pandat69-kanban-subtask-indicator {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	color: var(--pandatask-color-muted);
+	cursor: help;
+}
+
+/* Drag & Drop Placeholder */
+.pandat69-kanban-placeholder {
+	background-color: var(--pandatask-kanban-placeholder);
+	border: 1px dashed var(--pandatask-color-border);
+	height: 50px;
+	margin-bottom: 10px;
+	border-radius: 3px;
+}
+
+/* Fullscreen Overrides for Kanban */
+body.pandat69-fullscreen-body {
+
+	.pandat69-kanban-board {
+		min-height: calc(100vh - 150px);
+		flex-grow: 1;
+		align-items: stretch;
+	}
+
+	.pandat69-kanban-column {
+		max-width: none;
+		max-height: none;
+		height: auto;
+	}
+
+	.pandat69-kanban-column-content {
+		max-height: calc(100vh - 200px);
+		overflow-y: auto;
+	}
+}

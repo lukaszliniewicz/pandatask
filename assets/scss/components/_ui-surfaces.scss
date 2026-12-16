@@ -1,0 +1,273 @@
+/*
+ * Menu, Popover, Toast and ConfirmDialog surfaces (docs/UI_SYSTEM.md).
+ * Tokens only: colours, spacing, radius, shadow, type and layers all come
+ * from the token scales. The panel inherits the board font through the
+ * font token instead of setting its own font stack.
+ */
+
+.pandat69-ui-popover,
+.pandat69-popover {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	padding: var(--pandatask-space-1, 4px);
+	min-width: 190px;
+	max-width: min(320px, calc(100vw - 16px));
+	max-height: calc(100dvh - 16px);
+	overflow: auto;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-surface, 8px);
+	background: var(--pandatask-color-elevated);
+	color: var(--pandatask-color-text);
+	box-shadow: var(--pandatask-shadow-overlay);
+	font-family: var(--pandatask-ui-font-family, var(--pandatask-font-family));
+	font-size: var(--pandatask-text-sm, 0.875rem);
+	line-height: var(--pandatask-leading-body, 1.5);
+	z-index: var(--pandatask-layer-popover, 200);
+}
+
+.pandat69-ui-menu {
+	display: grid;
+	gap: var(--pandatask-space-1, 4px);
+	min-width: 200px;
+	padding: var(--pandatask-space-1, 4px);
+}
+
+.pandat69-ui-menu-item {
+	display: flex;
+	align-items: center;
+	gap: var(--pandatask-space-2, 8px);
+	width: 100%;
+	min-height: 36px;
+	margin: 0;
+	padding: var(--pandatask-space-2, 8px) var(--pandatask-space-3, 12px);
+	border: 0;
+	border-radius: var(--pandatask-radius-control, 4px);
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-text);
+	font-family: inherit;
+	font-size: inherit;
+	line-height: var(--pandatask-leading-tight, 1.25);
+	text-align: left;
+	cursor: pointer;
+
+	&:hover:not(:disabled) {
+		background: var(--pandatask-color-sunken);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: -2px;
+		background: var(--pandatask-color-sunken);
+	}
+
+	&[aria-checked="true"] {
+		background: var(--pandatask-color-sunken);
+		font-weight: var(--pandatask-weight-strong, 600);
+	}
+
+	&:disabled {
+		background: var(--pandatask-color-disabled);
+		color: var(--pandatask-color-disabled-text);
+		cursor: not-allowed;
+	}
+
+	&.is-danger {
+		color: var(--pandatask-color-danger);
+
+		&:hover:not(:disabled) {
+			background: var(--pandatask-color-danger-surface);
+		}
+
+		.pandat69-ui-menu-item-icon {
+			color: var(--pandatask-color-danger);
+		}
+	}
+}
+
+.pandat69-ui-menu-item-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	color: var(--pandatask-color-muted);
+
+	.pandat69-icon {
+		width: 16px;
+		height: 16px;
+	}
+}
+
+.pandat69-ui-menu-item-dot {
+	width: 10px;
+	height: 10px;
+	flex: none;
+	border-radius: 50%;
+}
+
+.pandat69-ui-menu-item-text {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+	overflow-wrap: anywhere;
+}
+
+.pandat69-ui-menu-item-hint {
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs, 0.75rem);
+	line-height: var(--pandatask-leading-body, 1.5);
+}
+
+.pandat69-ui-menu-item-trailing {
+	display: inline-flex;
+	flex: none;
+	margin-left: auto;
+	color: var(--pandatask-color-text);
+}
+
+.pandat69-ui-menu-divider {
+	height: 1px;
+	margin: var(--pandatask-space-1, 4px) var(--pandatask-space-2, 8px);
+	border: 0;
+	background: var(--pandatask-color-border);
+}
+
+.pandat69-ui-menu-heading {
+	margin: 0;
+	padding: var(--pandatask-space-2, 8px) var(--pandatask-space-3, 12px) var(--pandatask-space-1, 4px);
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs, 0.75rem);
+	font-weight: var(--pandatask-weight-strong, 600);
+	line-height: var(--pandatask-leading-body, 1.5);
+}
+
+.pandat69-ui-menu-note {
+	margin: var(--pandatask-space-1, 4px) 0 0;
+	padding: var(--pandatask-space-2, 8px) var(--pandatask-space-3, 12px);
+	border-top: 1px solid var(--pandatask-color-border);
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs, 0.75rem);
+	line-height: var(--pandatask-leading-body, 1.5);
+}
+
+.pandat69-ui-menu-message {
+	margin: 0;
+	padding: var(--pandatask-space-2, 8px) var(--pandatask-space-3, 12px);
+	color: var(--pandatask-color-muted);
+}
+
+/* Narrow containers and touch mode (menus portal out of the board, so
+ * the attribute the Popover copies from the board root carries it). */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-ui-menu-item {
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+}
+
+[data-pandatask-touch="true"] .pandat69-ui-menu-item {
+	min-height: var(--pandatask-control-touch, 44px);
+}
+
+.pandat69-ui-toast-region {
+	position: fixed;
+	inset: auto;
+	left: 50%;
+	bottom: var(--pandatask-space-5, 24px);
+	transform: translateX(-50%);
+	z-index: var(--pandatask-layer-toast, 500);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--pandatask-space-2, 8px);
+	// A definite width, not shrink-to-fit: at left:50% the shrink-to-fit
+	// available width is only the half viewport to the right, so a long
+	// wrapping message crushes to min-content. With the full inset width
+	// here, each toast hugs its text up to this width and wraps inside it.
+	width: calc(100vw - 16px);
+	max-width: calc(100vw - 16px);
+	// The region is viewport-wide but transparent: only the toast itself
+	// takes clicks, never the empty area either side of it.
+	pointer-events: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-text);
+	font-family: var(--pandatask-font-family);
+	font-size: var(--pandatask-text-sm, 0.875rem);
+	line-height: var(--pandatask-leading-body, 1.5);
+}
+
+.pandat69-ui-toast {
+	display: flex;
+	align-items: center;
+	gap: var(--pandatask-space-3, 12px);
+	pointer-events: auto;
+	max-width: 100%;
+	padding: var(--pandatask-space-2, 8px) var(--pandatask-space-3, 12px);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-surface, 8px);
+	background: var(--pandatask-color-elevated);
+	color: var(--pandatask-color-text);
+	box-shadow: var(--pandatask-shadow-overlay);
+}
+
+.pandat69-ui-toast-message {
+	min-width: 0;
+	white-space: normal;
+	overflow-wrap: break-word;
+}
+
+.pandat69-ui-toast-action {
+	flex: none;
+	padding: 0;
+	border: 0;
+	border-radius: var(--pandatask-radius-control, 4px);
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-link);
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: var(--pandatask-weight-strong, 600);
+	cursor: pointer;
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+}
+
+// "with Ctrl+Z" beside Undo: the keyboard route to the newest Undo. Touch
+// screens without a keyboard have no use for it.
+.pandat69-ui-toast-shortcut {
+	flex: none;
+	margin-left: calc(-1 * var(--pandatask-space-2, 8px));
+	color: var(--pandatask-color-muted);
+	white-space: nowrap;
+
+	@media (hover: none) and (pointer: coarse) {
+		display: none;
+	}
+}
+
+.pandat69-ui-confirm-description {
+	margin: 0 0 var(--pandatask-space-4, 16px);
+	line-height: var(--pandatask-leading-body, 1.5);
+}
+
+.pandat69-ui-confirm-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--pandatask-space-2, 8px);
+}
+
+.pandat69-ui-confirm-dialog .pandat69-button:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}

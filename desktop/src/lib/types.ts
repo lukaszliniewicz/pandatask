@@ -1,0 +1,333 @@
+type DeliveryState = 'pending' | 'sending' | 'sent' | 'failed' | 'unsupported_pending';
+
+export interface ConnectionProfile {
+  profileId: string;
+  restRoot: string;
+  actorUserId: number;
+  username: string;
+}
+
+export interface DeliveryStatus {
+  state: 'unpaired' | 'paired';
+  recoveryProfile?: string | null;
+  baseUrl?: string | null;
+  activeProfile?: ConnectionProfile | null;
+  profiles: ConnectionProfile[];
+  pendingCount: number;
+  unassignedCount: number;
+  attentionCount: number;
+  acceptedCount: number;
+  unsupportedCount: number;
+}
+
+export interface CaptureDestination {
+  captureId: string;
+  profileId: string | null;
+  state: 'protected_local' | 'queued' | 'uploading' | 'accepted' | 'needs_attention';
+  errorCode: string | null;
+  noteId: number | null;
+  noteVersion: number | null;
+  requestDigest: string | null;
+  nextRetryAtMs: number | null;
+}
+
+export interface CaptureStorageStatus {
+  databaseBytes: number;
+  encryptedMediaBytes: number;
+  originalMediaBytes: number;
+  retainedAudioBytes: number;
+}
+
+interface AttachmentDescriptor {
+  attachmentId: string;
+  role: 'audio' | 'screenshot' | 'source_file' | 'thumbnail' | 'other';
+  mediaType: string;
+  expectedSize: number;
+  sha256: string;
+  filename?: string;
+  dimensions?: { width: number; height: number };
+  durationMs?: number;
+}
+
+export interface CaptureReceipt {
+  captureId: string;
+  createdAtMs: number;
+  deliveryState: DeliveryState;
+  idempotencyKey: string;
+}
+
+export interface DecryptedCapture extends CaptureReceipt {
+  text: string;
+  browserSelection?: BrowserSelectionCapture;
+  sourceObservation?: SourceObservationCapture;
+  attachmentCapture?: { kind: string; attachments: AttachmentDescriptor[] };
+}
+
+interface BrowserSelectionCapture {
+  action: 'save_selection' | 'append_to_draft';
+  selectionText: string;
+  quotePrefix?: string;
+  quoteSuffix?: string;
+  pageUrl?: string;
+  title?: string;
+  frameUrl?: string;
+  producer: 'chrome' | 'firefox';
+  extensionId: string;
+  method: 'webextension_context_menu';
+}
+
+export interface PendingAppendIntent {
+  captureId: string;
+  text: string;
+}
+
+// Retained for decoding historical desktop/browser source observations. The
+// desktop editor no longer exposes a direct clipboard command.
+type SourceCaptureAction = 'save' | 'append_to_draft';
+
+interface SourceObservationCapture {
+  action: SourceCaptureAction;
+  source: {
+    method: 'desktop_clipboard' | 'desktop_accessibility_selection' | 'desktop_primary_selection';
+    observedAtMs: number;
+    availability: 'available';
+    confidence: 'exact' | 'low';
+    quote?: { exact: string };
+    producer: {
+      kind: 'desktop';
+      // 'compass-desktop' is the legacy producer identity in imported
+      // observations; new producers use 'pandatask-capture'.
+      identity: 'compass-desktop' | 'pandatask-capture';
+      version: string;
+    };
+    /**
+     * Explicit accessibility name, or foreground app observed by the native
+     * compositor fallback. Primary-selection context has low confidence.
+     */
+    application?: string;
+    window?: string;
+    title?: string;
+    url?: string;
+    fileLocator?: string;
+  };
+}
+
+export type QuickCaptureRequest = { kind: 'open' } | { kind: 'selection'; requestId: string } | null;
+
+export type SelectionDraftResult =
+  | { status: 'imported'; draft: OrdinaryDraft; primary: boolean }
+  | { status: 'unavailable' | 'empty' | 'oversize' | 'secure' | 'changed' };
+
+export interface DeleteReceipt {
+  captureId: string;
+  deletedAtMs: number;
+}
+
+export interface RecoveryExportReceipt {
+  cancelled: boolean;
+  captureCount: number;
+  partCount?: number;
+}
+
+export interface RecoveryImportReceipt {
+  cancelled: boolean;
+  importedCount: number;
+  skippedCount: number;
+  completedParts?: number;
+  totalParts?: number;
+  complete?: boolean;
+  draftRestored?: boolean;
+  draftConflict?: boolean;
+  errorCode?: string | null;
+}
+
+type AudioRecordingState = 'idle' | 'recording' | 'stopped_with_warning' | 'finalizing';
+type AudioSaveState = 'saved' | 'repair_pending';
+export type AnnotationIntentMode = 'write' | 'speak';
+
+export interface PendingAnnotationIntent {
+  parentCaptureId: string;
+  intentId: string;
+  mode: AnnotationIntentMode;
+  draft?: string;
+}
+
+interface CreatedAnnotationIntent {
+  parentCaptureId: string;
+  intentId: string;
+  mode: AnnotationIntentMode;
+}
+
+export interface AudioRecordingStatus {
+  state: AudioRecordingState;
+  elapsedMs: number;
+  sampleRateHz?: number;
+  warning?: string;
+}
+
+export interface AudioCaptureReceipt {
+  captureId: string;
+  durationMs: number;
+  bytes: number;
+  warning?: string;
+  state: AudioSaveState;
+}
+
+/** Non-secret Rust-owned presentation choices only. */
+export interface CapturePreferences {
+  version: number;
+  alwaysOnTop: boolean;
+  startHiddenWhenAutostarted: boolean;
+  rememberExpandedSize: boolean;
+  expandedWidth: number;
+  expandedHeight: number;
+}
+
+export interface CapturePreferencesUpdate {
+  alwaysOnTop?: boolean;
+  startHiddenWhenAutostarted?: boolean;
+  rememberExpandedSize?: boolean;
+}
+
+interface ReleaseOperation {
+  kind: string;
+  fromVersion: string;
+  toVersion: string;
+}
+
+export interface ReleaseStatus {
+  managed: boolean;
+  runningVersion: string;
+  currentVersion?: string;
+  previousVersion?: string;
+  rollbackAvailable: boolean;
+  lastOperation?: ReleaseOperation;
+}
+
+export interface UpdateCheck {
+  available: boolean;
+  version: string;
+  notes: string;
+  reviewFingerprint: string;
+}
+
+export interface ReleaseAction {
+  restartRequired: boolean;
+}
+
+export type ScreenshotCaptureResult =
+  | { status: 'cancelled' }
+  | {
+      status: 'saved';
+      captureId: string;
+      bytes: number;
+      width: number;
+      height: number;
+      state: AudioSaveState;
+      annotationIntent?: CreatedAnnotationIntent;
+    };
+
+export interface CaptureApi {
+  primeSelectionSource(): Promise<void>;
+  captureSelectionForNote(draftId: string, expectedRevision: number, requestId?: string): Promise<SelectionDraftResult>;
+  loadOrdinaryDraft(): Promise<OrdinaryDraft>;
+  attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;
+  removeDraftScreenshot(draftId: string, expectedRevision: number): Promise<OrdinaryDraft>;
+  updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null): Promise<OrdinaryDraft>;
+  commitOrdinaryDraft(draftId: string, expectedRevision: number): Promise<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>;
+  getShortcutStatus(): Promise<ShortcutStatus>;
+  retryShortcuts(): Promise<void>;
+  cancelShortcuts(): Promise<void>;
+  configureShortcuts(): Promise<void>;
+  onLifecycleRequest(handler: (kind: 'hide' | 'quit') => void): Promise<() => void>;
+  completeExit(): Promise<void>;
+  saveTextCapture(text: string, pasteHint?: PasteHint): Promise<CaptureReceipt>;
+  listCaptureReceipts(limit: number): Promise<CaptureReceipt[]>;
+  listPendingAppendIntents(): Promise<PendingAppendIntent[]>;
+  acknowledgeAppendIntent(captureId: string): Promise<void>;
+  getCapture(captureId: string): Promise<DecryptedCapture>;
+  deleteCapture(captureId: string): Promise<DeleteReceipt>;
+  exportRecovery(passphrase: string): Promise<RecoveryExportReceipt>;
+  importRecovery(passphrase: string): Promise<RecoveryImportReceipt>;
+  connectPandatask(restRoot: string, username: string, password: string): Promise<ConnectionProfile>;
+  selectCaptureProfile(profileId: string | null): Promise<DeliveryStatus>;
+  listCaptureDestinations(limit: number): Promise<CaptureDestination[]>;
+  assignCaptureProfile(captureId: string, profileId: string): Promise<void>;
+  createScreenshotUploadCopy(captureId: string): Promise<CaptureReceipt>;
+  getCaptureStorageStatus(): Promise<CaptureStorageStatus>;
+  removeAcceptedLocalCapture(captureId: string): Promise<DeleteReceipt>;
+  openCaptureNote(captureId: string): Promise<void>;
+  getDeliveryStatus(): Promise<DeliveryStatus>;
+  retryDelivery(): Promise<DeliveryStatus>;
+  showCaptureWindow(): Promise<void>;
+  hideCaptureWindow(): Promise<void>;
+  consumeQuickCaptureRequest(): Promise<QuickCaptureRequest>;
+  onOpenQuickCapture(handler: () => void): Promise<() => void>;
+  onWindowFocusChanged(handler: (focused: boolean) => void): Promise<() => void>;
+  startWidgetDrag(): Promise<void>;
+  startWidgetResize(): Promise<void>;
+  setWidgetExpanded(expanded: boolean, screenshotMenu?: boolean): Promise<void>;
+  getCapturePreferences(): Promise<CapturePreferences>;
+  updateCapturePreferences(update: CapturePreferencesUpdate): Promise<CapturePreferences>;
+  getReleaseStatus(): Promise<ReleaseStatus>;
+  checkForReleaseUpdate(): Promise<UpdateCheck>;
+  applyReleaseUpdate(): Promise<ReleaseAction>;
+  rollbackRelease(): Promise<ReleaseAction>;
+  onTrayQuitBlocked(handler: () => void): Promise<() => void>;
+  startAudioCapture(): Promise<AudioRecordingStatus>;
+  stopAudioCapture(): Promise<AudioCaptureReceipt>;
+  cancelAudioCapture(): Promise<boolean>;
+  getAudioRecordingStatus(): Promise<AudioRecordingStatus>;
+  takeScreenshot(): Promise<ScreenshotCaptureResult>;
+  takeScreenshotWithAnnotation(mode: AnnotationIntentMode): Promise<ScreenshotCaptureResult>;
+  saveAnnotationText(parentCaptureId: string, text: string): Promise<CaptureReceipt>;
+  updateAnnotationDraft(parentCaptureId: string, draft: string): Promise<void>;
+  listPendingAnnotationIntents(): Promise<PendingAnnotationIntent[]>;
+  discardAnnotationIntent(parentCaptureId: string): Promise<void>;
+  stopAudioCaptureForAnnotation(parentCaptureId: string): Promise<AudioCaptureReceipt>;
+}
+
+export interface OrdinaryDraft {
+  draftId: string;
+  revision: number;
+  text: string;
+  pasteHint: PasteHint | null;
+  selectionSource?: SourceObservationCapture | null;
+  screenshot?: { captureId: string; attachment: AttachmentDescriptor } | null;
+}
+
+export interface ShortcutStatus {
+  backend: 'portal' | 'x11' | 'unsupported';
+  state: 'connecting' | 'permission_pending' | 'ready' | 'partial' | 'denied' | 'unavailable' | 'session_lost' | 'cancelled';
+  portalVersion: number | null;
+  openLabel: string | null;
+  selectionLabel: string | null;
+  selectionAlternateLabel?: string | null;
+  canConfigure: boolean;
+}
+
+/**
+ * Session-local evidence observed during the browser's own paste event. It is
+ * deliberately not clipboard provenance: neither the clipboard protocol nor
+ * Wayland attests which application supplied it. The Rust boundary rechecks
+ * every field before encrypting the small, optional observation.
+ */
+export interface PasteHint {
+  pastedFragment: string;
+  postPasteDraft: string;
+  pasteContext: PasteContext;
+}
+
+export interface PasteContext {
+  offeredFormats: Array<'text/plain' | 'text/html' | 'text/uri-list' | 'Files'>;
+  clipboardReportedUris?: string[];
+  htmlContentLinks?: string[];
+  files?: PasteFileMetadata[];
+}
+
+interface PasteFileMetadata {
+  name: string;
+  mediaType: string;
+  size: number;
+  lastModified: number;
+}

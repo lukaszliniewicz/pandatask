@@ -1,0 +1,200 @@
+// Design tokens from docs/UI_SYSTEM.md ("Tokens", "Colour roles", "Scales").
+// Non-colour scales are declared once on :root so they resolve everywhere,
+// portals included; the namespaced names make that safe on a host page.
+// Colour roles, shadows and status colours stay scoped to Pandatask surfaces
+// and follow Pandatask's own mode attribute, which the appearance store or
+// the site adapter sets on each mount. System mode follows
+// prefers-color-scheme until a mode attribute is set.
+
+@mixin pandat69-non-colour-tokens {
+	--pandatask-space-1: 4px;
+	--pandatask-space-2: 8px;
+	--pandatask-space-3: 12px;
+	--pandatask-space-4: 16px;
+	--pandatask-space-5: 24px;
+	--pandatask-space-6: 32px;
+	--pandatask-radius-control: 4px;
+	--pandatask-radius-surface: 8px;
+	--pandatask-radius-pill: 999px;
+	--pandatask-radius: var(--pandatask-radius-control, 4px);
+	--pandatask-font-family: -apple-system, blinkmacsystemfont, "Segoe UI", roboto, oxygen-sans, ubuntu, cantarell, "Helvetica Neue", sans-serif;
+	--pandatask-text-xs: 0.75rem;
+	--pandatask-text-sm: 0.875rem;
+	--pandatask-text-md: 1rem;
+	--pandatask-text-lg: 1.25rem;
+	--pandatask-text-xl: 1.5rem;
+	--pandatask-weight-regular: 400;
+	--pandatask-weight-strong: 600;
+	--pandatask-weight-heading: 700;
+	--pandatask-leading-body: 1.5;
+	--pandatask-leading-tight: 1.25;
+	--pandatask-control-sm: 32px;
+	--pandatask-control-md: 40px;
+	--pandatask-control-touch: 44px;
+	--pandatask-layer-base: 0;
+	--pandatask-layer-sticky: 10;
+	--pandatask-layer-dropdown: 100;
+	--pandatask-layer-popover: 200;
+	--pandatask-layer-overlay: 300;
+	--pandatask-layer-dialog: 400;
+	--pandatask-layer-toast: 500;
+	// The WordPress media frame sits at 160000 in wp-admin; the token gives
+	// that host layer one named place in this stack.
+	--pandatask-layer-media: 160000;
+}
+
+// The 27 colour roles of appearance contract v1, in Pandatask's palette.
+// Every component reads these --pandatask-color-* names only.
+@mixin pandat69-colour-tokens-light {
+	--pandatask-color-canvas: #f8f9fa;
+	--pandatask-color-surface: #fff;
+	--pandatask-color-elevated: #fff;
+	--pandatask-color-sunken: #eef1f5;
+	--pandatask-color-text: #343a40;
+	--pandatask-color-muted: #5f6872;
+	--pandatask-color-border: #d4dae1;
+	--pandatask-color-control-border: #788391;
+	--pandatask-color-focus: #1a5494;
+	--pandatask-color-action: #246fbd;
+	--pandatask-color-action-hover: #1a5494;
+	--pandatask-color-action-active: #154477;
+	--pandatask-color-on-action: #fff;
+	--pandatask-color-link: #1a5494;
+	--pandatask-color-link-hover: #154477;
+	--pandatask-color-selection: #dcecff;
+	--pandatask-color-selection-text: #17395f;
+	--pandatask-color-disabled: #e9ecef;
+	--pandatask-color-disabled-text: #5f6872;
+	--pandatask-color-danger: #9b1c1c;
+	--pandatask-color-danger-surface: #fff1f2;
+	--pandatask-color-success: #22633d;
+	--pandatask-color-success-surface: #ecfdf3;
+	--pandatask-color-warning: #6b4900;
+	--pandatask-color-warning-surface: #fff7db;
+	--pandatask-color-info: #175489;
+	--pandatask-color-info-surface: #edf6ff;
+	color-scheme: light;
+}
+
+@mixin pandat69-colour-tokens-dark {
+	--pandatask-color-canvas: #111820;
+	--pandatask-color-surface: #18222e;
+	--pandatask-color-elevated: #223041;
+	--pandatask-color-sunken: #0d141c;
+	--pandatask-color-text: #edf2f7;
+	--pandatask-color-muted: #b6c2cf;
+	--pandatask-color-border: #3d4d60;
+	--pandatask-color-control-border: #8394a8;
+	--pandatask-color-focus: #9ecbff;
+	--pandatask-color-action: #9ecbff;
+	--pandatask-color-action-hover: #bedcff;
+	--pandatask-color-action-active: #dbebff;
+	--pandatask-color-on-action: #10233a;
+	--pandatask-color-link: #9ecbff;
+	--pandatask-color-link-hover: #c6e0ff;
+	--pandatask-color-selection: #294f76;
+	--pandatask-color-selection-text: #f2f7ff;
+	--pandatask-color-disabled: #2d3948;
+	--pandatask-color-disabled-text: #a5b1bf;
+	--pandatask-color-danger: #ffb4b8;
+	--pandatask-color-danger-surface: #431f29;
+	--pandatask-color-success: #abebc6;
+	--pandatask-color-success-surface: #163b2b;
+	--pandatask-color-warning: #f7d77c;
+	--pandatask-color-warning-surface: #40351a;
+	--pandatask-color-info: #b6d9ff;
+	--pandatask-color-info-surface: #19354e;
+	color-scheme: dark;
+}
+
+@mixin pandat69-light-tokens {
+	--pandatask-shadow-raised: 0 1px 2px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.06);
+	--pandatask-shadow-overlay: 0 4px 12px rgb(15 23 42 / 0.12), 0 1px 3px rgb(15 23 42 / 0.08);
+	--pandatask-shadow-dialog: 0 12px 32px rgb(15 23 42 / 0.18);
+	--pandatask-scrim: rgb(15 23 42 / 0.45);
+	--pandatask-status-neutral: #5f6872;
+	--pandatask-status-info: #175489;
+	--pandatask-status-progress: #246fbd;
+	--pandatask-status-success: #22633d;
+	--pandatask-status-warning: #6b4900;
+	--pandatask-status-danger: #9b1c1c;
+	--pandatask-kanban-placeholder: rgb(9 30 66 / 0.08);
+	--pandatask-kanban-drop-outline: #384d68;
+	--pandatask-gantt-today-line: rgb(214 54 56 / 0.72);
+	--pandatask-gantt-rollup-fill: rgb(56 77 104 / 0.17);
+	--pandatask-gantt-own-range-fill: rgb(56 77 104 / 0.48);
+	--pandatask-gantt-warning-fill: rgb(233 180 76 / 0.35);
+}
+
+@mixin pandat69-dark-tokens {
+	--pandatask-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.45);
+	--pandatask-shadow-overlay: 0 6px 16px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+	--pandatask-shadow-dialog: 0 12px 40px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
+	--pandatask-scrim: rgb(0 0 0 / 0.6);
+	--pandatask-status-neutral: #b6c2cf;
+	--pandatask-status-info: #b6d9ff;
+	--pandatask-status-progress: #9ecbff;
+	--pandatask-status-success: #abebc6;
+	--pandatask-status-warning: #f7d77c;
+	--pandatask-status-danger: #ffb4b8;
+	--pandatask-kanban-placeholder: rgb(158 188 222 / 0.3);
+	--pandatask-kanban-drop-outline: #9ecbff;
+	--pandatask-gantt-today-line: rgb(255 107 107 / 0.65);
+	--pandatask-gantt-rollup-fill: rgb(158 203 255 / 0.45);
+	--pandatask-gantt-own-range-fill: rgb(147 183 220 / 0.52);
+	--pandatask-gantt-warning-fill: rgb(247 215 124 / 0.45);
+}
+
+:root {
+
+	@include pandat69-non-colour-tokens;
+}
+
+// Every Pandatask surface, including portals and the fullscreen bar, gets the
+// light palette by default and the dark palette from its own mode attribute,
+// an ancestor's mode attribute or the system preference before any script.
+.pandat69-root,
+.pandat69-container,
+.pandat69-bug-tracker-container,
+#pandat69-floating-bug-reporter-root,
+.pandat69-react-modal,
+.pandat69-project-sidebar.is-mobile,
+body.pandat69-fullscreen-body,
+[data-pandatask-mode] {
+
+	@include pandat69-colour-tokens-light;
+	@include pandat69-light-tokens;
+}
+
+:is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode])[data-pandatask-mode="light"] {
+
+	@include pandat69-colour-tokens-light;
+	@include pandat69-light-tokens;
+}
+
+[data-pandatask-mode="light"] :is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode]):not([data-pandatask-mode="dark"]) {
+
+	@include pandat69-colour-tokens-light;
+	@include pandat69-light-tokens;
+}
+
+:is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode])[data-pandatask-mode="dark"] {
+
+	@include pandat69-colour-tokens-dark;
+	@include pandat69-dark-tokens;
+}
+
+[data-pandatask-mode="dark"] :is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode]):not([data-pandatask-mode="light"]) {
+
+	@include pandat69-colour-tokens-dark;
+	@include pandat69-dark-tokens;
+}
+
+@media (prefers-color-scheme: dark) {
+
+	html:not([data-pandatask-mode="light"]) :is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode]):not([data-pandatask-mode="light"]):not([data-pandatask-mode="dark"]):not([data-pandatask-mode] *) {
+
+		@include pandat69-colour-tokens-dark;
+		@include pandat69-dark-tokens;
+	}
+}

@@ -1,0 +1,7 @@
+{
+  "appId": "invalid.example.pandatask.capture",
+  "productName": "Pandatask Capture",
+  "npmPackageName": "@example.invalid/pandatask-capture",
+  "keyringService": "invalid.example.pandatask.capture",
+  "dbusSourceInterface": "invalid.example.CaptureSource"
+}

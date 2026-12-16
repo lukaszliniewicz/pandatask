@@ -1,0 +1,194 @@
+@use "../base/variables" as *;
+
+.pandat69-settings-list {
+	list-style: none;
+	margin: 16px 0;
+	padding: 0;
+
+	> li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 0; border-bottom: 1px solid $light-border-color; }
+
+	.is-archived { background: $light-bg; }
+}
+
+.pandat69-settings-name {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 100px;
+	overflow-wrap: anywhere;
+
+	small { color: $secondary-color; font-size: 12px; }
+}
+
+.pandat69-settings-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.pandat69-settings-edit {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	width: 100%;
+
+	.pandat69-input { flex: 1 1 160px; width: auto; min-width: 0; margin: 0; }
+
+	input[type="color"] { width: 42px; height: 40px; padding: 3px; border: 1px solid $border-color; border-radius: 4px; background: var(--pandatask-color-surface); cursor: pointer; }
+}
+
+.pandat69-settings-create { margin: 20px 0; }
+
+.pandat69-settings-create > label { display: block; margin-bottom: 6px; font-weight: 600; }
+
+.pandat69-state-swatch { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+
+.pandat69-inline-error { color: $danger-color; margin: 8px 0; max-width: 34ch; }
+
+.pandat69-category-defaults { border-top: 1px solid $border-color; padding-top: 12px; }
+
+.pandat69-kanban-view-content { min-width: 0; }
+
+:is(.pandat69-container, .pandat69-root) button.pandat69-dependency-filter[aria-pressed="true"] {
+	border-color: var(--pandatask-color-danger);
+	background: var(--pandatask-color-warning-surface);
+	color: var(--pandatask-color-danger);
+}
+
+.pandat69-kanban-toolbar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--pandatask-space-3, 12px);
+	padding: var(--pandatask-space-2, 8px) 0;
+}
+
+.pandat69-kanban-summary {
+	display: flex;
+	align-items: baseline;
+	gap: var(--pandatask-space-2, 8px);
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm, 0.875rem);
+	white-space: nowrap;
+
+	strong {
+		color: var(--pandatask-color-text);
+		font-size: var(--pandatask-text-md, 1rem);
+	}
+
+	span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+
+.pandat69-kanban-toolbar-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--pandatask-space-2, 8px);
+
+}
+
+.pandat69-kanban-column-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+.pandat69-column-count { margin-left: auto; border-radius: 12px; padding: 2px 8px; background: var(--pandatask-color-sunken); font-size: 12px; }
+
+.pandat69-kanban-notice { margin: 4px 0 10px; font-size: 13px; color: $secondary-color; }
+
+.pandat69-column-picker {
+	padding: var(--pandatask-space-3, 12px);
+
+	> strong { display: block; margin-bottom: 8px; }
+
+	> label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+
+	input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+}
+
+body.pandat69-kanban-viewport-open { overflow: hidden !important; }
+
+.pandat69-kanban-view-content.is-viewport-expanded {
+	position: fixed;
+	inset: 0;
+	z-index: 2147483100;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100dvh;
+	padding: 20px;
+	box-sizing: border-box;
+	overflow: hidden;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-text);
+	font: 14px/1.5 system-ui, sans-serif;
+
+	.pandat69-kanban-board { flex: 1; min-height: 0; align-items: stretch; }
+
+	.pandat69-kanban-column { flex-basis: 230px; min-width: 230px; max-width: 420px; max-height: none; }
+
+	.pandat69-kanban-column-content { overflow-y: auto; min-height: 0; flex: 1; }
+}
+
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-kanban-view-content.is-viewport-expanded { padding: 12px; }
+
+	/* Phones keep the toolbar on one line: icon-only tools, still named. */
+	.pandat69-kanban-toolbar-actions button.pandat69-button {
+		justify-content: center;
+		width: var(--pandatask-control-touch, 44px);
+		height: var(--pandatask-control-touch, 44px);
+		min-height: var(--pandatask-control-touch, 44px);
+		padding: 0;
+	}
+
+	.pandat69-kanban-toolbar-actions .pandat69-tool-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+	}
+}
+
+.pandat69-task-detail-view .pandat69-quick-edit-trigger {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-height: 36px;
+	margin: -4px -6px;
+	padding: 4px 6px;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	&:hover, &[aria-expanded="true"] { background: var(--pandatask-color-canvas); border-color: $border-color; }
+
+	&:focus-visible { outline: 2px solid $primary-color; outline-offset: 2px; }
+
+	> .pandat69-icon:last-child { color: $secondary-color; }
+}
+
+.pandat69-quick-edit-popover { width: 320px; box-sizing: border-box; padding: var(--pandatask-space-4, 16px); }
+
+.pandat69-quick-edit-form {
+
+	> label { display: block; margin-bottom: 8px; font-weight: 600; }
+
+	fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+
+	:is(input, select) { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px; border: 1px solid $border-color; border-radius: 4px; font: inherit; color: var(--pandatask-color-text); background: var(--pandatask-color-surface); }
+
+	.pandat69-quick-edit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+}
+
+.pandat69-computed-hint { display: block; color: $secondary-color; font-size: 12px; }

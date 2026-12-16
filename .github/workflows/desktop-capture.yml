@@ -1,0 +1,166 @@
+name: Desktop Capture
+
+on:
+  push:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-capture.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-capture.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-capture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24.19.0
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Pin npm
+        run: npm install --global npm@11.17.0
+      - name: Install locked packages
+        run: npm ci
+        working-directory: desktop
+      - name: Check product isolation
+        run: npm run check:isolation && npm run check:ipc
+        working-directory: desktop
+      - name: Check frontend
+        run: npm run check && npm run lint && npm run check:cycles && npm run check:dead-code
+        working-directory: desktop
+      - name: Audit frontend dependencies
+        run: npm run audit:dependencies
+        working-directory: desktop
+      - name: Test package
+        run: npm test
+        working-directory: desktop
+      - name: Test isolated Linux installer
+        run: bash scripts/test-install-linux.sh
+        working-directory: desktop
+      - name: Build frontend
+        run: npm run build
+        working-directory: desktop
+
+  rust:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [headless, desktop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Rust 1.99.1
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
+
+      - name: Install Node 24.19.0
+        if: matrix.mode == 'desktop'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24.19.0
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Pin npm
+        if: matrix.mode == 'desktop'
+        run: npm install --global npm@11.17.0
+      - name: Install locked frontend packages
+        if: matrix.mode == 'desktop'
+        run: npm ci
+        working-directory: desktop
+      - name: Build frontend for Tauri
+        if: matrix.mode == 'desktop'
+        run: npm run build
+        working-directory: desktop
+
+      - name: Install Tauri Linux dependencies
+        if: matrix.mode == 'desktop'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes \
+            build-essential clang libclang-dev curl file libasound2-dev libayatana-appindicator3-dev \
+            libgtk-3-dev libpipewire-0.3-dev librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev \
+            patchelf wget
+
+      - name: Check Rust formatting
+        run: cargo +1.99.1 fmt --all -- --check
+        working-directory: desktop/src-tauri
+      - name: Lint headless Rust targets
+        if: matrix.mode == 'headless'
+        run: cargo +1.99.1 clippy --locked --all-targets --no-default-features -- -D warnings
+        working-directory: desktop/src-tauri
+      - name: Lint desktop Rust targets
+        if: matrix.mode == 'desktop'
+        run: cargo +1.99.1 clippy --locked --all-targets --features desktop -- -D warnings
+        working-directory: desktop/src-tauri
+      - name: Check headless Rust targets
+        if: matrix.mode == 'headless'
+        run: cargo +1.99.1 check --locked --no-default-features
+        working-directory: desktop/src-tauri
+      - name: Check desktop Rust targets
+        if: matrix.mode == 'desktop'
+        run: cargo +1.99.1 check --locked --features desktop --bin pandatask-capture
+        working-directory: desktop/src-tauri
+      - name: Check third-party notices match the lockfiles
+        if: matrix.mode == 'desktop'
+        working-directory: desktop
+        run: |
+          cargo +1.99.1 fetch --locked --manifest-path src-tauri/Cargo.toml
+          npm run test:notices
+          npm run check:notices
+      - name: Test headless storage and delivery
+        if: matrix.mode == 'headless'
+        run: cargo +1.99.1 test --locked --no-default-features
+        working-directory: desktop/src-tauri
+      - name: Audit locked Rust dependencies
+        if: matrix.mode == 'headless'
+        run: |
+          cargo +1.99.1 install cargo-audit --version 0.22.2 --locked
+          cargo +1.99.1 audit --file Cargo.lock
+        working-directory: desktop/src-tauri
+      - name: Test desktop feature contracts without devices
+        if: matrix.mode == 'desktop'
+        run: cargo +1.99.1 test --locked --features desktop,native-fixture --lib
+        working-directory: desktop/src-tauri
+      - name: Build headless Rust targets
+        if: matrix.mode == 'headless'
+        run: cargo +1.99.1 build --locked --no-default-features
+        working-directory: desktop/src-tauri
+      - name: Build desktop Rust binary
+        if: matrix.mode == 'desktop'
+        run: cargo +1.99.1 build --locked --features desktop --bin pandatask-capture
+        working-directory: desktop/src-tauri
+      - name: Bundle Linux AppImage
+        if: matrix.mode == 'desktop'
+        run: npm run bundle:appimage
+        working-directory: desktop
+      - name: Record exact candidate hashes
+        if: matrix.mode == 'desktop'
+        working-directory: desktop
+        run: |
+          sha256sum src-tauri/target/release/bundle/appimage/*.AppImage > src-tauri/target/release/bundle/appimage/SHA256SUMS
+          sha256sum src-tauri/Cargo.lock package-lock.json > src-tauri/target/release/bundle/appimage/source-locks.sha256
+          git rev-parse HEAD > src-tauri/target/release/bundle/appimage/source-commit.txt
+      - name: Retain independently verified Linux candidate
+        if: matrix.mode == 'desktop'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pandatask-capture-linux-${{ github.sha }}
+          path: |
+            desktop/src-tauri/target/release/bundle/appimage/*
+            desktop/scripts/install-linux.sh
+            desktop/scripts/uninstall-linux.sh
+            desktop/scripts/recover-linux.sh
+            desktop/linux/*.kwinrule
+            desktop/LICENSE
+            desktop/THIRD_PARTY_NOTICES.md
+          if-no-files-found: error
+          retention-days: 14

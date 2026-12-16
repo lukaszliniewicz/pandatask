@@ -1,0 +1,92 @@
+# Paths left out of the public tree.
+# One pattern per line; blank lines and lines starting with # are ignored.
+# A pattern without a slash matches the basename at any depth. A trailing
+# slash matches a directory. * and ? match within one path segment, and a
+# ** segment matches across segments. Patterns with a slash match from the
+# repository root. This list is the public tree's own rules, kept separate
+# from the plugin zip rules in package.json and scripts/check-plugin-package.mjs.
+
+# Root audit and plan documents.
+PANDATASK_*.md
+
+# Internal agent instructions, wherever they appear.
+AGENTS.md
+
+# Deployment scripts and server configuration (SSH aliases, host paths).
+deploy.ps1
+deploy-dev.ps1
+ops/
+
+# Release and acceptance records, audit evidence, the September and December
+# UI audits with their screenshots, dated internal plans and remediation
+# records, and the Firefox update-hosting operations guide.
+docs/*2026*.md
+docs/*implementation*.md
+docs/*remediation*.md
+docs/audit-evidence/
+docs/ui-audit-2026-09-12/
+docs/ui-fixes-2026-09-12/
+docs/ui-audit-2026-12-12/
+docs/firefox-addon-releases.md
+docs/work-log-reporting.md
+desktop/LICENSING_DECISION.md
+
+# The pre-adoption provenance record names the private repository the
+# desktop code came from. O-11 dropped the file; keep it out if a private
+# tree ever regenerates it (the export also deletes it defensively).
+desktop/upstream-provenance.json
+
+# Built and packaged artifacts. The public tree is built from source and
+# the plugin zip is built in CI from a tag, never committed.
+pandatask.zip
+build/
+dist/
+out/
+release/
+
+# Integration lanes that need a sibling private checkout. They are opt-in in
+# the private repository (PANDATASK_WITH_NETWORK=1, O-06) and stay out of the
+# public tree; nothing in the public tree's npm test needs a sibling.
+scripts/test-native-mcp-integration.sh
+tests/notes-network-integration.php
+tests/deploy-contract.private.test.mjs
+tests/oauth-connect/
+
+# IARF identity guards: these tests assert the IARF build's exact client
+# identities, so the public source must not carry them (O-05 follow-up).
+# The desktop isolation check keeps its own marked copy of the guard,
+# stripped from the export; neutral agreement checks stay in the shipped
+# sync, packaging and isolation scripts.
+tests/client-identities.test.mjs
+tests/firefox-addon-release.test.mjs
+
+# The release workflow template. export.mjs places a copy at
+# .github/workflows/release.yml in the exported tree, so the template
+# itself stays out of the public tree.
+scripts/public-tree/workflows/
+
+# The private content-pattern data file read by export.mjs beside the
+# script, and its private-only fixture test. The exported tree carries
+# neither; export.mjs then prints one line and runs generic checks only.
+scripts/public-tree/private-patterns.json
+tests/public-tree-private.test.mjs
+
+# The desktop staged release workflow. export.mjs installs a copy from
+# the ref at .github/workflows/desktop-capture-release.yml in the
+# exported tree (the path GitHub runs), so the staged copy stays out.
+desktop/.github-workflows/
+
+# IARF appearance adapter and its generated files (O-04). The public tree
+# ships Pandatask's own --pandatask-color-* tokens, own preference store and
+# no host appearance contract, adapter, provider registration or tests.
+includes/appearance-*/
+src/appearance-adapter/
+src/Bootstrap/AppearanceRegistrar.php
+assets/css/appearance-tokens.css
+assets/css/appearance-adapter.css
+scripts/appearance-*
+appearance.config.json
+tests/appearance-provider.php
+tests/appearance-contract.test.mjs
+tests/appearance-host-parity-ui.mjs
+tests/fixtures/appearance-contract-adapter.jsx

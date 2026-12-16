@@ -1,0 +1,436 @@
+@use "../base/variables" as *;
+
+/* Full-screen Modal Styles */
+#pandat69-fullscreen-modal,
+#pandat69-bug-report-modal,
+.pandat69-react-modal {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: var(--pandatask-modal-z, 2147483600);
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 0.3s ease, visibility 0.3s ease;
+	overflow: hidden;
+	pointer-events: none;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+
+	/* The dialog is the full-screen frame, not a control: while it holds focus
+	   (the instant before its content arrives) it must not draw a ring round
+	   the whole viewport. */
+	&:focus,
+	&:focus-visible { outline: none; }
+
+	&.active {
+		opacity: 1;
+		visibility: visible;
+		pointer-events: auto;
+	}
+}
+
+dialog.pandat69-react-modal::backdrop {
+	background-color: var(--pandatask-scrim);
+}
+
+/* A suspended dialog (media frame open) must leave the screen entirely. */
+dialog.pandat69-react-modal:not([open]) {
+	display: none;
+}
+
+.pandat69-modal-overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	background-color: var(--pandatask-scrim);
+	z-index: 0;
+}
+
+.pandat69-modal-container {
+	position: relative;
+	width: 90%;
+	max-width: 800px;
+	max-height: 90vh;
+	overflow-y: auto;
+	overflow-x: hidden;
+	background-color: var(--pandatask-color-surface);
+	border-radius: $border-radius;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+
+	/* Custom Scrollbar */
+	&::-webkit-scrollbar {
+		width: 8px;
+	}
+
+	&::-webkit-scrollbar-track {
+		background: $light-border-color;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		background: var(--pandatask-color-sunken);
+		border-radius: 4px;
+
+		&:hover {
+			background: var(--pandatask-color-sunken);
+		}
+	}
+}
+
+.pandat69-modal-content {
+	padding: $spacing-unit * 2.5; // 25px
+	position: relative;
+}
+
+.pandat69-modal-header {
+	margin-bottom: 20px;
+	padding-bottom: 15px;
+	border-bottom: 1px solid $border-color;
+
+	:is(h1, h3) {
+		margin: 0;
+		font-size: 1.5em;
+		color: var(--pandatask-color-text);
+		font-weight: 600;
+		line-height: 1.3;
+	}
+}
+
+.pandat69-modal-heading {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 9px 12px;
+	min-width: 0;
+	padding-right: 42px;
+}
+
+.pandat69-task-modal-meta {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	min-width: 0;
+	gap: 7px;
+	max-width: 100%;
+	color: $secondary-color;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.pandat69-task-modal-id {
+	flex-shrink: 0;
+	padding: 2px 6px;
+	border-radius: 999px;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-muted);
+	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.pandat69-task-modal-project {
+	min-width: 0;
+	display: block;
+	max-width: min(28ch, 38vw);
+	padding: 2px 8px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-muted);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pandat69-modal-close {
+	position: absolute;
+	top: 15px;
+	right: 15px;
+	font-size: 28px;
+	font-weight: 700;
+	color: var(--pandatask-color-text);
+	cursor: pointer;
+	z-index: 2;
+	width: 30px;
+	height: 30px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	background: $medium-bg;
+	transition: background-color 0.2s ease;
+	border: none;
+	line-height: 1;
+
+	&:hover {
+		background-color: $border-color;
+	}
+}
+
+#pandat69-fullscreen-modal .pandat69-modal-body,
+#pandat69-bug-report-modal .pandat69-modal-body,
+.pandat69-react-modal .pandat69-modal-body {
+	width: 100%;
+}
+
+#pandat69-bug-report-modal {
+
+	.pandat69-modal-header,
+	.pandat69-modal-body {
+		padding: 20px 25px;
+	}
+
+	.pandat69-modal-header {
+		margin-bottom: 0;
+	}
+}
+
+.pandat69-react-modal {
+	z-index: var(--pandatask-layer-dialog, 400);
+
+	/* Bare headings restart from the dialog scale: a host theme's h1-h3
+	 * rules stop at the portalled dialog, and component rules (more
+	 * specific) still set their own headings. */
+	:is(h1, h2, h3, h4, h5, h6) {
+		margin: 0;
+		color: var(--pandatask-color-text);
+		font-family: var(--pandatask-ui-font-family);
+		font-weight: var(--pandatask-weight-heading, 700);
+		line-height: var(--pandatask-leading-tight, 1.25);
+		letter-spacing: 0;
+	}
+
+	h1 { font-size: var(--pandatask-text-xl, 1.5rem); }
+
+	h2 { font-size: var(--pandatask-text-lg, 1.25rem); }
+
+	h3 { font-size: var(--pandatask-text-md, 1rem); font-weight: var(--pandatask-weight-strong, 600); }
+
+	h4, h5, h6 { font-size: var(--pandatask-text-sm, 0.875rem); font-weight: var(--pandatask-weight-strong, 600); }
+
+	.pandat69-modal-container {
+		overflow: clip;
+		max-width: none;
+		width: var(--pandatask-modal-width, min(92%, 720px));
+
+		&.pandat69-modal-size-sm { --pandatask-modal-width: min(92%, 480px); }
+
+		&.pandat69-modal-size-md { --pandatask-modal-width: min(92%, 720px); }
+
+		&.pandat69-modal-size-lg { --pandatask-modal-width: min(92%, 960px); }
+
+		&.pandat69-modal-fixed-height {
+			height: 90dvh;
+			max-height: 90dvh;
+
+			.pandat69-modal-content { height: 100%; }
+		}
+	}
+
+	.pandat69-modal-content { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: clip; }
+
+	.pandat69-modal-header { position: relative; flex: none; margin: 0; padding: 16px 24px; }
+
+	.pandat69-modal-header h1 { font-size: 18px; }
+
+	.pandat69-modal-body {
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		padding: 20px 24px;
+
+		/* Enough for a stacked footer (narrow containers stack the
+		 * actions), so scrollIntoView aligns targets above the footer
+		 * instead of behind it. */
+		scroll-padding-bottom: calc(var(--pandatask-control-touch, 44px) * 4);
+
+		/* Forms render their own actions; inside a dialog they stay
+		 * reachable as a sticky footer instead of scrolling away. */
+		.pandat69-form-actions,
+		.pandat69-ui-confirm-actions {
+			position: sticky;
+
+			/* Past the body's bottom padding, so body text does not peek
+			 * out below the footer when it sticks. */
+			bottom: -20px;
+			z-index: var(--pandatask-layer-popover, 200);
+			background: var(--pandatask-color-surface);
+			border-top: 1px solid var(--pandatask-color-border);
+			padding-top: var(--pandatask-space-4, 16px);
+			padding-bottom: var(--pandatask-space-3, 12px);
+		}
+	}
+
+	.pandat69-modal-close { top: 8px; right: 10px; width: 44px; height: 44px; }
+}
+
+.pandat69-modal-discard {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	background-color: var(--pandatask-scrim);
+	z-index: var(--pandatask-layer-overlay);
+}
+
+.pandat69-modal-discard-box {
+	width: 90%;
+	max-width: 420px;
+	padding: 24px;
+	background-color: var(--pandatask-color-surface);
+	color: var(--pandatask-color-text);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: $border-radius;
+	box-shadow: var(--pandatask-shadow-overlay);
+
+	h2 {
+		margin: 0 0 8px;
+		font-size: var(--pandatask-text-md);
+		line-height: 1.3;
+	}
+
+	p {
+		margin: 0 0 20px;
+		color: var(--pandatask-color-muted);
+	}
+}
+
+.pandat69-modal-discard-actions {
+	display: flex;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+/* Prevent body scroll when modal is open */
+body.pandat69-modal-open {
+	overflow: hidden;
+}
+
+/* Form Styles inside Modal */
+#pandat69-fullscreen-modal,
+#pandat69-bug-report-modal,
+.pandat69-react-modal {
+
+	.pandat69-form-field {
+		margin-bottom: var(--pandatask-space-4);
+	}
+
+	/* Ensure form styles apply correctly when overridden in the modal context. */
+	.pandat69-input,
+	.pandat69-select,
+	.pandat69-textarea {
+		display: block;
+		visibility: visible;
+		opacity: 1;
+	}
+
+	/* Expandable sections inside modal should just be visible blocks */
+	.pandat69-expandable-section {
+		display: block !important;
+		border: none;
+		box-shadow: none;
+		margin: 0;
+		padding: 0;
+		width: 100%;
+		background: transparent;
+	}
+
+	.pandat69-expandable-content {
+		padding: 0;
+		display: block !important;
+	}
+
+	.pandat69-expandable-header {
+		display: none !important;
+	}
+}
+
+/* Responsive */
+@container pandatask-board (max-width: 1023px) {
+
+	.pandat69-react-modal .pandat69-modal-header { padding: 12px 16px; }
+
+	.pandat69-react-modal .pandat69-modal-body { padding: 16px; }
+
+	.pandat69-modal-container {
+		width: 95%;
+		max-height: 95vh;
+	}
+
+	.pandat69-modal-heading {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.pandat69-task-modal-project {
+		max-width: min(46ch, 70vw);
+	}
+}
+
+@container pandatask-board (max-width: 599px) {
+
+	/* Below 600 px the dialog is a full-height sheet, fixed height or not. */
+	.pandat69-react-modal .pandat69-modal-container {
+		width: 100%;
+		height: 100dvh;
+		max-height: none;
+		border-radius: 0;
+
+		&.pandat69-modal-fixed-height {
+			height: 100dvh;
+			max-height: none;
+		}
+	}
+
+	.pandat69-react-modal .pandat69-modal-content { height: 100%; }
+
+	.pandat69-react-modal .pandat69-modal-heading { gap: 6px; }
+
+	.pandat69-react-modal .pandat69-modal-header h1 {
+		display: -webkit-box;
+		overflow: hidden;
+		font-size: var(--pandatask-text-md);
+		line-height: 1.3;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+	}
+}
+
+/* Change Reason Modal */
+.pandat69-reason-modal {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	background-color: var(--pandatask-scrim);
+	display: none;
+	align-items: center;
+	justify-content: center;
+	z-index: calc(var(--pandatask-modal-z, 2147483600) + 1);
+
+	&.active {
+		display: flex;
+	}
+}
+
+.pandat69-reason-modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
+}

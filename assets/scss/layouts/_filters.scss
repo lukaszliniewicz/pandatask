@@ -1,0 +1,127 @@
+@use "../base/variables" as *;
+
+.pandat69-filters {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 10px;
+	background: $medium-bg;
+	border-radius: $border-radius;
+	margin-bottom: 12px;
+	border: 1px solid $border-color;
+
+	.pandat69-filter-group-left {
+		flex: 1;
+		max-width: 300px;
+
+		.pandat69-search-input {
+			width: 100%;
+			margin: 0;
+			height: 36px;
+		}
+	}
+
+	.pandat69-filter-group-right {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.pandat69-input,
+	.pandat69-select {
+		margin-bottom: 0;
+	}
+}
+
+/* Icon Filter Container */
+.pandat69-icon-filter {
+	position: relative;
+	display: inline-block;
+}
+
+/*
+ * Shared Icon Button Style
+ * Applies to Header buttons and Filter buttons to ensure identical look
+ */
+.pandat69-header .pandat69-icon-button,
+.pandat69-filters .pandat69-icon-button,
+.pandat69-icon-filter .pandat69-icon-button {
+	height: 36px;
+	width: 36px;
+	min-width: 36px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--pandatask-color-surface);
+	border: 1px solid var(--pandatask-color-border); /* Ensure consistent border */
+	border-radius: 3px;
+	color: $secondary-color;
+	transition: all 0.2s;
+	padding: 0;
+	cursor: pointer;
+	box-shadow: none;
+
+	&:hover,
+ &.active {
+		color: var(--pandatask-color-text);
+		border-color: $primary-color;
+		background-color: $light-bg;
+	}
+
+	/* An active filter, sort or toggle reads at a glance in both
+	 * appearances: the action fill, not another hover tint. This rule
+	 * follows the shared hover/active rule above and wins for active. */
+	&.active {
+		background: var(--pandatask-color-action);
+		border-color: var(--pandatask-color-action);
+		color: var(--pandatask-color-on-action);
+	}
+
+	.pandat69-icon {
+		width: 20px;
+		height: 20px;
+	}
+}
+
+.pandat69-filter-count {
+	align-items: center;
+	background: var(--pandatask-color-sunken);
+	border: 1px solid var(--pandatask-color-control-border);
+	border-radius: var(--pandatask-radius-pill);
+	box-sizing: border-box;
+	color: var(--pandatask-color-text);
+	display: inline-flex;
+	font-size: var(--pandatask-text-xs);
+	font-weight: var(--pandatask-weight-strong);
+	height: var(--pandatask-space-5);
+	justify-content: center;
+	line-height: var(--pandatask-leading-tight);
+	min-width: var(--pandatask-space-5);
+	padding-inline: var(--pandatask-space-1);
+	position: absolute;
+	inset-block-start: calc(var(--pandatask-space-1) * -1);
+	inset-inline-end: calc(var(--pandatask-space-1) * -1);
+}
+
+.pandat69-active-filters {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--pandatask-space-2);
+	margin-block-end: var(--pandatask-space-3);
+}
+
+.pandat69-active-filters-reset {
+	margin-inline-start: auto;
+}
+
+/* Narrow containers: plain icon filter buttons are touch-sized. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-filters .pandat69-icon-button {
+		width: var(--pandatask-control-touch, 44px);
+		height: var(--pandatask-control-touch, 44px);
+		min-width: var(--pandatask-control-touch, 44px);
+	}
+}

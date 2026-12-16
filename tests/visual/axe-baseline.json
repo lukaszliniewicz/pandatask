@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "tool": "axe WCAG 2.2 AA",
+  "keys": [
+    "color-contrast|.is-context > .pandat69-gantt-task-cell[role=\"rowheader\"] > .pandat69-gantt-task-meta",
+    "color-contrast|button[title=\"Confirm venue\"]"
+  ]
+}

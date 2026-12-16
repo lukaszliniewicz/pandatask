@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-ordinary-draft"
+description = "Enables the update_ordinary_draft command without any pre-configured scope."
+commands.allow = ["update_ordinary_draft"]
+
+[[permission]]
+identifier = "deny-update-ordinary-draft"
+description = "Denies the update_ordinary_draft command without any pre-configured scope."
+commands.deny = ["update_ordinary_draft"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-capture-storage-status"
+description = "Enables the get_capture_storage_status command without any pre-configured scope."
+commands.allow = ["get_capture_storage_status"]
+
+[[permission]]
+identifier = "deny-get-capture-storage-status"
+description = "Denies the get_capture_storage_status command without any pre-configured scope."
+commands.deny = ["get_capture_storage_status"]

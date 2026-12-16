@@ -1,0 +1,42 @@
+# Standalone lane (O-06): builds the release zip from the public tree and
+# smoke-tests it on a fresh WordPress in Docker, with and without BuddyPress,
+# through the one local command `npm run test:standalone`
+# (scripts/standalone/run.sh). In the private repository this file is the
+# workflow; the public-tree export places the copy from
+# scripts/public-tree/workflows/standalone.yml here. Keep the two in step.
+name: Standalone
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standalone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        with:
+          php-version: "8.2"
+          coverage: none
+          tools: composer:v2
+      # The lane exports the committed tree and installs its own dependencies
+      # inside the export; these steps only put the Playwright browser where
+      # that install can find it.
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:standalone

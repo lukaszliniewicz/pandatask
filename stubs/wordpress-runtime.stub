@@ -1,0 +1,32 @@
+<?php
+/**
+ * Narrow PHPStan contracts for runtime-supported WordPress inputs.
+ *
+ * Analysis only: this file must never be required by the plugin.
+ */
+
+/**
+ * WordPress converts integer IDs internally and preserves the original filter input.
+ *
+ * @see https://developer.wordpress.org/reference/functions/esc_attr/
+ * @see https://developer.wordpress.org/reference/functions/wp_check_invalid_utf8/
+ * @param string|int $text Attribute value.
+ * @return string
+ */
+function esc_attr( $text ) {}
+
+/**
+ * A null callback denotes a section without introductory content.
+ *
+ * do_settings_sections() invokes only a truthy callback. Retain the upstream
+ * wrapper shape and keep invalid non-null callbacks detectable.
+ *
+ * @see https://developer.wordpress.org/reference/functions/do_settings_sections/
+ * @param string        $id Section identifier.
+ * @param string        $title Section heading.
+ * @param callable|null $callback Introductory content callback, or none.
+ * @param string        $page Settings page identifier.
+ * @param array{before_section?: string, after_section?: string, section_class?: string} $args Wrappers.
+ * @return void
+ */
+function add_settings_section( $id, $title, $callback, $page, $args = array() ) {}

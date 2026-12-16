@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assign-capture-profile"
+description = "Enables the assign_capture_profile command without any pre-configured scope."
+commands.allow = ["assign_capture_profile"]
+
+[[permission]]
+identifier = "deny-assign-capture-profile"
+description = "Denies the assign_capture_profile command without any pre-configured scope."
+commands.deny = ["assign_capture_profile"]

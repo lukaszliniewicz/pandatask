@@ -1,0 +1,321 @@
+/*
+ * The board root is the size container for every responsive rule:
+ * narrow under 600 px, medium 600 to 1023, wide from 1024 (see
+ * docs/UI_SYSTEM.md). The mount root is the same container by fallback
+ * for surfaces rendered without a board shell (standalone widgets and
+ * fixtures), and a portalled dialog is a container at viewport width,
+ * which is what dialog sheets are sized against.
+ */
+.pandat69-container,
+div.pandat69-container {
+	container: pandatask-board / inline-size;
+	font-family: var(--pandatask-ui-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif);
+	background-color: var(--pandatask-surface-muted, var(--pandatask-color-canvas));
+	border: 1px solid var(--pandatask-border, var(--pandatask-color-border));
+	padding: 20px;
+	margin-bottom: 20px;
+	box-sizing: border-box;
+	color: var(--pandatask-color-text);
+	position: relative;
+	width: 100%;
+	max-width: 100%;
+	overflow-wrap: break-word;
+	isolation: isolate;
+
+	/* Strict Reset for Box Sizing inside the app */
+	*,
+ *::before,
+ *::after {
+		box-sizing: border-box;
+	}
+
+	/*
+     * SCOPED TAG RESETS
+     * Reset general tags to prevent theme styles from breaking layout
+     */
+
+	/* Buttons: Reset appearance completely before applying classes */
+	button {
+		appearance: none;
+		-webkit-appearance: none;
+		background: transparent;
+		border: none;
+		border-radius: 0;
+		box-shadow: none;
+		text-shadow: none;
+		padding: 0;
+		margin: 0;
+		line-height: 1;
+		cursor: pointer;
+		font-family: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+		color: inherit;
+		text-transform: none;
+		letter-spacing: 0;
+
+		&:focus:not(:focus-visible) {
+			outline: none;
+		}
+	}
+
+	/* Inputs: Standardize */
+	input[type="text"],
+	input[type="number"],
+	input[type="date"],
+	input[type="email"],
+	input[type="password"],
+	select,
+	textarea {
+		background-color: var(--pandatask-color-surface);
+		color: var(--pandatask-color-text);
+		border: 1px solid var(--pandatask-color-border);
+		border-radius: var(--pandatask-radius-control, 4px);
+		box-shadow: none;
+		max-width: 100%;
+		height: auto;
+		min-height: 36px;
+		padding: 6px 10px;
+		font-size: 14px;
+		line-height: 1.5;
+		display: block;
+		width: 100%;
+		margin: 0;
+
+		&:focus {
+			border-color: var(--pandatask-primary, var(--pandatask-color-border));
+			box-shadow: 0 0 0 1px var(--pandatask-primary, #384d68);
+
+			&:not(:focus-visible) {
+				outline: none;
+			}
+		}
+	}
+
+	img,
+ video,
+ iframe {
+		max-width: 100%;
+		height: auto;
+	}
+
+	h2 {
+		margin: 0;
+		font-size: 1.5em;
+		color: var(--pandatask-color-text);
+		font-weight: 600;
+		line-height: 1.3;
+		padding: 0;
+		border: none;
+	}
+}
+
+/* Fallback container for surfaces mounted without a board shell. */
+.pandat69-root {
+	container: pandatask-board / inline-size;
+}
+
+/* Portalled dialogs are containers at viewport (sheet) width. */
+.pandat69-react-modal {
+	container: pandatask-board / inline-size;
+}
+
+/*
+ * Embedded boards (host contract: mountBoard(container, { embedded: true })).
+ * The host frames the board, so there is no outer border, padding, margin
+ * or background of its own, and no maximum width: the host decides.
+ */
+.pandat69-container.pandat69-embedded {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	background: transparent;
+	max-width: none;
+	border-radius: 0;
+}
+
+body.pandat69-viewport-open {
+	overflow: hidden !important;
+	overscroll-behavior: none;
+}
+
+.pandat69-container.pandat69-viewport-shell {
+	position: fixed !important;
+	inset: 0 !important;
+	z-index: var(--pandatask-viewport-z, 2147483000) !important;
+	width: 100vw !important;
+	height: 100vh !important;
+	height: 100dvh !important;
+	max-width: none !important;
+	max-height: none !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: var(--pandatask-surface-muted, var(--pandatask-color-canvas));
+	overflow: auto;
+	overscroll-behavior: contain;
+	box-shadow: none !important;
+	isolation: isolate;
+
+	.pandat69-header {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		margin: 0;
+		padding: 14px 24px;
+		background: var(--pandatask-surface, var(--pandatask-color-surface));
+		box-shadow: 0 1px 8px rgba(23, 43, 69, 0.09);
+	}
+
+	.pandat69-layout-body {
+		min-height: calc(100dvh - 66px);
+		padding: 20px 24px 28px;
+		overflow: visible;
+		align-items: stretch;
+	}
+
+	.pandat69-project-sidebar {
+		height: auto;
+		min-height: 0;
+	}
+
+	/* The shell can be portalled out of its container, so narrow comes
+	 * from the mode the observer put on the board root itself. */
+	&[data-pandatask-container-mode="narrow"] {
+
+		.pandat69-header {
+			padding: 12px;
+		}
+
+		.pandat69-layout-body {
+			padding: 14px 10px 20px;
+		}
+	}
+}
+
+/* Plain shortcode notice for signed-out and no-access visitors (O-07). */
+.pandat69-shortcode-notice {
+	padding: 16px 20px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-ui-radius-sm);
+	background: var(--pandatask-color-surface);
+	color: var(--pandatask-color-text);
+	margin-bottom: 20px;
+
+	a {
+		color: var(--pandatask-color-link);
+
+		&:hover,
+		&:focus-visible {
+			color: var(--pandatask-color-link-hover, var(--pandatask-color-link));
+			text-decoration: underline;
+			text-underline-offset: 2px;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--pandatask-color-focus);
+			outline-offset: 2px;
+		}
+	}
+}
+
+/* Loading State */
+.pandat69-loading {
+	text-align: center;
+	padding: 20px;
+	color: var(--pandatask-color-muted);
+	font-weight: 500;
+}
+
+.pandat69-description {
+	font-size: 14px;
+	color: var(--pandatask-color-muted);
+}
+
+.pandat69-fatal-error {
+	max-width: 680px;
+	margin: 24px auto;
+	padding: 20px;
+	border: 1px solid var(--pandatask-color-danger);
+	border-radius: var(--pandatask-ui-radius-sm);
+	background: var(--pandatask-color-surface);
+
+	p {
+		margin: 8px 0 16px;
+	}
+}
+
+.pandat69-chunk-error {
+	margin: 16px 0;
+	padding: 20px;
+	border: 1px solid var(--pandatask-color-danger);
+	border-radius: var(--pandatask-ui-radius-sm);
+	background: var(--pandatask-color-surface);
+
+	p {
+		margin: 0 0 16px;
+	}
+}
+
+.pandat69-visually-hidden {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	padding: 0 !important;
+	margin: -1px !important;
+	overflow: hidden !important;
+	clip: rect(0, 0, 0, 0) !important;
+	white-space: nowrap !important;
+	border: 0 !important;
+}
+
+/* Skip links are the first focusable elements in the board. They
+ * stay clipped to 1 px until focused, then appear as a labelled
+ * target of at least 24 px with the standard focus ring. They are
+ * absolutely positioned inside the board root, so showing one never
+ * shifts the layout, in Focus mode included. */
+.pandat69-skip-links {
+	position: relative;
+}
+
+.pandat69-skip-link {
+	position: absolute;
+	top: var(--pandatask-space-2, 8px);
+	left: var(--pandatask-space-2, 8px);
+	z-index: var(--pandatask-layer-popover);
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+	border-radius: var(--pandatask-radius-control, 4px);
+	background: var(--pandatask-color-surface);
+	color: var(--pandatask-color-link);
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: var(--pandatask-leading-tight);
+	text-decoration: none;
+
+	&:focus {
+		width: auto;
+		height: auto;
+		min-width: var(--pandatask-control-sm, 32px);
+		min-height: var(--pandatask-control-sm, 32px);
+		padding: var(--pandatask-space-2, 8px) var(--pandatask-space-3, 12px);
+		margin: 0;
+		overflow: visible;
+		clip: auto;
+		clip-path: none;
+		white-space: normal;
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid var(--pandatask-color-control-border);
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+}

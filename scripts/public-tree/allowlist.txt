@@ -1,0 +1,17 @@
+# Paths whose iarf / IARF occurrences are expected for now.
+# The export report still counts every occurrence and marks these paths as
+# allow-listed; O-04 (appearance without the IARF contract) removes the
+# remaining ones later. Client identities (O-05) and the host appearance
+# adapter (O-04) need no entry any more:
+# the export replaces them with placeholders (see export.mjs). One pattern
+# per line, in the same syntax as exclude.txt, followed by a tab and the
+# reason.
+# A plain pattern exempts the path from the iarf.net host check only.
+# A pattern starting with ! exempts the path from every failing content
+# check; that is only for the checker files themselves (the export
+# tooling and its detection fixtures), which must name the forbidden
+# patterns to work. Tests that read excluded private files do not belong
+# here: they are excluded from the public tree instead (exclude.txt).
+
+!scripts/public-tree/**	# The checker itself: its patterns name the forbidden strings
+!tests/public-tree.test.mjs	# Detection fixtures for the checker

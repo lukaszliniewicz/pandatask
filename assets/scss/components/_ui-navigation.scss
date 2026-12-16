@@ -1,0 +1,486 @@
+// Shared navigation components (docs/UI_SYSTEM.md): Tabs, Disclosure,
+// DateNavigator and Combobox. Tokens only; see docs/UI_SYSTEM.md "Tokens".
+
+/* Tabs: roving focus, selected tab underlined, strip scrolls when narrow. */
+.pandat69-ui-tabs {
+	margin-bottom: var(--pandatask-space-5);
+}
+
+.pandat69-ui-tablist {
+	display: flex;
+	flex-wrap: nowrap;
+	gap: var(--pandatask-space-1);
+	overflow-x: auto;
+	border-bottom: 1px solid var(--pandatask-color-border);
+	scrollbar-width: thin;
+}
+
+.pandat69-ui-tablist .pandat69-ui-tab {
+	flex: 0 0 auto;
+	min-height: var(--pandatask-control-md);
+	padding: var(--pandatask-space-3) var(--pandatask-space-4);
+	border: 0;
+	border-bottom: 2px solid transparent;
+	margin-bottom: -1px;
+	background: transparent;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-regular);
+	line-height: var(--pandatask-leading-tight);
+	white-space: nowrap;
+	cursor: pointer;
+
+	&:hover:not(:disabled) {
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-text);
+	}
+
+	&[aria-selected="true"] {
+		border-bottom-color: var(--pandatask-color-action);
+		color: var(--pandatask-color-text);
+		font-weight: var(--pandatask-weight-strong);
+	}
+
+	&:disabled {
+		background: var(--pandatask-color-disabled);
+		color: var(--pandatask-color-disabled-text);
+		cursor: default;
+	}
+}
+
+.pandat69-ui-tablist .pandat69-ui-tab:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: -2px;
+}
+
+.pandat69-ui-tabpanel {
+	padding-top: var(--pandatask-space-4);
+}
+
+.pandat69-ui-tab-error-dot {
+	display: inline-block;
+	width: var(--pandatask-space-2);
+	height: var(--pandatask-space-2);
+	margin-left: var(--pandatask-space-2);
+	border-radius: var(--pandatask-radius-pill);
+	background: var(--pandatask-color-danger);
+	vertical-align: middle;
+}
+
+/* Disclosure: the full-width row is the button. */
+.pandat69-ui-disclosure {
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-surface);
+	background: var(--pandatask-color-surface);
+	min-width: 0;
+
+	&.pandat69-ui-disclosure-inline {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+}
+
+.pandat69-ui-disclosure-heading {
+	margin: 0;
+	font-size: inherit;
+	font-weight: inherit;
+	line-height: inherit;
+}
+
+.pandat69-ui-disclosure .pandat69-ui-disclosure-trigger {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--pandatask-space-3);
+	width: 100%;
+	min-height: var(--pandatask-control-md);
+	padding: var(--pandatask-space-3) var(--pandatask-space-4);
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	color: var(--pandatask-color-text);
+	font-family: inherit;
+	font-size: var(--pandatask-text-md);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: var(--pandatask-leading-body);
+	text-align: left;
+	cursor: pointer;
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: -2px;
+	}
+
+	&:disabled {
+		color: var(--pandatask-color-disabled-text);
+		cursor: default;
+	}
+}
+
+.pandat69-ui-disclosure-inline .pandat69-ui-disclosure-trigger {
+	padding: var(--pandatask-space-2) 0;
+	font-size: var(--pandatask-text-sm);
+}
+
+.pandat69-ui-disclosure-title {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--pandatask-space-2);
+	min-width: 0;
+}
+
+.pandat69-ui-disclosure-hint {
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-regular);
+	color: var(--pandatask-color-muted);
+}
+
+.pandat69-ui-disclosure-chevron {
+	flex: none;
+	color: var(--pandatask-color-muted);
+	transition: transform 0.2s ease;
+}
+
+.pandat69-ui-disclosure-trigger[aria-expanded="true"] .pandat69-ui-disclosure-chevron {
+	transform: rotate(180deg);
+}
+
+.pandat69-ui-disclosure-panel {
+	padding: 0 var(--pandatask-space-4) var(--pandatask-space-4);
+}
+
+.pandat69-ui-disclosure-inline .pandat69-ui-disclosure-panel {
+	padding: 0 0 var(--pandatask-space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.pandat69-ui-disclosure-chevron {
+		transition: none;
+	}
+}
+
+/* DateNavigator: Previous, Today, Next and a range label that jumps. */
+.pandat69-ui-date-nav {
+	min-width: 0;
+}
+
+/* Only a navigator with a range label swaps it for a compact one, so only
+ * that one is a container. Inline-size containment removes the intrinsic
+ * width, which collapsed a label-less navigator (Gantt) inside a flex row. */
+.pandat69-ui-date-nav:has(.pandat69-ui-date-nav-label-wrap) {
+	container-type: inline-size;
+}
+
+.pandat69-ui-date-nav-controls {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--pandatask-space-2);
+	min-width: 0;
+}
+
+.pandat69-ui-date-nav-controls .pandat69-ui-date-nav-button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--pandatask-space-1);
+	min-height: var(--pandatask-control-md);
+	padding: 0 var(--pandatask-space-3);
+	border: 1px solid var(--pandatask-color-control-border);
+	border-radius: var(--pandatask-radius-control);
+	background: var(--pandatask-color-surface);
+	color: var(--pandatask-color-text);
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: var(--pandatask-leading-tight);
+	white-space: nowrap;
+	cursor: pointer;
+
+	&:hover:not(:disabled) {
+		background: var(--pandatask-color-sunken);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
+		border-color: var(--pandatask-color-border);
+		background: var(--pandatask-color-disabled);
+		color: var(--pandatask-color-disabled-text);
+		cursor: default;
+	}
+}
+
+.pandat69-ui-date-nav-label-wrap {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	text-align: center;
+}
+
+.pandat69-ui-date-nav-controls .pandat69-ui-date-nav-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--pandatask-space-1);
+	max-width: 100%;
+	min-height: var(--pandatask-control-md);
+	padding: var(--pandatask-space-2) var(--pandatask-space-3);
+	border: 1px solid transparent;
+	border-radius: var(--pandatask-radius-control);
+	background: transparent;
+	color: var(--pandatask-color-text);
+	font-family: inherit;
+	font-size: var(--pandatask-text-md);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: var(--pandatask-leading-tight);
+	cursor: pointer;
+
+	&:hover:not(:disabled) {
+		background: var(--pandatask-color-sunken);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
+		color: var(--pandatask-color-disabled-text);
+		cursor: default;
+	}
+}
+
+.pandat69-ui-date-nav-label-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pandat69-ui-date-nav-label-compact {
+	display: none;
+}
+
+.pandat69-ui-date-nav.is-compact .pandat69-ui-date-nav-label-full {
+	display: none;
+}
+
+.pandat69-ui-date-nav.is-compact .pandat69-ui-date-nav-label-compact {
+	display: inline;
+}
+
+@container (max-width: 26rem) {
+
+	.pandat69-ui-date-nav-label-full {
+		display: none;
+	}
+
+	.pandat69-ui-date-nav-label-compact {
+		display: inline;
+	}
+
+	/* Icon-only Previous and Next at narrow widths (their accessible
+	   names still say Previous and Next) so the three controls and the
+	   range label fit instead of the label being squeezed out. */
+	.pandat69-ui-date-nav-controls .pandat69-ui-date-nav-button {
+		padding-inline: var(--pandatask-space-2);
+	}
+
+	.pandat69-ui-date-nav-button:not(.pandat69-ui-date-nav-label) > span {
+		display: none;
+	}
+}
+
+.pandat69-ui-date-nav-picker {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+/* Combobox: input plus listbox, chips for multiple selection. */
+.pandat69-ui-combobox {
+	position: relative;
+	width: 100%;
+	min-width: 0;
+}
+
+.pandat69-ui-combobox-label {
+	display: block;
+	margin-bottom: var(--pandatask-space-1);
+	color: var(--pandatask-color-text);
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+}
+
+.pandat69-ui-combobox input[type="text"].pandat69-ui-combobox-input {
+	width: 100%;
+	min-height: var(--pandatask-control-md);
+	padding: 0 var(--pandatask-space-3);
+	border: 1px solid var(--pandatask-color-control-border);
+	border-radius: var(--pandatask-radius-control);
+	background: var(--pandatask-color-surface);
+	color: var(--pandatask-color-text);
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
+		background: var(--pandatask-color-disabled);
+		color: var(--pandatask-color-disabled-text);
+		cursor: default;
+	}
+}
+
+.pandat69-ui-combobox-list {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(100% + var(--pandatask-space-1));
+	z-index: var(--pandatask-layer-dropdown);
+	max-height: calc(var(--pandatask-control-md) * 6);
+	margin: 0;
+	padding: var(--pandatask-space-1);
+	overflow-y: auto;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-surface);
+	background: var(--pandatask-color-elevated);
+	box-shadow: var(--pandatask-shadow-overlay);
+	list-style: none;
+}
+
+/* In a dialog the list takes its place in the flow, so the dialog grows to
+ * fit it and nothing is clipped or covered. It keeps its own scroll only for
+ * a long list, and never takes more than part of a short viewport. */
+.pandat69-ui-combobox-list-inline {
+	position: static;
+	margin-top: var(--pandatask-space-1);
+	max-height: min(calc(var(--pandatask-control-md) * 6), 40vh);
+	box-shadow: none;
+}
+
+.pandat69-ui-combobox-option {
+	display: block;
+	width: 100%;
+	padding: var(--pandatask-space-2) var(--pandatask-space-3);
+	border-radius: var(--pandatask-radius-control);
+	color: var(--pandatask-color-text);
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+	cursor: pointer;
+
+	&[aria-selected="true"] {
+		background: var(--pandatask-color-selection);
+		color: var(--pandatask-color-selection-text);
+	}
+
+	&[aria-disabled="true"] {
+		color: var(--pandatask-color-disabled-text);
+		cursor: default;
+	}
+}
+
+.pandat69-ui-combobox-option-secondary {
+	margin-left: var(--pandatask-space-2);
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs);
+}
+
+.pandat69-ui-combobox-option[aria-selected="true"] .pandat69-ui-combobox-option-secondary {
+	color: inherit;
+}
+
+.pandat69-ui-combobox-status {
+	display: block;
+	padding: var(--pandatask-space-2) var(--pandatask-space-3);
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+}
+
+.pandat69-ui-combobox-error {
+	margin: var(--pandatask-space-1) 0 0;
+	color: var(--pandatask-color-danger);
+	font-size: var(--pandatask-text-sm);
+}
+
+.pandat69-ui-combobox-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--pandatask-space-2);
+	margin-bottom: var(--pandatask-space-2);
+}
+
+.pandat69-ui-combobox-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--pandatask-space-1);
+	max-width: 100%;
+	padding: var(--pandatask-space-1) var(--pandatask-space-1) var(--pandatask-space-1) var(--pandatask-space-3);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-pill);
+	background: var(--pandatask-color-sunken);
+	color: var(--pandatask-color-text);
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-tight);
+}
+
+.pandat69-ui-combobox-chip-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pandat69-ui-combobox-chips .pandat69-ui-combobox-chip-remove {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--pandatask-space-5);
+	min-height: var(--pandatask-space-5);
+	padding: 0;
+	border: 0;
+	border-radius: var(--pandatask-radius-pill);
+	background: transparent;
+	color: var(--pandatask-color-muted);
+	cursor: pointer;
+
+	&:hover:not(:disabled) {
+		color: var(--pandatask-color-danger);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 1px;
+	}
+
+	&:disabled {
+		color: var(--pandatask-color-disabled-text);
+		cursor: default;
+	}
+}
+
+/* Mention suggestions reuse the combobox list and option rows. */
+.pandat69-ui-mention-handle {
+	color: var(--pandatask-color-muted);
+}
+
+.pandat69-ui-mention-list {
+	margin: 0;
+	padding: var(--pandatask-space-1);
+	list-style: none;
+	max-height: calc(var(--pandatask-control-md) * 5);
+	overflow-y: auto;
+}

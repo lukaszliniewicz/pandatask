@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-load-ordinary-draft"
+description = "Enables the load_ordinary_draft command without any pre-configured scope."
+commands.allow = ["load_ordinary_draft"]
+
+[[permission]]
+identifier = "deny-load-ordinary-draft"
+description = "Denies the load_ordinary_draft command without any pre-configured scope."
+commands.deny = ["load_ordinary_draft"]

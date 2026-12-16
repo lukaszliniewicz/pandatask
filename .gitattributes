@@ -1,0 +1,2 @@
+# Keep PHP standards checks identical across Fedora and Windows checkouts.
+*.php text eol=lf

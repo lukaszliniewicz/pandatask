@@ -1,0 +1,672 @@
+{
+  "context": {
+    "envelope": {
+      "data": {
+        "archived_tasks": [],
+        "board_name": "user_7",
+        "categories": [
+          {
+            "id": 3,
+            "name": "Research"
+          }
+        ],
+        "generated_for": "2026-09-20",
+        "pagination": {
+          "archived_task_pages": 0,
+          "archived_tasks_truncated": false,
+          "task_pages": 1,
+          "tasks_truncated": false
+        },
+        "projects": [
+          {
+            "id": 9,
+            "name": "Project"
+          }
+        ],
+        "summary": {
+          "attention": {
+            "blocked": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ],
+            "due_next_7_days": [],
+            "due_today": [
+              {
+                "assigned_user_ids": [
+                  7
+                ],
+                "deadline": "2026-09-20",
+                "id": 2,
+                "is_blocked": false,
+                "is_recurring": false,
+                "name": "Today",
+                "priority": 3,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "in-progress",
+                "supervisor_user_ids": []
+              }
+            ],
+            "high_priority": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ],
+            "overdue": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ],
+            "unassigned": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ]
+          },
+          "blocked_open": 1,
+          "by_status": {
+            "done": 0,
+            "in_progress": 1,
+            "pending": 1
+          },
+          "due_next_7_days": 0,
+          "due_today": 1,
+          "high_priority_open": 1,
+          "overdue": 1,
+          "recurring_tasks": 0,
+          "total": 2,
+          "total_records": 2,
+          "unassigned_open": 1
+        },
+        "tasks": [
+          {
+            "assigned_user_ids": [],
+            "deadline": "2026-09-19",
+            "id": 1,
+            "is_blocked": true,
+            "name": "Late",
+            "priority": 8,
+            "status": "pending"
+          },
+          {
+            "assigned_user_ids": [
+              7
+            ],
+            "deadline": "2026-09-20",
+            "id": 2,
+            "name": "Today",
+            "priority": 3,
+            "status": "in-progress"
+          }
+        ],
+        "timezone": "Europe/Warsaw",
+        "user_board_scope": "private",
+        "users": [
+          {
+            "id": 7,
+            "name": "User"
+          }
+        ]
+      },
+      "ok": true
+    },
+    "calls": [
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/boards/user_7/tasks",
+        "query": {
+          "archived": "0",
+          "include_templates": "true",
+          "limit": "3",
+          "offset": "0",
+          "private_only": "true",
+          "sort": "created_at_desc"
+        }
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/boards/user_7/projects",
+        "query": {}
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/boards/user_7/categories",
+        "query": {}
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/users",
+        "query": {
+          "board_name": "user_7"
+        }
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/meta",
+        "query": {}
+      }
+    ],
+    "unused_responses": 0
+  },
+  "summary": {
+    "envelope": {
+      "data": {
+        "board_name": "alpha",
+        "generated_for": "2026-09-20",
+        "pages": 1,
+        "summary": {
+          "attention": {
+            "blocked": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ],
+            "due_next_7_days": [],
+            "due_today": [
+              {
+                "assigned_user_ids": [
+                  7
+                ],
+                "deadline": "2026-09-20",
+                "id": 2,
+                "is_blocked": false,
+                "is_recurring": false,
+                "name": "Today",
+                "priority": 3,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "in-progress",
+                "supervisor_user_ids": []
+              }
+            ],
+            "high_priority": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ],
+            "overdue": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ],
+            "unassigned": [
+              {
+                "assigned_user_ids": [],
+                "deadline": "2026-09-19",
+                "id": 1,
+                "is_blocked": true,
+                "is_recurring": false,
+                "name": "Late",
+                "priority": 8,
+                "project_id": null,
+                "project_name": null,
+                "recurrence_scheduled_start": null,
+                "recurrence_sequence": null,
+                "recurrence_series_id": null,
+                "status": "pending",
+                "supervisor_user_ids": []
+              }
+            ]
+          },
+          "blocked_open": 1,
+          "by_status": {
+            "done": 0,
+            "in_progress": 1,
+            "pending": 1
+          },
+          "due_next_7_days": 0,
+          "due_today": 1,
+          "high_priority_open": 1,
+          "overdue": 1,
+          "recurring_tasks": 0,
+          "total": 2,
+          "total_records": 2,
+          "unassigned_open": 1
+        },
+        "timezone": "Europe/Warsaw",
+        "truncated": false
+      },
+      "ok": true
+    },
+    "calls": [
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/boards/alpha/tasks",
+        "query": {
+          "archived": "0",
+          "include_templates": "true",
+          "limit": "3",
+          "offset": "0",
+          "sort": "created_at_desc"
+        }
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/meta",
+        "query": {}
+      }
+    ],
+    "unused_responses": 0
+  },
+  "visible": {
+    "envelope": {
+      "data": {
+        "pages": 2,
+        "pagination": {
+          "cap": 3,
+          "has_more": false,
+          "limit": 2,
+          "next_offset": null,
+          "offset": 0,
+          "pages": 2,
+          "returned": 3,
+          "total": 3,
+          "truncated": false
+        },
+        "tasks": [
+          {
+            "id": 101
+          },
+          {
+            "id": 102
+          },
+          {
+            "id": 103
+          }
+        ],
+        "truncated": false
+      },
+      "ok": true
+    },
+    "calls": [
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/users/me/tasks",
+        "query": {
+          "fields": "id,name",
+          "include_templates": "true",
+          "limit": "2",
+          "offset": "0",
+          "sort": "created_at_desc",
+          "status_filter": "all"
+        }
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "GET",
+        "path": "/users/me/tasks",
+        "query": {
+          "fields": "id,name",
+          "include_templates": "true",
+          "limit": "2",
+          "offset": "2",
+          "sort": "created_at_desc",
+          "status_filter": "all"
+        }
+      }
+    ],
+    "unused_responses": 0
+  },
+  "project_dry": {
+    "envelope": {
+      "data": {
+        "dry_run": true,
+        "resumable": true,
+        "rollback_on_failure": false,
+        "steps": [
+          {
+            "dry_run": true,
+            "validation_scope": "local_schema",
+            "would_execute": {
+              "body": {
+                "name": "Plan"
+              },
+              "idempotency_key": "stable-plan:project",
+              "method": "POST",
+              "path": "/boards/alpha/projects",
+              "query": {}
+            }
+          },
+          {
+            "depends_on_task_indexes": [],
+            "dry_run": true,
+            "note": "Symbolic IDs are resolved from successful earlier steps during execution.",
+            "step": 2,
+            "validation_scope": "local_schema",
+            "would_execute": {
+              "body": {
+                "name": "First",
+                "predecessors": [],
+                "project_id": "$project.id"
+              },
+              "idempotency_key": "stable-plan:task-0",
+              "method": "POST",
+              "path": "/boards/alpha/tasks",
+              "query": {}
+            }
+          },
+          {
+            "depends_on_task_indexes": [
+              0
+            ],
+            "dry_run": true,
+            "note": "Symbolic IDs are resolved from successful earlier steps during execution.",
+            "step": 3,
+            "validation_scope": "local_schema",
+            "would_execute": {
+              "body": {
+                "name": "Second",
+                "predecessors": [
+                  "$tasks[0].id"
+                ],
+                "project_id": "$project.id"
+              },
+              "idempotency_key": "stable-plan:task-1",
+              "method": "POST",
+              "path": "/boards/alpha/tasks",
+              "query": {}
+            }
+          }
+        ],
+        "validation_scope": "local_schema_and_dependency_preflight",
+        "workflow": "project_plan"
+      },
+      "ok": true
+    },
+    "calls": [],
+    "unused_responses": 0
+  },
+  "project_success": {
+    "envelope": {
+      "data": {
+        "complete": true,
+        "created_tasks": 2,
+        "idempotent": true,
+        "project": {
+          "project": {
+            "id": 50
+          }
+        },
+        "project_id": 50,
+        "requested_tasks": 2,
+        "task_results": [
+          {
+            "index": 0,
+            "response": {
+              "task": {
+                "id": 101
+              }
+            },
+            "success": true,
+            "task_id": 101
+          },
+          {
+            "index": 1,
+            "response": {
+              "task": {
+                "id": 102
+              }
+            },
+            "success": true,
+            "task_id": 102
+          }
+        ]
+      },
+      "ok": true
+    },
+    "calls": [
+      {
+        "body": {
+          "name": "Plan"
+        },
+        "idempotency_key": "stable-plan:project",
+        "method": "POST",
+        "path": "/boards/alpha/projects",
+        "query": {}
+      },
+      {
+        "body": {
+          "name": "First",
+          "predecessors": [],
+          "project_id": 50
+        },
+        "idempotency_key": "stable-plan:task-0",
+        "method": "POST",
+        "path": "/boards/alpha/tasks",
+        "query": {}
+      },
+      {
+        "body": {
+          "name": "Second",
+          "predecessors": [
+            101
+          ],
+          "project_id": 50
+        },
+        "idempotency_key": "stable-plan:task-1",
+        "method": "POST",
+        "path": "/boards/alpha/tasks",
+        "query": {}
+      }
+    ],
+    "unused_responses": 0
+  },
+  "project_rollback": {
+    "envelope": {
+      "error": {
+        "code": "project_plan_rolled_back",
+        "details": {
+          "complete": false,
+          "created_tasks": 1,
+          "failed_step": {
+            "error": "Task failed",
+            "index": 1
+          },
+          "project": {
+            "project": {
+              "id": 70
+            }
+          },
+          "project_id": 70,
+          "requested_tasks": 2,
+          "resumable": false,
+          "rollback_results": [
+            {
+              "id": 301,
+              "success": true,
+              "type": "task"
+            },
+            {
+              "id": 70,
+              "success": true,
+              "type": "project"
+            }
+          ],
+          "rolled_back": true,
+          "task_results": [
+            {
+              "index": 0,
+              "response": {
+                "task": {
+                  "id": 301
+                }
+              },
+              "success": true,
+              "task_id": 301
+            },
+            {
+              "error": "Task failed",
+              "index": 1,
+              "success": false
+            }
+          ]
+        },
+        "message": "Project plan failed and all work created by this workflow was rolled back."
+      },
+      "ok": false
+    },
+    "calls": [
+      {
+        "body": {
+          "name": "Plan"
+        },
+        "idempotency_key": null,
+        "method": "POST",
+        "path": "/boards/alpha/projects",
+        "query": {}
+      },
+      {
+        "body": {
+          "name": "First",
+          "predecessors": [],
+          "project_id": 70
+        },
+        "idempotency_key": null,
+        "method": "POST",
+        "path": "/boards/alpha/tasks",
+        "query": {}
+      },
+      {
+        "body": {
+          "name": "Second",
+          "predecessors": [],
+          "project_id": 70
+        },
+        "idempotency_key": null,
+        "method": "POST",
+        "path": "/boards/alpha/tasks",
+        "query": {}
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "DELETE",
+        "path": "/tasks/301",
+        "query": {}
+      },
+      {
+        "body": null,
+        "idempotency_key": null,
+        "method": "DELETE",
+        "path": "/projects/70",
+        "query": {}
+      }
+    ],
+    "unused_responses": 0
+  }
+}

@@ -1,0 +1,603 @@
+@use "../base/variables" as *;
+
+/* Task List Styles */
+
+.pandat69-task-list-container {
+	margin-top: 20px;
+}
+
+.pandat69-task-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.pandat69-task-context-heading,
+.pandat69-task-project-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	list-style: none;
+}
+
+.pandat69-task-context-heading {
+	margin: 22px 0 8px;
+	padding: 9px 12px;
+	border-left: 3px solid $primary-color;
+	border-radius: 4px;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-text);
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+
+	&:first-child {
+		margin-top: 0;
+	}
+}
+
+.pandat69-task-project-heading {
+	margin: 15px 0 8px;
+	padding: 7px 10px;
+	border-bottom: 1px solid var(--pandatask-color-border);
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-muted);
+	font-size: 12px;
+	font-weight: 650;
+}
+
+.pandat69-task-group-count {
+	min-width: 22px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	background: var(--pandatask-color-sunken);
+	color: var(--pandatask-color-muted);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.pandat69-task-item {
+	background-color: var(--pandatask-color-surface);
+	border: 1px solid $border-color;
+	margin-bottom: 10px;
+	padding: 15px;
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	cursor: pointer;
+	transition: box-shadow 0.2s ease;
+	flex-wrap: wrap;
+	position: relative; // For subtask indicators
+
+	&:hover {
+		box-shadow: 0 2px 5px rgba(56, 77, 104, 0.1);
+	}
+
+	&.pandat69-archived-task {
+		background-color: $light-bg;
+		border-left: 3px solid var(--pandatask-color-border);
+		opacity: 0.85;
+	}
+
+	&.pandat69-overdue-task {
+		border-color: $danger-color;
+	}
+
+	&.pandat69-subtask {
+		margin-left: 30px;
+		position: relative;
+
+		&::before {
+			content: "";
+			position: absolute;
+			left: -10px;
+			top: 0;
+			height: 50%;
+			width: 10px;
+			border-left: 2px dashed var(--pandatask-color-border);
+			border-bottom: 2px dashed var(--pandatask-color-border);
+		}
+	}
+}
+
+.pandat69-task-item-details {
+	flex-grow: 1;
+	margin-right: 15px;
+	position: relative;
+}
+
+.pandat69-subtask-indicator {
+	position: absolute;
+	left: -28px;
+	top: -4px;
+	color: var(--pandatask-color-text);
+
+	.pandat69-icon {
+		width: 24px;
+		height: 24px;
+	}
+}
+
+.pandat69-task-item-name {
+	font-weight: 700;
+	color: var(--pandatask-color-text);
+	font-size: 1.1em;
+	margin-bottom: 5px;
+
+	a,
+	.pandat69-view-task-link {
+		text-decoration: none;
+		color: inherit;
+		text-align: left;
+
+		&:hover {
+			text-decoration: underline;
+			color: var(--pandatask-color-text);
+		}
+	}
+}
+
+.pandat69-task-item-meta {
+	font-size: 0.9em;
+	color: $secondary-color;
+	display: flex;
+	flex-wrap: wrap;
+	flex-direction: row;
+	gap: 10px;
+
+	span {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	strong {
+		font-weight: 600;
+		margin-right: 3px;
+	}
+}
+
+.pandat69-project-label {
+	background-color: var(--pandatask-color-sunken);
+	color: var(--pandatask-color-text);
+	padding: 3px 8px;
+	border-radius: 12px;
+	font-size: 0.85em !important;
+	font-weight: 500;
+}
+
+.pandat69-recurring-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	background-color: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-muted);
+	padding: 2px 6px;
+	border-radius: 4px;
+	font-size: 0.8em;
+	font-weight: 600;
+	margin-right: 5px;
+
+	.pandat69-icon {
+		width: 14px;
+		height: 14px;
+	}
+}
+
+/* User Avatars in Meta */
+.pandat69-meta-user-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	align-items: center;
+}
+
+.pandat69-meta-user {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	background-color: var(--pandatask-color-canvas);
+	padding: 2px 8px 2px 3px;
+	border-radius: 12px;
+	font-size: 13px;
+	line-height: 1;
+}
+
+.pandat69-meta-user-avatar {
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+/* Footer & Actions */
+.pandat69-task-item-footer {
+	border-top: 1px solid $light-border-color;
+	margin-top: 10px;
+	padding-top: 10px;
+	width: 100%;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.pandat69-footer-left {
+	display: flex;
+
+	/* Up to seven 44px action buttons: on a phone they wrap instead of
+	 * pushing the page wider than the screen. */
+	flex-wrap: wrap;
+	gap: 5px;
+	min-width: 0;
+}
+
+.pandat69-task-description {
+	margin-top: 15px;
+	padding: 15px;
+	background-color: $medium-bg;
+	border-radius: $border-radius;
+	border: 1px solid $border-color;
+
+	h4 {
+		margin: 0 0 10px 0;
+		font-size: 1em;
+	}
+}
+
+
+.pandat69-status-updated {
+	margin-left: 5px;
+	animation: fadeOut 2s forwards;
+	animation-delay: 1s;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+
+	.pandat69-icon {
+		width: 14px;
+		height: 14px;
+		vertical-align: middle;
+		color: $success-color;
+	}
+}
+
+@keyframes fadeOut {
+
+	from {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
+}
+
+/* User Board Group Headings in Compact View */
+.pandat69-compact-group-heading {
+	padding: 18px 10px 6px;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	color: var(--pandatask-color-muted);
+	background: var(--pandatask-color-surface);
+	border-bottom: 1px solid var(--pandatask-color-border);
+
+	&:first-child {
+		padding-top: 10px;
+	}
+}
+
+/* Compact List View Styles */
+.pandat69-compact-list-container {
+	margin-top: 20px;
+}
+
+/* Keep host-theme article-list spacing out of the task board. */
+.pandat69-container .pandat69-compact-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 4px;
+	background: var(--pandatask-color-surface);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.pandat69-compact-list > .pandat69-task-context-heading {
+	margin: 0;
+	padding: 11px 14px;
+	border-left: 0;
+	border-bottom: 1px solid var(--pandatask-color-border);
+	border-radius: 0;
+}
+
+.pandat69-compact-list > .pandat69-task-project-heading {
+	margin: 0;
+	padding: 8px 14px;
+	border-bottom: 1px solid var(--pandatask-color-border);
+	background: var(--pandatask-color-canvas);
+}
+
+.pandat69-compact-item {
+	display: grid;
+
+	/* Grid: DragHandle | Status | Name | Meta Info | Avatar | Menu */
+	grid-template-columns: 30px 30px 1fr auto auto 40px;
+	align-items: center;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--pandatask-color-border);
+	gap: 10px;
+	transition: background-color 0.1s ease;
+	overflow: visible;
+	position: relative;
+
+	&:last-child {
+		border-bottom: none;
+	}
+
+	&:hover {
+		background-color: var(--pandatask-color-canvas);
+
+		.pandat69-drag-handle {
+			opacity: 1;
+		}
+	}
+
+	&.pandat69-dnd-over {
+		background-color: var(--pandatask-color-canvas);
+		border: 2px dashed var(--pandatask-color-border);
+		margin-bottom: -1px; // Prevent jumping due to border
+	}
+}
+
+/* A parent kept only so a matching subtask stays underneath it while
+ * the waiting-on filter is on: muted, but still a working row. */
+.pandat69-filter-context-row {
+	background: var(--pandatask-color-sunken);
+	color: var(--pandatask-color-muted);
+
+	.pandat69-compact-title,
+	.pandat69-view-task-link {
+		color: inherit;
+	}
+}
+
+.pandat69-compact-status-col {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: visible;
+}
+
+.pandat69-drag-handle {
+	width: 26px;
+	height: 28px;
+	margin-left: -3px;
+	color: var(--pandatask-color-muted);
+	cursor: grab;
+	opacity: 0.72;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 4px;
+	transition: color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+
+	&:hover,
+	&:focus-visible {
+		color: var(--pandatask-color-text);
+		opacity: 1;
+		background: var(--pandatask-color-canvas);
+		outline: none;
+	}
+
+	&:active {
+		cursor: grabbing;
+	}
+}
+
+.pandat69-compact-name {
+	font-weight: 500;
+	color: var(--pandatask-color-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+
+	&:hover {
+		color: var(--pandatask-color-muted);
+	}
+
+	.pandat69-subtask-indicator {
+		margin-right: 8px;
+		color: var(--pandatask-color-muted);
+		font-size: 14px;
+	}
+}
+
+.pandat69-compact-meta {
+	display: flex;
+	gap: 15px;
+	font-size: 12px;
+	color: var(--pandatask-color-muted);
+
+	span {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+
+		.pandat69-icon {
+			width: 14px;
+			height: 14px;
+			vertical-align: middle;
+		}
+	}
+
+	.pandat69-meta-high-priority {
+		color: var(--pandatask-color-warning);
+		font-weight: 600;
+	}
+
+	.pandat69-meta-overdue {
+		color: var(--pandatask-color-danger);
+		font-weight: 600;
+	}
+}
+
+/* Named priority and the overdue word, in every view (I-05). */
+.pandat69-meta-high-priority {
+	align-items: center;
+	color: var(--pandatask-color-warning);
+	display: inline-flex;
+	font-weight: 600;
+	gap: var(--pandatask-space-1);
+}
+
+.pandat69-meta-urgent-priority {
+	align-items: center;
+	color: var(--pandatask-color-danger);
+	display: inline-flex;
+	font-weight: 700;
+	gap: var(--pandatask-space-1);
+}
+
+.pandat69-meta-overdue-label {
+	align-items: center;
+	color: var(--pandatask-color-danger);
+	display: inline-flex;
+	font-weight: 600;
+	gap: var(--pandatask-space-1);
+}
+
+.pandat69-compact-avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+
+	img {
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		object-fit: cover;
+		border: 1px solid var(--pandatask-color-border);
+	}
+}
+
+/* Kebab Menu Styles */
+.pandat69-kebab-menu-container {
+	position: relative;
+	display: flex;
+	justify-content: flex-end;
+}
+
+.pandat69-kebab-btn {
+
+	/* Strong reset */
+	appearance: none;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	padding: 6px;
+	cursor: pointer;
+	color: var(--pandatask-color-muted);
+	border-radius: var(--pandatask-radius-control, 4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transition: all 0.2s;
+	width: 30px;
+	height: 30px;
+
+	&:hover,
+ &.active {
+		background: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-text);
+	}
+
+	.pandat69-icon {
+		width: 18px;
+		height: 18px;
+	}
+}
+
+/* Narrow containers: two lines. Title first, then status meta with the
+ * deadline and the waiting-on chip on the second line. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-compact-item {
+		grid-template-columns: var(--pandatask-control-touch, 44px) minmax(0, 1fr) var(--pandatask-control-touch, 44px);
+		padding: var(--pandatask-space-2, 8px) var(--pandatask-space-1, 4px);
+		align-items: start;
+		gap: var(--pandatask-space-1, 4px) var(--pandatask-space-2, 8px);
+
+		.pandat69-drag-handle,
+		.pandat69-compact-avatar {
+			display: none;
+		}
+
+		.pandat69-compact-status-col {
+			grid-column: 1;
+			grid-row: 1;
+			padding-top: var(--pandatask-space-2, 8px);
+		}
+
+		.pandat69-compact-name-cell {
+			grid-column: 2;
+			grid-row: 1;
+			gap: var(--pandatask-space-1, 4px);
+
+			.pandat69-compact-title {
+				white-space: normal;
+				overflow: visible;
+				min-height: var(--pandatask-control-touch, 44px);
+				padding: var(--pandatask-space-1, 4px) 0;
+				line-height: 1.45;
+
+				> span { overflow-wrap: anywhere; }
+			}
+		}
+
+		.pandat69-compact-expander.is-empty { display: none; }
+
+		.pandat69-compact-meta {
+			grid-column: 2;
+			grid-row: 2;
+			flex-wrap: wrap;
+			gap: var(--pandatask-space-1, 4px) var(--pandatask-space-3, 12px);
+			min-width: 0;
+
+			/* The checklist count is a ui Chip titled by ChecklistCount. */
+			.pandat69-ui-chip[title="Checklist items checked"],
+			.pandat69-meta-high-priority {
+				display: none;
+			}
+		}
+
+		.pandat69-kebab-menu-container {
+			grid-column: 3;
+			grid-row: 1;
+		}
+
+		button.pandat69-kebab-btn {
+			width: var(--pandatask-control-touch, 44px);
+			height: var(--pandatask-control-touch, 44px);
+			color: var(--pandatask-color-text);
+		}
+	}
+}
+
+
+
+.pandat69-list-pagination {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 16px;
+	border-top: 1px solid var(--pandatask-color-border);
+
+	p {
+		margin: 0;
+	}
+}
+

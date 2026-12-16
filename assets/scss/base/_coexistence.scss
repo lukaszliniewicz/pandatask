@@ -1,0 +1,181 @@
+/* Scoped coexistence contract for non-shadow Pandatask surfaces. */
+.pandat69-root,
+.pandat69-container,
+.pandat69-bug-tracker-container,
+#pandat69-floating-bug-reporter-root,
+.pandat69-react-modal,
+.pandat69-project-sidebar.is-mobile {
+	--pandatask-ui-font-family: var(--pandatask-font-family, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+	--pandatask-ui-control-height-sm: 32px;
+	--pandatask-ui-control-height-md: 38px;
+	--pandatask-ui-radius-sm: var(--pandatask-radius, 4px);
+	--pandatask-ui-focus-ring: 0 0 0 2px var(--pandatask-color-surface), 0 0 0 4px var(--pandatask-color-focus);
+
+	font-family: var(--pandatask-ui-font-family);
+	color: var(--pandatask-primary);
+	line-height: 1.5;
+}
+
+.pandat69-root,
+.pandat69-root *,
+.pandat69-root *::before,
+.pandat69-root *::after,
+.pandat69-container,
+.pandat69-container *,
+.pandat69-container *::before,
+.pandat69-container *::after,
+.pandat69-bug-tracker-container,
+.pandat69-bug-tracker-container *,
+.pandat69-bug-tracker-container *::before,
+.pandat69-bug-tracker-container *::after,
+#pandat69-floating-bug-reporter-root,
+#pandat69-floating-bug-reporter-root *,
+#pandat69-floating-bug-reporter-root *::before,
+#pandat69-floating-bug-reporter-root *::after,
+.pandat69-react-modal,
+.pandat69-react-modal *,
+.pandat69-react-modal *::before,
+.pandat69-react-modal *::after,
+.pandat69-project-sidebar.is-mobile,
+.pandat69-project-sidebar.is-mobile *,
+.pandat69-project-sidebar.is-mobile *::before,
+.pandat69-project-sidebar.is-mobile *::after {
+	box-sizing: border-box;
+}
+
+.pandat69-root :where(button, input, select, textarea),
+.pandat69-container :where(button, input, select, textarea),
+.pandat69-bug-tracker-container :where(button, input, select, textarea),
+#pandat69-floating-bug-reporter-root :where(button, input, select, textarea) {
+	font: inherit;
+	letter-spacing: 0;
+}
+
+.pandat69-react-modal :where(button, input, select, textarea),
+.pandat69-project-sidebar.is-mobile :where(button, input, select, textarea) {
+	font: inherit;
+	letter-spacing: 0;
+}
+
+.pandat69-root :where(button, [type="button"], [type="submit"], [role="button"]),
+.pandat69-container :where(button, [type="button"], [type="submit"], [role="button"]),
+.pandat69-bug-tracker-container :where(button, [type="button"], [type="submit"], [role="button"]),
+#pandat69-floating-bug-reporter-root :where(button, [type="button"], [type="submit"], [role="button"]) {
+	appearance: none;
+	-webkit-appearance: none;
+	text-transform: none;
+	text-shadow: none;
+}
+
+.pandat69-react-modal :where(button, [type="button"], [type="submit"], [role="button"]),
+.pandat69-project-sidebar.is-mobile :where(button, [type="button"], [type="submit"], [role="button"]) {
+	appearance: none;
+	-webkit-appearance: none;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	color: inherit;
+	cursor: pointer;
+	margin: 0;
+	padding: 0;
+	text-transform: none;
+	text-shadow: none;
+}
+
+.pandat69-root button:focus-visible,
+.pandat69-container button:focus-visible,
+.pandat69-bug-tracker-container button:focus-visible,
+#pandat69-floating-bug-reporter-root button:focus-visible,
+.pandat69-react-modal button:focus-visible,
+.pandat69-project-sidebar.is-mobile button:focus-visible {
+	outline: 2px solid var(--pandatask-ui-focus-color, var(--pandatask-color-focus));
+	outline-offset: 2px;
+}
+
+.pandat69-root :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+.pandat69-container :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+.pandat69-bug-tracker-container :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+#pandat69-floating-bug-reporter-root :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+	max-width: 100%;
+	min-height: var(--pandatask-ui-control-height-md);
+	color: var(--pandatask-primary);
+}
+
+.pandat69-root :where(h1, h2, h3, h4, h5, h6),
+.pandat69-container :where(h1, h2, h3, h4, h5, h6),
+.pandat69-bug-tracker-container :where(h1, h2, h3, h4, h5, h6),
+#pandat69-floating-bug-reporter-root :where(h1, h2, h3, h4, h5, h6) {
+	font-family: var(--pandatask-ui-font-family);
+	color: var(--pandatask-primary);
+	line-height: 1.2;
+	letter-spacing: 0;
+}
+
+.pandat69-react-modal :where(h1, h2, h3, h4, h5, h6),
+.pandat69-project-sidebar.is-mobile :where(h1, h2, h3, h4, h5, h6) {
+	font-family: var(--pandatask-ui-font-family);
+	color: var(--pandatask-primary);
+	line-height: 1.2;
+	letter-spacing: 0;
+}
+
+/*
+ * Host themes frequently add markers, indentation, and pseudo-bullets to every
+ * list. Reset only Pandatask UI lists; rich-text lists in task descriptions keep
+ * their author-defined presentation.
+ */
+.pandat69-container :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]),
+.pandat69-react-modal :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]),
+.pandat69-project-sidebar :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]) {
+	list-style: none !important;
+	margin-left: 0;
+	padding-left: 0;
+}
+
+.pandat69-container :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]) > li,
+.pandat69-react-modal :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]) > li,
+.pandat69-project-sidebar :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]) > li {
+	list-style: none !important;
+	margin-left: 0;
+}
+
+.pandat69-container :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]) > li::marker,
+.pandat69-react-modal :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]) > li::marker,
+.pandat69-project-sidebar :where(ul[class^="pandat69-"], ul[class*=" pandat69-"]) > li::marker {
+	content: "";
+}
+
+.pandat69-button,
+.pandat69-icon-button,
+.pandat69-icon-button-clean,
+.pandat69-floating-btn {
+	appearance: none;
+	-webkit-appearance: none;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	font-family: var(--pandatask-ui-font-family);
+	letter-spacing: 0;
+	text-align: center;
+	text-decoration: none;
+	text-transform: none;
+}
+
+.pandat69-button:focus-visible,
+.pandat69-icon-button:focus-visible,
+.pandat69-icon-button-clean:focus-visible,
+.pandat69-floating-btn:focus-visible {
+	outline: 0;
+	box-shadow: var(--pandatask-ui-focus-ring);
+}
+
+.pandat69-icon {
+	width: 1em;
+	height: 1em;
+	flex: 0 0 auto;
+	vertical-align: -0.12em;
+	stroke: currentcolor;
+}

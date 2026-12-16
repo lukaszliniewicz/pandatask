@@ -1,0 +1,47 @@
+/*
+ * Host integrations. Rules that name a host live in the appearance adapter,
+ * which is enqueued only when the vendored contract is present. This file
+ * keeps the board-level rules that are part of Pandatask's own layout.
+ */
+
+/* Standalone Focus mode page (I-18): the bar names the board and offers
+ * the way back, and the board fills the rest of the viewport instead of
+ * stopping short of it. The bar is one 52px row (the heading ellipsises
+ * rather than wrapping), so the board height is the viewport minus it. */
+body.pandat69-fullscreen-body {
+
+	.pandat69-fullscreen-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--pandatask-space-4, 16px);
+		box-sizing: border-box;
+		min-height: 52px;
+		padding: var(--pandatask-space-2, 8px) var(--pandatask-space-4, 16px);
+		border-bottom: 1px solid var(--pandatask-color-border);
+		background: var(--pandatask-color-surface);
+	}
+
+	.pandat69-fullscreen-bar h1 {
+		margin: 0;
+		overflow: hidden;
+		font-size: var(--pandatask-text-md, 1rem);
+		font-weight: var(--pandatask-weight-heading, 700);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.pandat69-fullscreen-bar a {
+		flex: none;
+		color: var(--pandatask-color-text);
+	}
+
+	.pandat69-container {
+		min-height: calc(100vh - 52px);
+		min-height: calc(100dvh - 52px);
+	}
+
+	.pandat69-permission-error {
+		padding: var(--pandatask-space-6, 32px);
+	}
+}

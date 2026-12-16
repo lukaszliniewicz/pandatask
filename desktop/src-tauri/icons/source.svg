@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title>Pandatask Capture</title>
+  <defs>
+    <linearGradient id="ground" x1="64" y1="64" x2="448" y2="448" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#244c3e" />
+      <stop offset="1" stop-color="#122d29" />
+    </linearGradient>
+    <linearGradient id="needle" x1="183" y1="156" x2="342" y2="356" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f6d7a8" />
+      <stop offset="1" stop-color="#c88743" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#ground)" />
+  <circle cx="256" cy="256" r="152" fill="none" stroke="#e9eee7" stroke-width="24" />
+  <circle cx="256" cy="256" r="18" fill="#e9eee7" />
+  <path d="M291 215 355 148 288 319 222 364 219 286Z" fill="url(#needle)" />
+  <path d="m221 286 67 33-66 45-65-71Z" fill="#dfe9e1" />
+  <path d="M256 86v42M426 256h-42M256 426v-42M86 256h42" stroke="#e9eee7" stroke-linecap="round" stroke-width="18" />
+</svg>

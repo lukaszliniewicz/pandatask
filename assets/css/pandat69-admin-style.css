@@ -1,0 +1,56 @@
+/* Pandatask settings page in wp-admin. Layout only; no colour overrides. */
+
+.pandat69-admin-wrap {
+	overflow-wrap: break-word;
+	word-wrap: break-word; /* Legacy fallback */
+}
+
+/* Ensure images and other replaced content are responsive. */
+.pandat69-admin-wrap img,
+.pandat69-admin-wrap video,
+.pandat69-admin-wrap iframe {
+	max-width: 100%;
+	height: auto;
+}
+
+.pandat69-admin-wrap .pandatask-settings-path {
+	word-break: break-word;
+}
+
+.pandat69-admin-wrap .pandat69-field-inline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.pandat69-admin-wrap .pandat69-work-area-add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px 16px;
+	max-width: 900px;
+	margin: 1em 0;
+}
+
+.pandat69-admin-wrap .pandat69-work-area-add .pandat69-field {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+}
+
+.pandat69-admin-wrap .pandat69-work-area-add .pandat69-field label {
+	margin: 0;
+}
+
+.pandat69-admin-wrap .pandat69-work-area-add .pandat69-field input[type="text"],
+.pandat69-admin-wrap .pandat69-work-area-add .pandat69-field select {
+	min-width: 12em;
+}
+
+.pandat69-admin-wrap .pandat69-work-areas-table-wrap {
+	max-width: 900px;
+	margin-top: 1em;
+	overflow-x: auto;
+}

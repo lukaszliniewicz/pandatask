@@ -1,0 +1,198 @@
+# Pandatask Capture signed release, on a capture-v<version> tag.
+#
+# Location in the public tree: this file is staged at
+# desktop/.github-workflows/release.yml while the tree is private. GitHub
+# only runs workflows kept at the repository root in .github/workflows/,
+# so the public-tree export installs this file there as
+# .github/workflows/desktop-capture-release.yml (and leaves the staged
+# copy out). All paths below are already written from the repository
+# root, so the file content does not change when it is installed. See
+# desktop/RELEASING.md.
+name: Desktop Capture Release
+
+on:
+  push:
+    tags:
+      - "capture-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-capture-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    # The signing secret is deliberately not set at job level. It is
+    # mapped only into the preflight and signing steps below, so npm
+    # lifecycle scripts and every crate build script during the build
+    # never have access to the private key. check-isolation.mjs enforces
+    # this scope.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Fail closed before building anything: a release without the
+      # signing secret, or without the pinned public key committed at
+      # desktop/scripts/release-public-key.pem, must not be produced.
+      # The secret value itself is never printed.
+      - name: Fail closed without signing secret or pinned public key
+        env:
+          PANDATASK_RELEASE_SIGNING_KEY: ${{ secrets.PANDATASK_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "${PANDATASK_RELEASE_SIGNING_KEY:-}" ]; then
+            echo "::error::PANDATASK_RELEASE_SIGNING_KEY secret is not set. Store the maintainer's offline Ed25519 release key as that Actions secret (see desktop/RELEASING.md) before tagging a release."
+            exit 1
+          fi
+          if [ ! -f desktop/scripts/release-public-key.pem ] || [ -L desktop/scripts/release-public-key.pem ]; then
+            echo "::error::desktop/scripts/release-public-key.pem is missing. Commit the public half of the offline release key there before tagging a release (see desktop/RELEASING.md)."
+            exit 1
+          fi
+          if ! openssl pkey -pubin -in desktop/scripts/release-public-key.pem -text -noout 2>/dev/null | grep -q "ED25519 Public-Key:"; then
+            echo "::error::desktop/scripts/release-public-key.pem is not an Ed25519 public key."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24.19.0
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Pin npm
+        run: npm install --global npm@11.17.0
+
+      - name: Check tag version matches the package version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#capture-v}"
+          PACKAGE_VERSION=$(node -p "require('./desktop/package.json').version")
+          if ! printf '%s' "$TAG_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.+][A-Za-z0-9.-]+)?$'; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not carry a version like capture-v0.1.12."
+            exit 1
+          fi
+          if [ "$TAG_VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "::error::Tag version ${TAG_VERSION} does not match desktop/package.json version ${PACKAGE_VERSION}. Bump the version in package.json, Cargo.toml and tauri.conf.json, regenerate the lockfiles, and retag."
+            exit 1
+          fi
+
+      - name: Install Rust 1.99.1
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
+
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes \
+            build-essential clang libclang-dev curl file libasound2-dev libayatana-appindicator3-dev \
+            libgtk-3-dev libpipewire-0.3-dev librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev \
+            patchelf wget
+
+      - name: Install locked frontend packages
+        run: npm ci
+        working-directory: desktop
+
+      # A signed release must never carry the public-tree placeholder
+      # identity from desktop/identity.json (see desktop/IDENTITY.md).
+      # This runs before any build or signing step; the signing script
+      # enforces the same rule if it is ever run outside this workflow.
+      - name: Refuse placeholder release identity
+        working-directory: desktop
+        run: node scripts/check-release-identity.mjs
+
+      # The notices check reads licence files from the Cargo registry
+      # cache, so fetch the locked crates before the frontend gates.
+      - name: Fetch locked Rust dependencies for the notices check
+        working-directory: desktop
+        run: cargo +1.99.1 fetch --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Run frontend gates
+        working-directory: desktop
+        run: |
+          npm run check
+          npm run check:isolation
+          npm run check:ipc
+          npm run check:notices
+          npm run test:notices
+          npm test
+          npm run lint
+          npm run check:cycles
+          npm run check:dead-code
+
+      - name: Run installer and signing dry-run tests
+        working-directory: desktop
+        run: |
+          bash scripts/test-install-linux.sh
+          bash scripts/test-release-signing.sh
+
+      - name: Run Rust gates
+        working-directory: desktop/src-tauri
+        run: |
+          cargo +1.99.1 fmt --all -- --check
+          cargo +1.99.1 clippy --locked --all-targets --no-default-features -- -D warnings
+          cargo +1.99.1 clippy --locked --all-targets --features desktop -- -D warnings
+          cargo +1.99.1 test --locked --no-default-features
+          cargo +1.99.1 test --locked --features desktop,native-fixture --lib
+
+      - name: Record the tagged commit time for a reproducible build
+        id: epoch
+        run: echo "value=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
+      # Reproducible inputs: the pinned Node and Rust toolchains above,
+      # locked npm and Cargo dependencies (npm ci, --locked), no strip
+      # (NO_STRIP=1 is in the bundle:appimage script), and
+      # SOURCE_DATE_EPOCH taken from the tagged commit instead of the
+      # build time.
+      - name: Build the AppImage
+        working-directory: desktop
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.epoch.outputs.value }}
+        run: npm run bundle:appimage
+
+      - name: Stage, sign and checksum the release assets
+        env:
+          PANDATASK_RELEASE_SIGNING_KEY: ${{ secrets.PANDATASK_RELEASE_SIGNING_KEY }}
+        run: |
+          set -Eeuo pipefail
+          ASSETS="$RUNNER_TEMP/release-assets"
+          mkdir -p -- "$ASSETS"
+          APPIMAGE_COUNT=$(find desktop/src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | wc -l)
+          if [ "$APPIMAGE_COUNT" -ne 1 ]; then
+            echo "::error::Expected exactly one built AppImage, found ${APPIMAGE_COUNT}."
+            exit 1
+          fi
+          APPIMAGE=$(find desktop/src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
+          cp -- "$APPIMAGE" "$ASSETS/Pandatask-Capture.AppImage"
+          cp -- desktop/scripts/install-linux.sh "$ASSETS/install-linux.sh"
+          chmod 700 -- "$ASSETS/install-linux.sh"
+          cp -- desktop/scripts/release-public-key.pem "$ASSETS/release-public-key.pem"
+          cp -- desktop/LICENSE "$ASSETS/LICENSE"
+          cp -- desktop/THIRD_PARTY_NOTICES.md "$ASSETS/THIRD_PARTY_NOTICES.md"
+          bash desktop/scripts/sign-release.sh \
+            --appimage "$ASSETS/Pandatask-Capture.AppImage" \
+            --public-key "$GITHUB_WORKSPACE/desktop/scripts/release-public-key.pem" \
+            --signature "$ASSETS/Pandatask-Capture.AppImage.sig"
+          (
+            cd -- "$ASSETS"
+            sha256sum Pandatask-Capture.AppImage Pandatask-Capture.AppImage.sig install-linux.sh release-public-key.pem LICENSE THIRD_PARTY_NOTICES.md > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          ls -l -- "$ASSETS"
+
+      - name: Publish the tagged release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#capture-v}"
+          ASSETS="$RUNNER_TEMP/release-assets"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ASSETS"/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Pandatask Capture ${TAG_VERSION}" \
+              --notes "Pandatask Capture ${TAG_VERSION}. Install with the attached install-linux.sh, Pandatask-Capture.AppImage and Pandatask-Capture.AppImage.sig; the installer verifies the detached Ed25519 signature against the attached release-public-key.pem before copying anything. LICENSE and THIRD_PARTY_NOTICES.md carry the licence texts of the bundled third-party software. SHA256SUMS lists the attached files." \
+              "$ASSETS"/*
+          fi

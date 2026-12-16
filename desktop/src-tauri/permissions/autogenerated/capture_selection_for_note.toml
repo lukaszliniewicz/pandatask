@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-capture-selection-for-note"
+description = "Enables the capture_selection_for_note command without any pre-configured scope."
+commands.allow = ["capture_selection_for_note"]
+
+[[permission]]
+identifier = "deny-capture-selection-for-note"
+description = "Denies the capture_selection_for_note command without any pre-configured scope."
+commands.deny = ["capture_selection_for_note"]

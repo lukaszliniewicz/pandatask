@@ -1,0 +1,1933 @@
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
+use tauri_plugin_dialog::DialogExt;
+use zeroize::{Zeroize, Zeroizing};
+
+use crate::{
+    audio_capture::{AudioCaptureReceipt, AudioRecorder, AudioRecordingStatus},
+    capture::{CaptureReceipt, DecryptedCapture, DeleteReceipt, PasteHint, PendingAppendIntent},
+    desktop_vault::DesktopKeyProvider,
+    error::{CaptureError, Result},
+    pandatask_delivery::CaptureDeliveryController,
+    preferences::{self, Preferences, PreferencesStore, PreferencesUpdate},
+    screenshot_capture::{self, ScreenshotCaptureResult},
+    spool::{AnnotationIntentMode, PendingAnnotationIntent, Spool},
+};
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+use crate::note_selection::NoteSelection;
+
+pub struct AppState {
+    pub spool: Arc<Mutex<Spool<DesktopKeyProvider>>>,
+    pub delivery: CaptureDeliveryController,
+    pub quick_capture_pending: AtomicBool,
+    pub exit_authorized: AtomicBool,
+    pub widget_accepts_focus: Arc<AtomicBool>,
+    pub pending_activation_token: Mutex<Option<String>>,
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    pub selection_capture_pending: AtomicBool,
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    pub selection_review: Mutex<Option<PendingSelectionReview>>,
+    pub audio: AudioRecorder,
+    pub preferences: Mutex<PreferencesStore>,
+    #[cfg(feature = "desktop")]
+    pub release_update: Mutex<Option<UpdateCheck>>,
+}
+
+#[cfg(feature = "desktop")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseStatus {
+    pub managed: bool,
+    pub running_version: String,
+    pub current_version: Option<String>,
+    pub previous_version: Option<String>,
+    pub rollback_available: bool,
+    pub last_operation: Option<ReleaseOperation>,
+}
+
+#[cfg(feature = "desktop")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseOperation {
+    pub kind: String,
+    pub from_version: String,
+    pub to_version: String,
+}
+
+#[cfg(feature = "desktop")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheck {
+    pub available: bool,
+    pub version: String,
+    pub notes: String,
+    /// Native-owned opaque identity of the exact reviewed signed envelope.
+    pub review_fingerprint: String,
+}
+
+#[cfg(feature = "desktop")]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseAction {
+    pub restart_required: bool,
+}
+
+const COMPACT_WIDGET_WIDTH: f64 = 238.0;
+const COMPACT_WIDGET_HEIGHT: f64 = 44.0;
+const EXPANDED_MIN_WIDTH: f64 = preferences::EXPANDED_MIN_WIDTH;
+const EXPANDED_MIN_HEIGHT: f64 = preferences::EXPANDED_MIN_HEIGHT;
+
+#[tauri::command]
+pub async fn load_ordinary_draft<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
+    let spool = app.state::<AppState>().spool.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)?
+            .load_ordinary_draft()
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
+#[tauri::command]
+pub async fn update_ordinary_draft<R: Runtime>(
+    app: AppHandle<R>,
+    draft_id: String,
+    expected_revision: u64,
+    text: String,
+    mut paste_hint: Option<PasteHint>,
+) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
+    let spool = app.state::<AppState>().spool.clone();
+    let text = Zeroizing::new(text);
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)
+            .and_then(|mut s| {
+                s.update_ordinary_draft(&draft_id, expected_revision, &text, paste_hint.take())
+            });
+        paste_hint.zeroize();
+        result
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
+#[tauri::command]
+pub async fn commit_ordinary_draft<R: Runtime>(
+    app: AppHandle<R>,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<crate::spool::OrdinaryDraftCommit, String> {
+    let spool = app.state::<AppState>().spool.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)?
+            .commit_ordinary_draft(&draft_id, expected_revision)
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)?;
+    app.state::<AppState>().delivery.wake();
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn complete_exit<R: Runtime>(app: AppHandle<R>) -> std::result::Result<(), String> {
+    let worker = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = worker.state::<AppState>();
+        state.audio.while_idle(|| {
+            // Do not wait out an in-flight delivery request when quitting.
+            state.delivery.stop_without_waiting();
+            state.exit_authorized.store(true, Ordering::Release);
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)?;
+    let exiting = app.clone();
+    app.run_on_main_thread(move || {
+        #[cfg(target_os = "linux")]
+        crate::kwin::cancel();
+        exiting.exit(0);
+    })
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?;
+    Ok(())
+}
+
+/// A bounded, native-owned snapshot. It is read before editor activation and
+/// retained for a retry until the frontend protects its latest composing draft.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+pub struct PendingSelectionReview {
+    request_id: String,
+    selection: NoteSelection,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum QuickCaptureRequest {
+    Open,
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    Selection {
+        request_id: String,
+    },
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+fn pending_selection(
+    pending: &Mutex<Option<PendingSelectionReview>>,
+    request_id: &str,
+) -> Result<NoteSelection> {
+    pending
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .as_ref()
+        .filter(|review| review.request_id == request_id)
+        .map(|review| review.selection.clone())
+        .ok_or(CaptureError::StorageUnavailable)
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+fn finish_selection_review(
+    pending: &Mutex<Option<PendingSelectionReview>>,
+    request_id: &str,
+) -> Result<()> {
+    let mut pending = pending
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    if pending
+        .as_ref()
+        .is_some_and(|review| review.request_id == request_id)
+    {
+        pending.take();
+    }
+    Ok(())
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+struct SelectionCapturePendingReset<'a>(&'a AtomicBool);
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+impl Drop for SelectionCapturePendingReset<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+#[tauri::command]
+pub fn save_text_capture(
+    state: State<'_, AppState>,
+    mut text: String,
+    paste_hint: Option<PasteHint>,
+) -> std::result::Result<CaptureReceipt, String> {
+    let result = state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.save_text_capture_with_paste_hint(&text, paste_hint));
+    text.zeroize();
+    if result.is_ok() {
+        state.delivery.wake();
+    }
+    result.map_err(command_error)
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum SelectionDraftResult {
+    Imported {
+        draft: Box<crate::spool::OrdinaryDraft>,
+        primary: bool,
+    },
+    Empty,
+    Unavailable,
+    Oversize,
+    Secure,
+    Changed,
+}
+
+/// Optional compact-toolbar pointer entry. No text, names or URLs are read.
+#[tauri::command]
+pub fn prime_selection_source<R: Runtime>(app: AppHandle<R>) {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    crate::note_selection::prime_source(&app);
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    let _ = app;
+}
+
+/// Toolbar reads and shortcut snapshots share one encrypted draft staging path.
+/// A shortcut request ID consumes only its already-read native snapshot; it must
+/// never re-read the focused editor or save a deliverable capture.
+#[tauri::command]
+pub async fn capture_selection_for_note<R: Runtime>(
+    app: AppHandle<R>,
+    draft_id: String,
+    expected_revision: u64,
+    request_id: Option<String>,
+) -> std::result::Result<SelectionDraftResult, String> {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    {
+        let state = app.state::<AppState>();
+        if SCREENSHOT_PENDING.load(Ordering::Acquire)
+            || state.selection_capture_pending.swap(true, Ordering::AcqRel)
+        {
+            return Ok(SelectionDraftResult::Unavailable);
+        }
+        let _reset = SelectionCapturePendingReset(&state.selection_capture_pending);
+        let selection = if let Some(id) = request_id.as_deref() {
+            pending_selection(&state.selection_review, id).map_err(command_error)?
+        } else {
+            if state
+                .selection_review
+                .lock()
+                .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+                .is_some()
+            {
+                return Ok(SelectionDraftResult::Unavailable);
+            }
+            crate::note_selection::read_for_note(
+                &app,
+                state.widget_accepts_focus.clone(),
+                &mut None,
+            )
+            .await
+            .map_err(command_error)?
+        };
+        let target = app.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            stage_note_selection(selection, |text, source| {
+                target
+                    .state::<AppState>()
+                    .spool
+                    .lock()
+                    .map_err(|_| CaptureError::StorageUnavailable)?
+                    .stage_selection_in_ordinary_draft(&draft_id, expected_revision, text, source)
+            })
+        })
+        .await
+        .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+        .map_err(command_error)?;
+        if let Some(id) = request_id {
+            finish_selection_review(&state.selection_review, &id).map_err(command_error)?;
+        }
+        Ok(result)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    {
+        let _ = (app, draft_id, expected_revision, request_id);
+        Ok(SelectionDraftResult::Unavailable)
+    }
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+fn stage_note_selection(
+    selection: NoteSelection,
+    stage: impl FnOnce(
+        &str,
+        Option<crate::capture::SourceObservationCapture>,
+    ) -> Result<crate::spool::OrdinaryDraft>,
+) -> Result<SelectionDraftResult> {
+    Ok(match selection {
+        NoteSelection::Text {
+            text,
+            source,
+            primary,
+        } => match stage(&text, source.map(|source| *source)) {
+            Ok(draft) => SelectionDraftResult::Imported {
+                draft: Box::new(draft),
+                primary,
+            },
+            // The combined draft can exceed the limit even when the passage
+            // alone fits. This is terminal for this snapshot, so a subsequent
+            // shortcut can read a smaller selection instead of retrying it.
+            Err(CaptureError::CaptureTooLarge) => SelectionDraftResult::Oversize,
+            Err(error) => return Err(error),
+        },
+        NoteSelection::Empty => SelectionDraftResult::Empty,
+        NoteSelection::Unavailable => SelectionDraftResult::Unavailable,
+        NoteSelection::Secure => SelectionDraftResult::Secure,
+        NoteSelection::Changed => SelectionDraftResult::Changed,
+        NoteSelection::Oversize => SelectionDraftResult::Oversize,
+    })
+}
+
+/// An explicit press starts default-device microphone capture. The webview
+/// gets neither an input path nor raw PCM authority; all bytes move directly
+/// from CPAL's bounded SPSC queue into Rust-owned encrypted staging.
+#[tauri::command]
+pub async fn start_audio_capture<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<AudioRecordingStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (spool_parent, key) = state
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)?
+            .audio_recording_context()?;
+        state.audio.start(&spool_parent, &key)
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
+/// A successful receipt means the capture row plus either the ready encrypted
+/// CCAT blob or its crash-repair journal is durable. The receipt distinguishes
+/// the latter so the UI never asks the user to repeat an accepted recording.
+#[tauri::command]
+pub async fn stop_audio_capture<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<AudioCaptureReceipt, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let result = state
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)
+            .and_then(|mut spool| {
+                let interrupted = state.audio.current_recording_interrupted()?;
+                let result = state.audio.stop_and_save(&mut spool);
+                recover_audio_after_failed_finalize(&state.audio, &mut spool, &result);
+                result.map(|mut receipt| {
+                    if interrupted {
+                        receipt.warning = Some(
+                            "Interrupted recording: the recovered audio prefix was saved."
+                                .to_owned(),
+                        );
+                    }
+                    receipt
+                })
+            });
+        if result.is_ok() {
+            state.delivery.wake();
+        }
+        result
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
+#[tauri::command]
+pub async fn cancel_audio_capture<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().audio.cancel())
+        .await
+        .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn get_audio_recording_status(
+    state: State<'_, AppState>,
+) -> std::result::Result<AudioRecordingStatus, String> {
+    let mut status = state.audio.status().map_err(command_error)?;
+    if state
+        .audio
+        .current_recording_interrupted()
+        .map_err(command_error)?
+    {
+        status.warning = Some("Recovered interrupted recording. Only the authenticated audio prefix is available; save it or discard it.".to_owned());
+    }
+    Ok(status)
+}
+
+fn recover_audio_after_failed_finalize<K: crate::key_store::KeyProvider>(
+    audio: &AudioRecorder,
+    spool: &mut Spool<K>,
+    result: &Result<AudioCaptureReceipt>,
+) {
+    if result.is_err()
+        && audio
+            .status()
+            .is_ok_and(|status| status.state == crate::audio_capture::AudioRecordingState::Idle)
+        && let Ok((parent, key)) = spool.audio_recording_context()
+    {
+        // Recovery reuses the verified key and never clears the original
+        // failure. The next status read exposes the retained Save/Discard decision.
+        let _ = audio.recover_finalized(&parent, &key, spool);
+    }
+}
+
+static SCREENSHOT_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Restores the visible widget on success, cancellation, error or future drop.
+/// Keeping the lease for the entire native operation prevents overlapping
+/// screenshot commands from restoring a window into each other's capture.
+struct ScreenshotWindowGuard<R: Runtime> {
+    restore: Option<tauri::WebviewWindow<R>>,
+}
+
+impl<R: Runtime> ScreenshotWindowGuard<R> {
+    fn begin(app: &AppHandle<R>) -> Result<Self> {
+        SCREENSHOT_PENDING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| CaptureError::ScreenshotUnavailable)?;
+        #[cfg(target_os = "linux")]
+        crate::kwin::suspend();
+        let mut guard = Self { restore: None };
+        let window = app
+            .get_webview_window("main")
+            .ok_or(CaptureError::ScreenshotUnavailable)?;
+        if window
+            .is_visible()
+            .map_err(|_| CaptureError::ScreenshotUnavailable)?
+        {
+            guard.restore = Some(window.clone());
+            window
+                .hide()
+                .map_err(|_| CaptureError::ScreenshotUnavailable)?;
+        }
+        Ok(guard)
+    }
+}
+
+impl<R: Runtime> Drop for ScreenshotWindowGuard<R> {
+    fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        crate::kwin::resume();
+        if let Some(window) = self.restore.take() {
+            let _ = window.show();
+            let accepts_focus = window
+                .app_handle()
+                .state::<AppState>()
+                .widget_accepts_focus
+                .load(Ordering::Acquire);
+            if accepts_focus {
+                let _ = window.set_focus();
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let restoring = window.clone();
+                let _ = window.run_on_main_thread(move || {
+                    crate::kwin::request(&restoring, None, accepts_focus)
+                });
+            }
+        }
+        SCREENSHOT_PENDING.store(false, Ordering::Release);
+    }
+}
+
+/// Obtains portal permission and native area selection before the spool mutex, then performs
+/// hashing/encrypted publication on Tauri's blocking pool. The webview receives
+/// only a receipt and can never nominate or read a filesystem path.
+#[tauri::command]
+pub async fn take_screenshot<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<ScreenshotCaptureResult, String> {
+    let _window_guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
+    let file = match request_screenshot_file(&app).await.map_err(command_error)? {
+        Some(file) => file,
+        None => return Ok(ScreenshotCaptureResult::Cancelled),
+    };
+    let worker_app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        worker_app
+            .state::<AppState>()
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)
+            .and_then(|mut spool| screenshot_capture::save_screenshot_file(&mut spool, file, None))
+    })
+    .await
+    .map_err(|_| CaptureError::ScreenshotCaptureFailed)
+    .and_then(|result| result)
+    .map_err(command_error)?;
+    app.state::<AppState>().delivery.wake();
+    Ok(result)
+}
+
+/// The same native selection flow as plain Snap, but its SQLite commit also creates a
+/// durable pending write/speak intent. The webview receives no portal path,
+/// image bytes, local database access, or relation delivery authority.
+#[tauri::command]
+pub async fn take_screenshot_with_annotation<R: Runtime>(
+    app: AppHandle<R>,
+    mode: AnnotationIntentMode,
+) -> std::result::Result<ScreenshotCaptureResult, String> {
+    let _window_guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
+    let file = match request_screenshot_file(&app).await.map_err(command_error)? {
+        Some(file) => file,
+        None => return Ok(ScreenshotCaptureResult::Cancelled),
+    };
+    let worker_app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        worker_app
+            .state::<AppState>()
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)
+            .and_then(|mut spool| {
+                screenshot_capture::save_screenshot_file(&mut spool, file, Some(mode))
+            })
+    })
+    .await
+    .map_err(|_| CaptureError::ScreenshotCaptureFailed)
+    .and_then(|result| result)
+    .map_err(command_error)?;
+    app.state::<AppState>().delivery.wake();
+    Ok(result)
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum DraftScreenshotResult {
+    Cancelled,
+    Attached {
+        draft: Box<crate::spool::OrdinaryDraft>,
+    },
+}
+
+#[tauri::command]
+pub async fn attach_screenshot_to_draft<R: Runtime>(
+    app: AppHandle<R>,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<DraftScreenshotResult, String> {
+    {
+        let state = app.state::<AppState>();
+        let mut spool = state
+            .spool
+            .lock()
+            .map_err(|_| command_error(CaptureError::StorageUnavailable))?;
+        let current = spool.load_ordinary_draft().map_err(command_error)?;
+        if current.draft_id != draft_id || current.revision != expected_revision {
+            return Err(command_error(CaptureError::DraftConflict));
+        }
+    }
+    let _guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
+    let Some(file) = request_screenshot_file(&app).await.map_err(command_error)? else {
+        return Ok(DraftScreenshotResult::Cancelled);
+    };
+    let worker = app.clone();
+    let draft = tauri::async_runtime::spawn_blocking(move || {
+        worker
+            .state::<AppState>()
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)
+            .and_then(|mut spool| {
+                screenshot_capture::stage_draft_screenshot_file(
+                    &mut spool,
+                    file,
+                    &draft_id,
+                    expected_revision,
+                )
+            })
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::ScreenshotCaptureFailed))?
+    .map_err(command_error)?;
+    Ok(DraftScreenshotResult::Attached {
+        draft: Box::new(draft),
+    })
+}
+
+#[tauri::command]
+pub fn remove_draft_screenshot(
+    state: State<'_, AppState>,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.remove_ordinary_draft_screenshot(&draft_id, expected_revision))
+        .map_err(command_error)
+}
+
+async fn request_screenshot_file<R: Runtime>(app: &AppHandle<R>) -> Result<Option<std::fs::File>> {
+    #[cfg(target_os = "linux")]
+    {
+        crate::region_capture::request(app).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Err(CaptureError::ScreenshotUnavailable)
+    }
+}
+
+#[tauri::command]
+pub fn save_annotation_text(
+    state: State<'_, AppState>,
+    parent_capture_id: String,
+    mut text: String,
+) -> std::result::Result<CaptureReceipt, String> {
+    let result = state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.save_annotation_text(&parent_capture_id, &text));
+    text.zeroize();
+    if result.is_ok() {
+        state.delivery.wake();
+    }
+    result.map_err(command_error)
+}
+
+#[tauri::command]
+pub fn update_annotation_draft(
+    state: State<'_, AppState>,
+    parent_capture_id: String,
+    mut draft: String,
+) -> std::result::Result<(), String> {
+    let result = state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.update_annotation_draft(&parent_capture_id, &draft));
+    draft.zeroize();
+    result.map_err(command_error)
+}
+
+#[tauri::command]
+pub fn list_pending_annotation_intents(
+    state: State<'_, AppState>,
+) -> std::result::Result<Vec<PendingAnnotationIntent>, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|spool| spool.list_pending_annotation_intents())
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn discard_annotation_intent(
+    state: State<'_, AppState>,
+    parent_capture_id: String,
+) -> std::result::Result<(), String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.discard_annotation_intent(&parent_capture_id))
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub async fn stop_audio_capture_for_annotation<R: Runtime>(
+    app: AppHandle<R>,
+    parent_capture_id: String,
+) -> std::result::Result<AudioCaptureReceipt, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let result = state
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)
+            .and_then(|mut spool| {
+                let interrupted = state.audio.current_recording_interrupted()?;
+                let result = state
+                    .audio
+                    .stop_and_save_annotation(&mut spool, &parent_capture_id);
+                recover_audio_after_failed_finalize(&state.audio, &mut spool, &result);
+                result.map(|mut receipt| {
+                    if interrupted {
+                        receipt.warning = Some(
+                            "Interrupted recording: the recovered audio prefix was saved."
+                                .to_owned(),
+                        );
+                    }
+                    receipt
+                })
+            });
+        if result.is_ok() {
+            state.delivery.wake();
+        }
+        result
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn list_capture_receipts(
+    state: State<'_, AppState>,
+    limit: u32,
+) -> std::result::Result<Vec<CaptureReceipt>, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|spool| spool.list_capture_receipts(limit))
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn list_pending_append_intents(
+    state: State<'_, AppState>,
+) -> std::result::Result<Vec<PendingAppendIntent>, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|spool| spool.list_pending_append_intents())
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn acknowledge_append_intent(
+    state: State<'_, AppState>,
+    capture_id: String,
+) -> std::result::Result<(), String> {
+    let result = state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.acknowledge_append_intent(&capture_id));
+    if result.is_ok() {
+        state.delivery.wake();
+    }
+    result.map_err(command_error)
+}
+
+#[tauri::command]
+pub fn get_capture(
+    state: State<'_, AppState>,
+    capture_id: String,
+) -> std::result::Result<DecryptedCapture, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|spool| spool.get_capture(&capture_id))
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn delete_capture(
+    state: State<'_, AppState>,
+    capture_id: String,
+) -> std::result::Result<DeleteReceipt, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.delete_capture(&capture_id))
+        .map_err(command_error)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeRecoveryExport {
+    cancelled: bool,
+    capture_count: u32,
+    part_count: u32,
+}
+
+#[derive(serde::Serialize)]
+pub struct NativeRecoveryImport {
+    cancelled: bool,
+    #[serde(flatten)]
+    receipt: crate::spool::RecoverySetImportReceipt,
+}
+
+fn empty_import_receipt() -> crate::spool::RecoverySetImportReceipt {
+    crate::spool::RecoverySetImportReceipt {
+        imported_count: 0,
+        skipped_count: 0,
+        completed_parts: 0,
+        total_parts: 0,
+        complete: true,
+        draft_restored: false,
+        draft_conflict: false,
+        error_code: None,
+    }
+}
+
+#[tauri::command]
+pub async fn export_recovery<R: Runtime>(
+    app: AppHandle<R>,
+    mut passphrase: String,
+) -> std::result::Result<NativeRecoveryExport, String> {
+    let result = async {
+        let Some(destination) = choose_recovery_export_path(&app).await? else {
+            return Ok(NativeRecoveryExport {
+                cancelled: true,
+                capture_count: 0,
+                part_count: 0,
+            });
+        };
+        let passphrase = Zeroizing::new(std::mem::take(&mut passphrase));
+        let spool = app.state::<AppState>().spool.clone();
+        let receipt = tauri::async_runtime::spawn_blocking(move || {
+            let snapshot = spool
+                .lock()
+                .map_err(|_| CaptureError::RecoveryUnavailable)?
+                .recovery_set_snapshot()?;
+            // Hashing/KDF/encryption never holds the live spool mutex.
+            snapshot.export(&destination, &passphrase)
+        })
+        .await
+        .map_err(|_| CaptureError::RecoveryUnavailable)??;
+        Ok(NativeRecoveryExport {
+            cancelled: false,
+            capture_count: receipt.capture_count,
+            part_count: receipt.part_count,
+        })
+    }
+    .await;
+    passphrase.zeroize();
+    result.map_err(command_error)
+}
+
+#[tauri::command]
+pub async fn import_recovery<R: Runtime>(
+    app: AppHandle<R>,
+    mut passphrase: String,
+) -> std::result::Result<NativeRecoveryImport, String> {
+    let result = async {
+        let Some(source) = choose_recovery_import_path(&app).await? else {
+            return Ok(NativeRecoveryImport {
+                cancelled: true,
+                receipt: empty_import_receipt(),
+            });
+        };
+        let passphrase = Zeroizing::new(std::mem::take(&mut passphrase));
+        let spool = app.state::<AppState>().spool.clone();
+        let receipt = tauri::async_runtime::spawn_blocking(move || {
+            if source
+                .extension()
+                .is_some_and(|extension| extension == "pcrs")
+            {
+                // Preflight every authenticated part before the first mutation.
+                let mut import = crate::spool::RecoverySetImport::open(&source, &passphrase)?;
+                let mut guard = spool
+                    .lock()
+                    .map_err(|_| CaptureError::RecoveryUnavailable)?;
+                import.import_into(&mut guard)
+            } else {
+                let (imported_count, skipped_count) = spool
+                    .lock()
+                    .map_err(|_| CaptureError::RecoveryUnavailable)?
+                    .import_recovery_archive(&source, &passphrase)?;
+                Ok(crate::spool::RecoverySetImportReceipt {
+                    imported_count,
+                    skipped_count,
+                    completed_parts: 1,
+                    total_parts: 1,
+                    ..empty_import_receipt()
+                })
+            }
+        })
+        .await
+        .map_err(|_| CaptureError::RecoveryUnavailable)??;
+        Ok(NativeRecoveryImport {
+            cancelled: false,
+            receipt,
+        })
+    }
+    .await;
+    passphrase.zeroize();
+    if result.is_ok() {
+        app.state::<AppState>().delivery.wake();
+    }
+    result.map_err(command_error)
+}
+
+#[tauri::command]
+pub async fn connect_pandatask<R: Runtime>(
+    app: AppHandle<R>,
+    rest_root: String,
+    username: String,
+    password: String,
+) -> std::result::Result<crate::spool::ConnectionProfile, String> {
+    let password = Zeroizing::new(password);
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut profile = None;
+        let mut error = None;
+        state
+            .audio
+            .while_idle(|| {
+                match state.delivery.connect(&rest_root, &username, password) {
+                    Ok(connected) => profile = Some(connected),
+                    Err(failure) => error = Some(failure.code().to_owned()),
+                }
+                Ok(())
+            })
+            .map_err(command_error)?;
+        if let Some(error) = error {
+            return Err(error);
+        }
+        state
+            .spool
+            .lock()
+            .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+            .retry_capture_delivery()
+            .map_err(command_error)?;
+        state.delivery.wake();
+        profile.ok_or_else(|| "transport_unavailable".to_owned())
+    })
+    .await
+    .map_err(|_| "transport_unavailable".to_owned())?
+}
+
+#[tauri::command]
+pub async fn get_delivery_status<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<crate::spool::CaptureConnectionStatus, String> {
+    with_spool(app, |spool| spool.capture_connection_status()).await
+}
+
+#[tauri::command]
+pub async fn retry_delivery<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<crate::spool::CaptureConnectionStatus, String> {
+    let result = with_spool(app.clone(), |spool| {
+        spool.retry_capture_delivery()?;
+        spool.capture_connection_status()
+    })
+    .await;
+    if result.is_ok() {
+        app.state::<AppState>().delivery.wake();
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn select_capture_profile<R: Runtime>(
+    app: AppHandle<R>,
+    profile_id: Option<String>,
+) -> std::result::Result<crate::spool::CaptureConnectionStatus, String> {
+    let worker = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let state = worker.state::<AppState>();
+        state.audio.while_idle(|| {
+            let mut spool = state
+                .spool
+                .lock()
+                .map_err(|_| CaptureError::StorageUnavailable)?;
+            spool.select_connection_profile(profile_id.as_deref())?;
+            spool.capture_connection_status()
+        })
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error);
+    if result.is_ok() {
+        app.state::<AppState>().delivery.wake();
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn list_capture_destinations<R: Runtime>(
+    app: AppHandle<R>,
+    limit: u32,
+) -> std::result::Result<Vec<crate::spool::CaptureDestination>, String> {
+    with_spool(app, move |spool| spool.capture_destinations(limit)).await
+}
+
+#[tauri::command]
+pub async fn assign_capture_profile<R: Runtime>(
+    app: AppHandle<R>,
+    capture_id: String,
+    profile_id: String,
+) -> std::result::Result<(), String> {
+    let result = with_spool(app.clone(), move |spool| {
+        spool.assign_capture_destination(&capture_id, &profile_id)
+    })
+    .await;
+    if result.is_ok() {
+        app.state::<AppState>().delivery.wake();
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn create_screenshot_upload_copy<R: Runtime>(
+    app: AppHandle<R>,
+    capture_id: String,
+) -> std::result::Result<CaptureReceipt, String> {
+    with_spool(app, move |spool| {
+        spool.create_screenshot_upload_copy(&capture_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_capture_storage_status<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<crate::spool::CaptureStorageStatus, String> {
+    with_spool(app, |spool| spool.capture_storage_status()).await
+}
+
+#[tauri::command]
+pub async fn remove_accepted_local_capture<R: Runtime>(
+    app: AppHandle<R>,
+    capture_id: String,
+) -> std::result::Result<DeleteReceipt, String> {
+    with_spool(app, move |spool| {
+        spool.remove_accepted_local_capture(&capture_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_capture_note<R: Runtime>(
+    app: AppHandle<R>,
+    capture_id: String,
+) -> std::result::Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = app
+            .state::<AppState>()
+            .delivery
+            .accepted_note_url(&capture_id)
+            .map_err(|error| error.code().to_owned())?;
+        let mut child = std::process::Command::new("xdg-open")
+            .arg(url.as_str())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|_| command_error(CaptureError::BrowserLaunchFailed))?;
+        child
+            .wait()
+            .map_err(|_| command_error(CaptureError::BrowserLaunchFailed))?
+            .success()
+            .then_some(())
+            .ok_or_else(|| command_error(CaptureError::BrowserLaunchFailed))
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::BrowserLaunchFailed))?
+}
+
+async fn with_spool<R: Runtime, T: Send + 'static>(
+    app: AppHandle<R>,
+    operation: impl FnOnce(&mut Spool<DesktopKeyProvider>) -> Result<T> + Send + 'static,
+) -> std::result::Result<T, String> {
+    let spool = app.state::<AppState>().spool.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = spool.lock().map_err(|_| CaptureError::StorageUnavailable)?;
+        operation(&mut guard)
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn show_capture_window<R: Runtime>(app: AppHandle<R>) -> std::result::Result<(), String> {
+    show_window(&app).map_err(command_error)
+}
+
+pub(crate) fn open_quick_capture<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    *app.state::<AppState>()
+        .pending_activation_token
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)? = None;
+    queue_quick_capture(app)
+}
+
+fn queue_quick_capture<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    show_window(app)?;
+    app.state::<AppState>()
+        .quick_capture_pending
+        .store(true, Ordering::Release);
+    app.get_webview_window("main")
+        .ok_or(CaptureError::StorageUnavailable)?
+        .emit("capture-open-quick-capture", ())
+        .map_err(|_| CaptureError::StorageUnavailable)
+}
+
+/// Retain the one-use portal token until the renderer has made the editor
+/// focusable. Applying it to the compact, non-focusable toolbar wastes activation.
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub(crate) fn open_quick_capture_with_token<R: Runtime>(app: &AppHandle<R>, token: Option<String>) {
+    let state = app.state::<AppState>();
+    let Ok(mut pending) = state.pending_activation_token.lock() else {
+        return;
+    };
+    *pending = token;
+    drop(pending);
+    let _ = queue_quick_capture(app);
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+pub(crate) fn request_selection_review<R: Runtime>(app: &AppHandle<R>) {
+    request_selection_review_with_token(app, None);
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+pub(crate) fn request_selection_review_with_token<R: Runtime>(
+    app: &AppHandle<R>,
+    mut token: Option<String>,
+) {
+    if SCREENSHOT_PENDING.load(Ordering::Acquire)
+        || app
+            .state::<AppState>()
+            .selection_capture_pending
+            .swap(true, Ordering::AcqRel)
+    {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let reset = SelectionCapturePendingReset(&state.selection_capture_pending);
+        let has_pending = match state.selection_review.lock() {
+            Ok(pending) => pending.is_some(),
+            Err(_) => return,
+        };
+        if !has_pending {
+            // This is the same bounded AT-SPI/PRIMARY reader used by the pencil.
+            // Snapshot first: the following open event may focus Capture.
+            let selection = crate::note_selection::read_for_note(
+                &app,
+                state.widget_accepts_focus.clone(),
+                &mut token,
+            )
+            .await
+            .unwrap_or(NoteSelection::Unavailable);
+            let Ok(mut pending) = state.selection_review.lock() else {
+                return;
+            };
+            *pending = Some(PendingSelectionReview {
+                request_id: uuid::Uuid::now_v7().to_string(),
+                selection,
+            });
+        }
+        drop(reset);
+        open_quick_capture_with_token(&app, token);
+    });
+}
+
+#[tauri::command]
+pub fn consume_quick_capture_request(state: State<'_, AppState>) -> Option<QuickCaptureRequest> {
+    let open = state.quick_capture_pending.swap(false, Ordering::AcqRel);
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    if let Ok(pending) = state.selection_review.lock()
+        && let Some(review) = pending.as_ref()
+    {
+        return Some(QuickCaptureRequest::Selection {
+            request_id: review.request_id.clone(),
+        });
+    }
+    open.then_some(QuickCaptureRequest::Open)
+}
+
+#[tauri::command]
+pub fn hide_capture_window<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> std::result::Result<(), String> {
+    state
+        .audio
+        .while_idle(|| {
+            app.get_webview_window("main")
+                .ok_or(CaptureError::StorageUnavailable)
+                .and_then(|window| window.hide().map_err(|_| CaptureError::StorageUnavailable))
+        })
+        .map_err(command_error)
+}
+
+/// Used by the Linux tray's explicit Hide action. It shares the same audio
+/// guard as the webview command, so a tray action cannot hide an active or
+/// finalizing recording behind the user's back.
+pub(crate) fn hide_window_if_audio_idle<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    // The frontend owns the flush/recording decision; taking the operation
+    // mutex here could stall GTK while a recording is being finalized.
+    app.emit("capture-lifecycle-request", "hide")
+        .map_err(|_| CaptureError::StorageUnavailable)
+}
+
+/// A tray quit must never silently lose a recording. When audio is active or
+/// finalizing, raise Capture and emit only a redacted status token; no capture
+/// text, file, device, or spool metadata crosses this event boundary.
+pub(crate) fn quit_from_tray<R: Runtime>(app: &AppHandle<R>) {
+    match app.state::<AppState>().audio.status() {
+        Ok(status) if status.state != crate::audio_capture::AudioRecordingState::Idle => {
+            let _ = show_window(app);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.emit("capture-tray-quit-blocked", ());
+            }
+        }
+        Ok(_) => {
+            let _ = app.emit("capture-lifecycle-request", "quit");
+        }
+        // If the recorder state cannot be read, retain the process and make
+        // the visible window the recovery route rather than guessing it safe.
+        Err(_) => {
+            let _ = show_window(app);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.emit("capture-tray-quit-blocked", ());
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub fn get_capture_preferences(
+    state: State<'_, AppState>,
+) -> std::result::Result<Preferences, String> {
+    state
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .map(|preferences| preferences.get())
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn update_capture_preferences<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    update: PreferencesUpdate,
+) -> std::result::Result<Preferences, String> {
+    let current = state
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .map(|preferences| preferences.get())
+        .map_err(command_error)?;
+    let mut next = current.clone();
+    next.apply_update(update.clone());
+    next.validate().map_err(command_error)?;
+
+    let saved = state
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut preferences| preferences.update(update))
+        .map_err(command_error)?;
+
+    if next.always_on_top != current.always_on_top {
+        // Compositors are allowed to decline pinning. The durable preference
+        // is authoritative and will be retried whenever Capture is shown.
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.set_always_on_top(saved.always_on_top);
+            #[cfg(target_os = "linux")]
+            {
+                let updating = window.clone();
+                let _ = window.run_on_main_thread(move || {
+                    crate::kwin::request(&updating, Some(saved.always_on_top), false)
+                });
+            }
+        }
+    }
+    Ok(saved)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub fn get_release_status() -> std::result::Result<ReleaseStatus, String> {
+    #[cfg(target_os = "linux")]
+    {
+        crate::release::status().map_err(command_error)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(ReleaseStatus {
+            managed: false,
+            running_version: env!("CARGO_PKG_VERSION").to_owned(),
+            current_version: None,
+            previous_version: None,
+            rollback_available: false,
+            last_operation: None,
+        })
+    }
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub fn check_for_release_update(
+    state: State<'_, AppState>,
+) -> std::result::Result<UpdateCheck, String> {
+    #[cfg(target_os = "linux")]
+    {
+        *state
+            .release_update
+            .lock()
+            .map_err(|_| command_error(CaptureError::StorageUnavailable))? = None;
+        let checked = crate::release::check_update().map_err(command_error)?;
+        if checked.available {
+            *state
+                .release_update
+                .lock()
+                .map_err(|_| command_error(CaptureError::StorageUnavailable))? =
+                Some(checked.clone());
+        }
+        Ok(checked)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = state;
+        Err("Capture release updates are unavailable on this platform.".to_owned())
+    }
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub fn apply_release_update<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> std::result::Result<ReleaseAction, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let checked = state
+            .release_update
+            .lock()
+            .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+            .take()
+            .ok_or_else(|| "Check and review the signed release before applying it.".to_owned())?;
+        if let Err(error) = state.audio.while_idle(|| {
+            crate::release::spawn_apply(&checked.review_fingerprint)?;
+            app.exit(0);
+            Ok(())
+        }) {
+            if let Ok(mut frozen) = state.release_update.lock() {
+                *frozen = Some(checked);
+            }
+            return Err(command_error(error));
+        }
+        Ok(ReleaseAction {
+            restart_required: true,
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Err("Capture release updates are unavailable on this platform.".to_owned())
+    }
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub fn rollback_release<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+) -> std::result::Result<ReleaseAction, String> {
+    #[cfg(target_os = "linux")]
+    {
+        state
+            .audio
+            .while_idle(|| {
+                crate::release::spawn_rollback()?;
+                app.exit(0);
+                Ok(())
+            })
+            .map_err(command_error)?;
+        Ok(ReleaseAction {
+            restart_required: true,
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Err("Capture rollback is unavailable on this platform.".to_owned())
+    }
+}
+
+#[tauri::command]
+pub async fn set_widget_expanded<R: Runtime>(
+    app: AppHandle<R>,
+    expanded: bool,
+    screenshot_menu: Option<bool>,
+) -> std::result::Result<(), String> {
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    let target = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = sender.try_send(resize_widget_surface(
+            &target,
+            expanded,
+            screenshot_menu.unwrap_or(false),
+        ));
+    })
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?;
+    receiver
+        .recv()
+        .await
+        .ok_or_else(|| command_error(CaptureError::StorageUnavailable))?
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn start_widget_drag<R: Runtime>(app: AppHandle<R>) -> std::result::Result<(), String> {
+    app.get_webview_window("main")
+        .ok_or(CaptureError::StorageUnavailable)
+        .and_then(|window| {
+            window
+                .start_dragging()
+                .map_err(|_| CaptureError::StorageUnavailable)
+        })
+        .map_err(command_error)
+}
+
+pub(crate) fn resize_widget<R: Runtime>(app: &AppHandle<R>, expanded: bool) -> Result<()> {
+    resize_widget_surface(app, expanded, false)
+}
+
+fn resize_widget_surface<R: Runtime>(
+    app: &AppHandle<R>,
+    expanded: bool,
+    screenshot_menu: bool,
+) -> Result<()> {
+    app.get_webview_window("main")
+        .ok_or(CaptureError::StorageUnavailable)
+        .and_then(|window| {
+            let accepts_focus = expanded || screenshot_menu;
+            #[cfg(target_os = "linux")]
+            crate::window_activation::set_focusable(&window, accepts_focus)?;
+            #[cfg(not(target_os = "linux"))]
+            window
+                .set_focusable(accepts_focus)
+                .map_err(|_| CaptureError::StorageUnavailable)?;
+            let size = if expanded {
+                expanded_widget_size(app)?
+            } else {
+                remember_expanded_size(app, &window)?;
+                LogicalSize::new(
+                    COMPACT_WIDGET_WIDTH,
+                    if screenshot_menu {
+                        128.0
+                    } else {
+                        COMPACT_WIDGET_HEIGHT
+                    },
+                )
+            };
+            #[cfg(all(target_os = "linux", feature = "desktop"))]
+            {
+                use gtk::prelude::{ContainerExt, GtkWindowExt, WidgetExt};
+
+                // This function already runs on GTK's main thread. Configure
+                // the native surface here; a with_webview callback must not
+                // silently skip geometry when a nested window lookup fails.
+                let native = window
+                    .gtk_window()
+                    .map_err(|_| CaptureError::StorageUnavailable)?;
+                let container = window
+                    .default_vbox()
+                    .map_err(|_| CaptureError::StorageUnavailable)?;
+                // Wry packs the sole WebKit view directly into this GtkBox.
+                // `-1` restores WebKit's 200px natural request, so clear both
+                // requests to a real 1px minimum before resizing the toplevel.
+                container.set_size_request(1, 1);
+                for child in container.children() {
+                    child.set_size_request(1, 1);
+                }
+                let minimum = widget_size(expanded);
+                let hints = gtk::gdk::Geometry::new(
+                    minimum.width as i32,
+                    minimum.height as i32,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    0.,
+                    0.,
+                    gtk::gdk::Gravity::NorthWest,
+                );
+                native.set_resizable(expanded);
+                native.set_geometry_hints(
+                    None::<&gtk::Widget>,
+                    Some(&hints),
+                    gtk::gdk::WindowHints::MIN_SIZE,
+                );
+                native.resize(size.width as i32, size.height as i32);
+                if std::env::var("PANDATASK_CAPTURE_WINDOW_DIAGNOSTICS").as_deref() == Ok("1") {
+                    let (width, height) = native.size();
+                    eprintln!(
+                        "[capture-window] expanded={expanded} resizable={} requested={}x{} gtk-current={width}x{height}",
+                        native.is_resizable(), size.width, size.height
+                    );
+                }
+                crate::kwin::request(&window, None, accepts_focus);
+            }
+            #[cfg(not(all(target_os = "linux", feature = "desktop")))]
+            {
+                window
+                    .set_min_size(Some(widget_size(expanded)))
+                    .map_err(|_| CaptureError::StorageUnavailable)?;
+                window
+                    .set_resizable(expanded)
+                    .map_err(|_| CaptureError::StorageUnavailable)?;
+                window
+                    .set_size(size)
+                    .map_err(|_| CaptureError::StorageUnavailable)?;
+            }
+            app.state::<AppState>()
+                .widget_accepts_focus
+                .store(accepts_focus, Ordering::Release);
+            if accepts_focus && !SCREENSHOT_PENDING.load(Ordering::Acquire) {
+                let token = app
+                    .state::<AppState>()
+                    .pending_activation_token
+                    .lock()
+                    .map_err(|_| CaptureError::StorageUnavailable)?
+                    .take();
+                #[cfg(target_os = "linux")]
+                let _ = crate::window_activation::present_for_input(&window, token.as_deref());
+                #[cfg(not(target_os = "linux"))]
+                {
+                    let _ = token;
+                    let _ = window.set_focus();
+                }
+            }
+            Ok(())
+        })
+}
+
+fn widget_size(expanded: bool) -> LogicalSize<f64> {
+    LogicalSize::new(
+        if expanded {
+            EXPANDED_MIN_WIDTH
+        } else {
+            COMPACT_WIDGET_WIDTH
+        },
+        if expanded {
+            EXPANDED_MIN_HEIGHT
+        } else {
+            COMPACT_WIDGET_HEIGHT
+        },
+    )
+}
+
+fn clamp_expanded_size(size: LogicalSize<f64>) -> LogicalSize<f64> {
+    LogicalSize::new(
+        size.width
+            .clamp(EXPANDED_MIN_WIDTH, preferences::EXPANDED_MAX_WIDTH),
+        size.height
+            .clamp(EXPANDED_MIN_HEIGHT, preferences::EXPANDED_MAX_HEIGHT),
+    )
+}
+
+fn expanded_widget_size<R: Runtime>(app: &AppHandle<R>) -> Result<LogicalSize<f64>> {
+    let preferences = app
+        .state::<AppState>()
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .get();
+    Ok(clamp_expanded_size(LogicalSize::new(
+        preferences.expanded_width,
+        preferences.expanded_height,
+    )))
+}
+
+fn remember_expanded_size<R: Runtime>(
+    app: &AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
+) -> Result<()> {
+    let Ok(scale_factor) = window.scale_factor() else {
+        return Ok(());
+    };
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return Ok(());
+    }
+    let Ok(size) = window.inner_size() else {
+        return Ok(());
+    };
+    let logical_size = LogicalSize::new(
+        f64::from(size.width) / scale_factor,
+        f64::from(size.height) / scale_factor,
+    );
+    if logical_size.width < EXPANDED_MIN_WIDTH || logical_size.height < EXPANDED_MIN_HEIGHT {
+        return Ok(());
+    }
+    let remembered = clamp_expanded_size(logical_size);
+    app.state::<AppState>()
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .remember_expanded_size(remembered.width, remembered.height)
+}
+
+pub fn show_window<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    if SCREENSHOT_PENDING.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let window = app
+        .get_webview_window("main")
+        .ok_or(CaptureError::StorageUnavailable)?;
+    // Pinning is desirable, but a compositor that declines it must not make
+    // the capture surface itself unavailable.
+    let always_on_top = app
+        .state::<AppState>()
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .get()
+        .always_on_top;
+    let _ = window.set_always_on_top(always_on_top);
+    #[cfg(target_os = "linux")]
+    {
+        let showing = window.clone();
+        let activate = app
+            .state::<AppState>()
+            .widget_accepts_focus
+            .load(Ordering::Acquire);
+        let _ = window.run_on_main_thread(move || {
+            crate::kwin::request(&showing, Some(always_on_top), activate)
+        });
+    }
+    window
+        .show()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    if app
+        .state::<AppState>()
+        .widget_accepts_focus
+        .load(Ordering::Acquire)
+    {
+        window
+            .set_focus()
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+    }
+    Ok(())
+}
+
+fn command_error(error: CaptureError) -> String {
+    error.to_string()
+}
+
+async fn choose_recovery_export_path<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    app.dialog()
+        .file()
+        .set_title("Create a new Capture backup folder")
+        .set_file_name("capture-backup.pandatask-backup")
+        .save_file(move |selected| {
+            let selected = selected
+                .map(|path| {
+                    path.into_path()
+                        .map_err(|_| CaptureError::RecoveryUnavailable)
+                })
+                .transpose();
+            // This callback executes on the UI side of the native dialog. A
+            // one-item async handoff must never block that event loop.
+            let _ = sender.try_send(selected);
+        });
+    receive_recovery_selection(&mut receiver).await
+}
+
+async fn choose_recovery_import_path<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>> {
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    app.dialog()
+        .file()
+        .set_title("Choose backup manifest.pcrs or legacy .ccra archive")
+        .add_filter(
+            "Capture backup manifest or legacy archive",
+            &["pcrs", "ccra"],
+        )
+        .pick_file(move |selected| {
+            let selected = selected
+                .map(|path| {
+                    path.into_path()
+                        .map_err(|_| CaptureError::RecoveryUnavailable)
+                })
+                .transpose();
+            let _ = sender.try_send(selected);
+        });
+    receive_recovery_selection(&mut receiver).await
+}
+
+async fn receive_recovery_selection(
+    receiver: &mut tauri::async_runtime::Receiver<Result<Option<PathBuf>>>,
+) -> Result<Option<PathBuf>> {
+    receiver
+        .recv()
+        .await
+        .ok_or(CaptureError::RecoveryUnavailable)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    #[test]
+    fn shortcut_review_wire_request_carries_only_an_opaque_id() {
+        let request = QuickCaptureRequest::Selection {
+            request_id: "native-snapshot".to_owned(),
+        };
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({ "kind": "selection", "requestId": "native-snapshot" })
+        );
+        assert_eq!(
+            serde_json::to_value(QuickCaptureRequest::Open).unwrap(),
+            serde_json::json!({ "kind": "open" })
+        );
+    }
+
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    #[test]
+    fn shortcut_snapshot_is_repeatable_until_staging_succeeds_and_never_rereads_the_editor() {
+        let pending = Mutex::new(Some(PendingSelectionReview {
+            request_id: "first".to_owned(),
+            selection: NoteSelection::Text {
+                text: Zeroizing::new("  Café\n世界\n".to_owned()),
+                source: None,
+                primary: true,
+            },
+        }));
+        assert!(pending_selection(&pending, "wrong").is_err());
+        let failed = stage_note_selection(pending_selection(&pending, "first").unwrap(), |_, _| {
+            Err(CaptureError::StorageUnavailable)
+        });
+        assert!(failed.is_err());
+        let result = stage_note_selection(
+            pending_selection(&pending, "first").unwrap(),
+            |text, source| {
+                assert_eq!(text, "  Café\n世界\n");
+                assert!(source.is_none());
+                Ok(crate::spool::OrdinaryDraft {
+                    draft_id: "draft".to_owned(),
+                    revision: 4,
+                    text: text.to_owned(),
+                    paste_hint: None,
+                    selection_source: None,
+                    screenshot: None,
+                })
+            },
+        )
+        .unwrap();
+        assert!(matches!(
+            result,
+            SelectionDraftResult::Imported { primary: true, .. }
+        ));
+        finish_selection_review(&pending, "wrong").unwrap();
+        assert!(pending_selection(&pending, "first").is_ok());
+        finish_selection_review(&pending, "first").unwrap();
+        assert!(pending_selection(&pending, "first").is_err());
+    }
+
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    #[test]
+    fn combined_draft_overflow_releases_the_snapshot_as_a_terminal_review_result() {
+        let result = stage_note_selection(
+            NoteSelection::Text {
+                text: Zeroizing::new("A passage that fits alone".to_owned()),
+                source: None,
+                primary: true,
+            },
+            |_, _| Err(CaptureError::CaptureTooLarge),
+        )
+        .unwrap();
+        assert!(matches!(result, SelectionDraftResult::Oversize));
+    }
+
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    #[test]
+    fn unreadable_shortcut_snapshots_never_stage_text() {
+        for selection in [
+            NoteSelection::Unavailable,
+            NoteSelection::Empty,
+            NoteSelection::Secure,
+            NoteSelection::Changed,
+            NoteSelection::Oversize,
+        ] {
+            let result =
+                stage_note_selection(selection, |_, _| unreachable!("No selection to stage"));
+            assert!(!matches!(
+                result.unwrap(),
+                SelectionDraftResult::Imported { .. }
+            ));
+        }
+        let pending = AtomicBool::new(true);
+        {
+            let _reset = SelectionCapturePendingReset(&pending);
+        }
+        assert!(!pending.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn recovery_dialog_handoff_is_async_and_nonblocking() {
+        let (sender, mut receiver) = tauri::async_runtime::channel(1);
+        sender
+            .try_send(Ok(Some(PathBuf::from("recovery.ccra"))))
+            .expect("empty bounded channel accepts one dialog completion");
+
+        let selection = tauri::async_runtime::block_on(receive_recovery_selection(&mut receiver))
+            .expect("asynchronous receiver returns the dialog result");
+        assert_eq!(selection, Some(PathBuf::from("recovery.ccra")));
+    }
+
+    #[test]
+    fn recovery_commands_keep_dialogs_and_recovery_work_off_the_event_loop() {
+        let source = include_str!("commands.rs");
+        assert!(source.contains("pub async fn export_recovery"));
+        assert!(source.contains("pub async fn import_recovery"));
+        let blocking_worker = concat!("async_runtime::spawn", "_blocking");
+        let recovery_commands = source
+            .split_once("pub async fn export_recovery")
+            .and_then(|(_, tail)| tail.split_once("pub async fn connect_pandatask"))
+            .map(|(recovery, _)| recovery)
+            .expect("recovery command markers exist");
+        assert_eq!(recovery_commands.matches(blocking_worker).count(), 2);
+        let synchronous_channel = concat!("sync_", "channel");
+        assert!(!source.contains(synchronous_channel));
+    }
+
+    #[test]
+    fn widget_expansion_keeps_compact_size_and_clamps_expanded_size() {
+        let compact = widget_size(false);
+        let expanded = widget_size(true);
+        assert_eq!((compact.width, compact.height), (238.0, 44.0));
+        assert_eq!((expanded.width, expanded.height), (352.0, 252.0));
+        assert!(compact.height < expanded.height);
+        assert_eq!(
+            clamp_expanded_size(LogicalSize::new(480.0, 360.0)),
+            LogicalSize::new(480.0, 360.0)
+        );
+        assert_eq!(clamp_expanded_size(LogicalSize::new(1.0, 1.0)), expanded);
+
+        let source = include_str!("commands.rs");
+        assert!(source.contains("pub async fn set_widget_expanded"));
+        assert!(source.contains("set_resizable(expanded)"));
+        assert!(source.contains("remember_expanded_size"));
+        assert!(source.contains("pub fn hide_capture_window"));
+        assert!(source.contains(".while_idle(||"));
+        assert!(source.contains(".as_ref()"));
+    }
+
+    #[test]
+    fn widget_config_disables_resize_in_compact_mode_without_an_expanded_cap() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid Tauri config");
+        let window = &config["app"]["windows"][0];
+        assert_eq!(window["width"], 238.0);
+        assert_eq!(window["height"], 44.0);
+        assert_eq!(window["resizable"], false);
+        assert_eq!(window["visible"], false);
+        assert!(window.get("maxWidth").is_none());
+        assert!(window.get("maxHeight").is_none());
+    }
+
+    #[test]
+    fn widget_capability_allows_only_the_native_drag_operations_it_uses() {
+        let capability = include_str!("../capabilities/default.json");
+        assert!(capability.contains("\"core:window:allow-start-dragging\""));
+        assert!(capability.contains("\"core:window:allow-start-resize-dragging\""));
+        assert!(!capability.contains("core:window:allow-close"));
+        assert!(!capability.contains("core:window:allow-destroy"));
+    }
+}

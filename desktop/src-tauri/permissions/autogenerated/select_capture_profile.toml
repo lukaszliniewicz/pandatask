@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-select-capture-profile"
+description = "Enables the select_capture_profile command without any pre-configured scope."
+commands.allow = ["select_capture_profile"]
+
+[[permission]]
+identifier = "deny-select-capture-profile"
+description = "Denies the select_capture_profile command without any pre-configured scope."
+commands.deny = ["select_capture_profile"]

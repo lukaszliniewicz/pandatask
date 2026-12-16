@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-annotation-draft"
+description = "Enables the update_annotation_draft command without any pre-configured scope."
+commands.allow = ["update_annotation_draft"]
+
+[[permission]]
+identifier = "deny-update-annotation-draft"
+description = "Denies the update_annotation_draft command without any pre-configured scope."
+commands.deny = ["update_annotation_draft"]

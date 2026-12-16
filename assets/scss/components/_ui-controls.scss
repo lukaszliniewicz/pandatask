@@ -1,0 +1,827 @@
+// UI system controls from docs/UI_SYSTEM.md ("Components"). Every rule uses
+// tokens only. Button-like elements are styled through their own classes with
+// a scoped two-class selector so they outrank the board shell reset
+// (div.pandat69-container button, 0,1,2): a plain .pandat69-ui-button rule
+// (0,1,0) would lose inside the container. The legacy pandat69-button classes
+// are kept as aliases emitted by Button.jsx for rules this packet does not own
+// (the responsive sheet and the coexistence contract); their definitions here
+// are the only button definitions left.
+
+.pandat69-ui-button,
+.pandat69-button,
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover, .pandat69-root) :is(.pandat69-ui-button, .pandat69-button) {
+	align-items: center;
+	appearance: none;
+	background: var(--pandatask-color-surface);
+	border: 1px solid var(--pandatask-color-control-border);
+	border-radius: var(--pandatask-radius-control);
+	box-shadow: none;
+	box-sizing: border-box;
+	color: var(--pandatask-color-text);
+	cursor: pointer;
+	display: inline-flex;
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-regular);
+	gap: var(--pandatask-space-2);
+	justify-content: center;
+	letter-spacing: 0;
+	line-height: var(--pandatask-leading-tight);
+	margin: 0;
+	max-width: 100%;
+	padding: 0 var(--pandatask-space-4);
+	position: relative;
+	text-align: center;
+	text-decoration: none;
+	text-shadow: none;
+	text-transform: none;
+	white-space: nowrap;
+}
+
+.pandat69-ui-button-md,
+.pandat69-button {
+	min-height: var(--pandatask-control-md);
+}
+
+.pandat69-ui-button-sm {
+	min-height: var(--pandatask-control-sm);
+	padding: 0 var(--pandatask-space-3);
+}
+
+.pandat69-ui-button.pandat69-ui-button-icon-only {
+	padding: 0;
+	width: var(--pandatask-control-md);
+}
+
+.pandat69-ui-button-sm.pandat69-ui-button-icon-only {
+	width: var(--pandatask-control-sm);
+}
+
+.pandat69-ui-button.pandat69-ui-button-primary,
+.pandat69-button.pandat69-button-primary {
+	background: var(--pandatask-color-action);
+	border-color: var(--pandatask-color-action);
+	color: var(--pandatask-color-on-action);
+}
+
+.pandat69-ui-button.pandat69-ui-button-primary:hover:not(:disabled):not([aria-disabled="true"]),
+.pandat69-button.pandat69-button-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--pandatask-color-action-hover);
+	border-color: var(--pandatask-color-action-hover);
+}
+
+.pandat69-ui-button.pandat69-ui-button-primary:active:not(:disabled):not([aria-disabled="true"]),
+.pandat69-button.pandat69-button-primary:active:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--pandatask-color-action-active);
+	border-color: var(--pandatask-color-action-active);
+}
+
+.pandat69-ui-button.pandat69-ui-button-secondary:hover:not(:disabled):not([aria-disabled="true"]),
+.pandat69-button:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--pandatask-color-sunken);
+}
+
+.pandat69-ui-button.pandat69-ui-button-quiet {
+	background: transparent;
+	border-color: transparent;
+	color: var(--pandatask-color-link);
+	padding: 0 var(--pandatask-space-2);
+}
+
+.pandat69-ui-button.pandat69-ui-button-quiet:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--pandatask-color-sunken);
+	color: var(--pandatask-color-link-hover);
+}
+
+.pandat69-ui-button.pandat69-ui-button-danger,
+.pandat69-button.pandat69-button-danger {
+	background: var(--pandatask-color-surface);
+	border-color: var(--pandatask-color-danger);
+	color: var(--pandatask-color-danger);
+}
+
+.pandat69-ui-button.pandat69-ui-button-danger:hover:not(:disabled):not([aria-disabled="true"]),
+.pandat69-button.pandat69-button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--pandatask-color-danger-surface);
+}
+
+.pandat69-ui-button.pandat69-ui-button-danger.pandat69-ui-button-filled {
+	background: var(--pandatask-color-danger);
+	border-color: var(--pandatask-color-danger);
+	color: var(--pandatask-color-on-action);
+}
+
+.pandat69-ui-button.pandat69-ui-button-danger.pandat69-ui-button-filled:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--pandatask-color-danger);
+}
+
+.pandat69-ui-button:focus-visible,
+.pandat69-button:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}
+
+.pandat69-ui-button:disabled,
+.pandat69-button:disabled,
+.pandat69-ui-button[aria-disabled="true"],
+.pandat69-button[aria-disabled="true"] {
+	background: var(--pandatask-color-disabled);
+	border-color: var(--pandatask-color-disabled);
+	color: var(--pandatask-color-disabled-text);
+	cursor: default;
+}
+
+.pandat69-ui-button-icon {
+	align-items: center;
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+.pandat69-ui-button-icon .pandat69-icon {
+	height: var(--pandatask-space-4);
+	width: var(--pandatask-space-4);
+}
+
+.pandat69-ui-button-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Callers that compose an icon and a label as children (not through the
+ * icon prop) still get the standard gap between them. */
+.pandat69-ui-button-label:has(> .pandat69-icon) {
+	align-items: center;
+	display: inline-flex;
+	gap: var(--pandatask-space-2);
+}
+
+.pandat69-ui-button-busy {
+	padding-right: 0;
+}
+
+.pandat69-ui-button-busy .pandat69-ui-button-label {
+	margin-left: var(--pandatask-space-4);
+}
+
+.pandat69-ui-button-spinner {
+	animation: pandat69-ui-spin 0.8s linear infinite;
+	border: 2px solid currentcolor;
+	border-radius: 50%;
+	border-top-color: transparent;
+	box-sizing: border-box;
+	flex: 0 0 auto;
+	height: var(--pandatask-space-3);
+	width: var(--pandatask-space-3);
+}
+
+.pandat69-ui-button-busy .pandat69-ui-button-spinner {
+	left: var(--pandatask-space-4);
+	margin-top: calc(var(--pandatask-space-3) * -0.5);
+	position: absolute;
+	top: 50%;
+}
+
+.pandat69-ui-button-icon-only.pandat69-ui-button-busy .pandat69-ui-button-spinner {
+	left: 50%;
+	margin-left: calc(var(--pandatask-space-3) * -0.5);
+}
+
+@keyframes pandat69-ui-spin {
+
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.pandat69-ui-button-spinner {
+		animation: none;
+	}
+}
+
+.pandat69-ui-status-pill,
+.pandat69-ui-status-pill.pandat69-ui-status-pill-interactive,
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover, .pandat69-root) .pandat69-ui-status-pill {
+	align-items: center;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-pill);
+	box-sizing: border-box;
+	display: inline-flex;
+	font-size: var(--pandatask-text-xs);
+	font-weight: var(--pandatask-weight-strong);
+	gap: var(--pandatask-space-2);
+	line-height: var(--pandatask-leading-tight);
+	max-width: 100%;
+	min-height: calc(var(--pandatask-space-5) + var(--pandatask-space-1));
+	padding: var(--pandatask-space-1) var(--pandatask-space-3);
+	white-space: nowrap;
+}
+
+.pandat69-ui-status-pill-interactive {
+	appearance: none;
+	cursor: pointer;
+	font-family: inherit;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.pandat69-ui-status-pill-interactive:hover:not(:disabled):not([aria-disabled="true"]) {
+	border-color: var(--pandatask-color-control-border);
+}
+
+.pandat69-ui-status-pill-interactive:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}
+
+.pandat69-ui-status-pill-interactive:disabled,
+.pandat69-ui-status-pill-interactive[aria-disabled="true"] {
+	background: var(--pandatask-color-disabled);
+	color: var(--pandatask-color-disabled-text);
+	cursor: default;
+}
+
+.pandat69-ui-status-pill-neutral {
+	--pandat69-ui-status-color: var(--pandatask-status-neutral);
+	background: var(--pandatask-color-sunken);
+	color: var(--pandatask-color-text);
+}
+
+.pandat69-ui-status-pill-info {
+	--pandat69-ui-status-color: var(--pandatask-status-info);
+	background: var(--pandatask-color-info-surface);
+	color: var(--pandatask-color-info);
+}
+
+.pandat69-ui-status-pill-progress {
+	--pandat69-ui-status-color: var(--pandatask-status-progress);
+	background: var(--pandatask-color-selection);
+	color: var(--pandatask-color-selection-text);
+}
+
+.pandat69-ui-status-pill-success {
+	--pandat69-ui-status-color: var(--pandatask-status-success);
+	background: var(--pandatask-color-success-surface);
+	color: var(--pandatask-color-success);
+}
+
+.pandat69-ui-status-pill-warning {
+	--pandat69-ui-status-color: var(--pandatask-status-warning);
+	background: var(--pandatask-color-warning-surface);
+	color: var(--pandatask-color-warning);
+}
+
+.pandat69-ui-status-pill-danger {
+	--pandat69-ui-status-color: var(--pandatask-status-danger);
+	background: var(--pandatask-color-danger-surface);
+	color: var(--pandatask-color-danger);
+}
+
+.pandat69-ui-status-pill-custom {
+	background: color-mix(in srgb, var(--pandat69-ui-status-color) 12%, var(--pandatask-color-surface));
+	color: var(--pandatask-color-text);
+}
+
+.pandat69-ui-status-pill-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pandat69-ui-status-dot {
+	border-radius: 50%;
+	box-sizing: border-box;
+	display: inline-block;
+	flex: 0 0 auto;
+	height: var(--pandatask-space-2);
+	line-height: 0;
+	width: var(--pandatask-space-2);
+}
+
+.pandat69-ui-status-dot-neutral {
+	background: var(--pandat69-ui-status-color, var(--pandatask-status-neutral));
+}
+
+.pandat69-ui-status-dot-info {
+	background: var(--pandat69-ui-status-color, var(--pandatask-status-info));
+}
+
+.pandat69-ui-status-dot-progress {
+	background: var(--pandat69-ui-status-color, var(--pandatask-status-progress));
+}
+
+.pandat69-ui-status-dot-success {
+	background: var(--pandat69-ui-status-color, var(--pandatask-status-success));
+}
+
+.pandat69-ui-status-dot-warning {
+	background: var(--pandat69-ui-status-color, var(--pandatask-status-warning));
+}
+
+.pandat69-ui-status-dot-danger {
+	background: var(--pandat69-ui-status-color, var(--pandatask-status-danger));
+}
+
+.pandat69-ui-status-dot-button,
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover, .pandat69-root) .pandat69-ui-status-dot-button {
+	align-items: center;
+	appearance: none;
+	background: transparent;
+	border: 0;
+	border-radius: 50%;
+	box-sizing: border-box;
+	cursor: pointer;
+	display: inline-flex;
+	justify-content: center;
+	margin: 0;
+	min-height: var(--pandatask-space-5);
+	min-width: var(--pandatask-space-5);
+	padding: var(--pandatask-space-2);
+	position: relative;
+	text-shadow: none;
+}
+
+/* The dot stays small; the word appears beside it on hover and on focus,
+ * so status never relies on colour alone (I-05). */
+.pandat69-status-dot-word {
+	background: var(--pandatask-color-surface);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-control);
+	color: var(--pandatask-color-text);
+	display: none;
+	font-size: var(--pandatask-text-xs);
+	left: calc(100% + var(--pandatask-space-1));
+	line-height: var(--pandatask-leading-tight);
+	padding: var(--pandatask-space-1) var(--pandatask-space-2);
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	white-space: nowrap;
+	z-index: var(--pandatask-layer-popover);
+}
+
+.pandat69-ui-status-dot-button:hover .pandat69-status-dot-word,
+.pandat69-ui-status-dot-button.is-focused .pandat69-status-dot-word,
+.pandat69-ui-status-dot-button:focus .pandat69-status-dot-word,
+.pandat69-ui-status-dot-button:focus-visible .pandat69-status-dot-word {
+	display: inline-block;
+}
+
+.pandat69-ui-status-dot-button[aria-expanded="true"] .pandat69-status-dot-word {
+	display: none;
+}
+
+.pandat69-ui-status-dot-button:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}
+
+.pandat69-ui-status-dot-button:disabled,
+.pandat69-ui-status-dot-button[aria-disabled="true"] {
+	cursor: default;
+}
+
+.pandat69-ui-chip {
+	align-items: center;
+	background: var(--pandatask-color-sunken);
+	border: 1px solid transparent;
+	border-radius: var(--pandatask-radius-pill);
+	box-sizing: border-box;
+	color: var(--pandatask-color-text);
+	display: inline-flex;
+	font-size: var(--pandatask-text-xs);
+	font-weight: var(--pandatask-weight-strong);
+	gap: var(--pandatask-space-1);
+	line-height: var(--pandatask-leading-tight);
+	max-width: 100%;
+	min-height: calc(var(--pandatask-space-5) + var(--pandatask-space-1));
+	padding: var(--pandatask-space-1) var(--pandatask-space-3);
+}
+
+.pandat69-ui-chip-danger {
+	background: var(--pandatask-color-danger-surface);
+	border-color: var(--pandatask-color-danger);
+	color: var(--pandatask-color-danger);
+}
+
+.pandat69-ui-chip-info {
+	background: var(--pandatask-color-info-surface);
+	color: var(--pandatask-color-info);
+}
+
+.pandat69-ui-chip-success {
+	background: var(--pandatask-color-success-surface);
+	color: var(--pandatask-color-success);
+}
+
+.pandat69-ui-chip-warning {
+	background: var(--pandatask-color-warning-surface);
+	color: var(--pandatask-color-warning);
+}
+
+.pandat69-ui-chip-progress {
+	background: var(--pandatask-color-selection);
+	color: var(--pandatask-color-selection-text);
+}
+
+.pandat69-ui-chip-icon {
+	align-items: center;
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+.pandat69-ui-chip-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pandat69-ui-chip-action,
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover, .pandat69-root) .pandat69-ui-chip-action {
+	align-items: center;
+	appearance: none;
+	background: transparent;
+	border: 0;
+	border-radius: 50%;
+	box-sizing: border-box;
+	color: inherit;
+	cursor: pointer;
+	display: inline-flex;
+	flex: 0 0 auto;
+	height: var(--pandatask-space-5);
+	justify-content: center;
+	margin: 0 0 0 calc(var(--pandatask-space-1) * -1);
+	padding: 0;
+	text-shadow: none;
+	width: var(--pandatask-space-5);
+}
+
+.pandat69-ui-chip-action:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 1px;
+}
+
+.pandat69-ui-chip-action .pandat69-icon {
+	height: var(--pandatask-space-3);
+	width: var(--pandatask-space-3);
+}
+
+.pandat69-ui-card {
+	background: var(--pandatask-color-surface);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-surface);
+	box-sizing: border-box;
+	padding: var(--pandatask-space-4);
+}
+
+.pandat69-ui-empty-state {
+	box-sizing: border-box;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+	padding: var(--pandatask-space-6) var(--pandatask-space-4);
+	text-align: center;
+}
+
+.pandat69-ui-empty-state-title {
+	color: var(--pandatask-color-text);
+	display: block;
+	font-weight: var(--pandatask-weight-strong);
+	margin-bottom: var(--pandatask-space-1);
+}
+
+.pandat69-ui-empty-state-message {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.pandat69-ui-empty-state-action {
+	display: flex;
+	gap: var(--pandatask-space-2);
+	justify-content: center;
+	margin-top: var(--pandatask-space-3);
+}
+
+.pandat69-ui-segmented {
+	background: var(--pandatask-color-sunken);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-surface);
+	box-sizing: border-box;
+	display: inline-flex;
+	gap: var(--pandatask-space-1);
+	max-width: 100%;
+	overflow-x: auto;
+	padding: var(--pandatask-space-1);
+}
+
+.pandat69-ui-segmented-option,
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover, .pandat69-root) .pandat69-ui-segmented-option {
+	align-items: center;
+	appearance: none;
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: var(--pandatask-radius-control);
+	box-sizing: border-box;
+	color: var(--pandatask-color-muted);
+	cursor: pointer;
+	display: inline-flex;
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	gap: var(--pandatask-space-2);
+	justify-content: center;
+	letter-spacing: 0;
+	line-height: var(--pandatask-leading-tight);
+	margin: 0;
+	min-height: var(--pandatask-control-sm);
+	padding: 0 var(--pandatask-space-3);
+	text-shadow: none;
+	text-transform: none;
+	white-space: nowrap;
+}
+
+.pandat69-ui-segmented-option:hover:not(:disabled) {
+	color: var(--pandatask-color-text);
+}
+
+/* The selected option is also heavier and has the stronger control border,
+ * so it is not told apart by surface tone alone (weak in dark). */
+.pandat69-ui-segmented-option[aria-checked="true"] {
+	background: var(--pandatask-color-elevated);
+	border-color: var(--pandatask-color-control-border);
+	box-shadow: var(--pandatask-shadow-raised, none);
+	color: var(--pandatask-color-text);
+	font-weight: var(--pandatask-weight-strong);
+}
+
+.pandat69-ui-segmented-option:disabled {
+	color: var(--pandatask-color-disabled-text);
+	cursor: default;
+}
+
+.pandat69-ui-segmented-option[aria-checked="true"]:disabled {
+	background: var(--pandatask-color-disabled);
+}
+
+.pandat69-ui-segmented-option:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 1px;
+}
+
+.pandat69-ui-segmented-icon {
+	align-items: center;
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+.pandat69-ui-segmented-icon .pandat69-icon {
+	height: var(--pandatask-space-4);
+	width: var(--pandatask-space-4);
+}
+
+.pandat69-ui-segmented-compact .pandat69-ui-segmented-label {
+	border: 0;
+	clip: rect(0, 0, 0, 0);
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	padding: 0;
+	position: absolute;
+	white-space: nowrap;
+	width: 1px;
+}
+
+.pandat69-ui-switch,
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover, .pandat69-root) .pandat69-ui-switch {
+	align-items: center;
+	appearance: none;
+	background: transparent;
+	border: 0;
+	box-sizing: border-box;
+	color: var(--pandatask-color-text);
+	cursor: pointer;
+	display: inline-flex;
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	gap: var(--pandatask-space-2);
+	letter-spacing: 0;
+	margin: 0;
+	min-height: var(--pandatask-space-5);
+	padding: 0;
+	text-align: start;
+	text-shadow: none;
+	text-transform: none;
+}
+
+.pandat69-ui-switch:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}
+
+.pandat69-ui-switch:disabled {
+	color: var(--pandatask-color-disabled-text);
+	cursor: default;
+}
+
+.pandat69-ui-switch-label {
+	flex: 0 0 auto;
+}
+
+.pandat69-ui-switch-track {
+	background: var(--pandatask-color-control-border);
+	box-shadow: inset 0 0 0 1px var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-pill);
+	box-sizing: border-box;
+	display: inline-block;
+	flex: 0 0 auto;
+	height: var(--pandatask-space-5);
+	position: relative;
+	transition: background-color 0.16s ease;
+	width: calc(var(--pandatask-space-5) + var(--pandatask-space-3));
+}
+
+.pandat69-ui-switch[aria-checked="true"] .pandat69-ui-switch-track {
+	background: var(--pandatask-color-action);
+}
+
+.pandat69-ui-switch:disabled .pandat69-ui-switch-track {
+	background: var(--pandatask-color-disabled);
+}
+
+.pandat69-ui-switch-knob {
+	background: var(--pandatask-color-surface);
+	border-radius: 50%;
+	box-sizing: border-box;
+	height: var(--pandatask-space-4);
+	left: var(--pandatask-space-1);
+	position: absolute;
+	top: var(--pandatask-space-1);
+	transition: transform 0.16s ease;
+	width: var(--pandatask-space-4);
+}
+
+.pandat69-ui-switch[aria-checked="true"] .pandat69-ui-switch-knob {
+	background: var(--pandatask-color-on-action);
+	transform: translateX(var(--pandatask-space-3));
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.pandat69-ui-switch-track,
+	.pandat69-ui-switch-knob {
+		transition: none;
+	}
+}
+
+.pandat69-ui-checkbox,
+.pandat69-ui-radio {
+	align-items: center;
+	margin-inline-end: var(--pandatask-space-2);
+	box-sizing: border-box;
+	color: var(--pandatask-color-text);
+	cursor: pointer;
+	display: inline-flex;
+	font-size: var(--pandatask-text-sm);
+	gap: var(--pandatask-space-2);
+	min-height: var(--pandatask-space-5);
+}
+
+.pandat69-ui-checkbox-described {
+	display: grid;
+	gap: var(--pandatask-space-1);
+	margin-block-end: var(--pandatask-space-2);
+}
+
+/* The description is aligned with the label text: checkbox width plus the label gap. */
+.pandat69-ui-checkbox-description {
+	padding-inline-start: calc(var(--pandatask-space-4) + var(--pandatask-space-2));
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+}
+
+.pandat69-ui-checkbox-input,
+.pandat69-ui-radio-input {
+	appearance: none;
+	background: var(--pandatask-color-surface);
+	border: 1px solid var(--pandatask-color-control-border);
+	box-sizing: border-box;
+	cursor: pointer;
+	display: grid;
+	flex: 0 0 auto;
+	height: var(--pandatask-space-4);
+	margin: 0;
+	place-content: center;
+	width: var(--pandatask-space-4);
+}
+
+.pandat69-ui-checkbox-input {
+	border-radius: var(--pandatask-radius-control);
+}
+
+.pandat69-ui-radio-input {
+	border-radius: var(--pandatask-radius-pill);
+}
+
+.pandat69-ui-checkbox-input::after {
+	border-bottom: 2px solid var(--pandatask-color-on-action);
+	border-right: 2px solid var(--pandatask-color-on-action);
+	box-sizing: border-box;
+	content: "";
+	display: none;
+	height: 72%;
+	margin-bottom: 18%;
+	transform: rotate(45deg);
+	width: 38%;
+}
+
+.pandat69-ui-checkbox-input:checked {
+	background: var(--pandatask-color-action);
+	border-color: var(--pandatask-color-action);
+}
+
+.pandat69-ui-checkbox-input:checked::after {
+	display: block;
+}
+
+.pandat69-ui-checkbox-input:indeterminate {
+	background: var(--pandatask-color-action);
+	border-color: var(--pandatask-color-action);
+}
+
+.pandat69-ui-checkbox-input:indeterminate::after {
+	border-bottom: 0;
+	border-right: 0;
+	border-top: 2px solid var(--pandatask-color-on-action);
+	display: block;
+	height: 0;
+	margin-bottom: 0;
+	transform: none;
+	width: 55%;
+}
+
+.pandat69-ui-radio-input::after {
+	background: var(--pandatask-color-action);
+	border-radius: 50%;
+	content: "";
+	display: none;
+	height: 50%;
+	width: 50%;
+}
+
+.pandat69-ui-radio-input:checked {
+	border-color: var(--pandatask-color-action);
+}
+
+.pandat69-ui-radio-input:checked::after {
+	display: block;
+}
+
+.pandat69-ui-checkbox-input:focus-visible,
+.pandat69-ui-radio-input:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}
+
+.pandat69-ui-checkbox-input:disabled,
+.pandat69-ui-radio-input:disabled {
+	background: var(--pandatask-color-disabled);
+	border-color: var(--pandatask-color-control-border);
+	cursor: default;
+}
+
+.pandat69-ui-checkbox-input:disabled:checked,
+.pandat69-ui-radio-input:disabled:checked {
+	background: var(--pandatask-color-disabled);
+}
+
+.pandat69-ui-checkbox-input:disabled:checked::after {
+	border-bottom-color: var(--pandatask-color-disabled-text);
+	border-right-color: var(--pandatask-color-disabled-text);
+}
+
+.pandat69-ui-radio-input:disabled:checked::after {
+	background: var(--pandatask-color-disabled-text);
+}
+
+.pandat69-ui-checkbox:has(.pandat69-ui-checkbox-input:disabled),
+.pandat69-ui-radio:has(.pandat69-ui-radio-input:disabled),
+.pandat69-ui-checkbox-input:disabled + .pandat69-ui-checkbox-label,
+.pandat69-ui-radio-input:disabled + .pandat69-ui-radio-label {
+	color: var(--pandatask-color-disabled-text);
+	cursor: default;
+}
+
+// Touch sizing is driven by the V-07 packet through data-pandatask-touch on
+// the board root or the pandat69-ui-button-touch class; the 44 px value is
+// the --pandatask-control-touch token either way.
+
+[data-pandatask-touch="true"] .pandat69-ui-button,
+.pandat69-ui-button.pandat69-ui-button-touch,
+[data-pandatask-touch="true"] .pandat69-ui-switch,
+[data-pandatask-touch="true"] .pandat69-ui-segmented-option {
+	min-height: var(--pandatask-control-touch);
+}
+

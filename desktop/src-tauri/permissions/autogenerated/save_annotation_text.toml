@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-annotation-text"
+description = "Enables the save_annotation_text command without any pre-configured scope."
+commands.allow = ["save_annotation_text"]
+
+[[permission]]
+identifier = "deny-save-annotation-text"
+description = "Denies the save_annotation_text command without any pre-configured scope."
+commands.deny = ["save_annotation_text"]

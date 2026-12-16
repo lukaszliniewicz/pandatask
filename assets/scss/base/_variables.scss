@@ -1,0 +1,55 @@
+// Colors
+$primary-color: var(--pandatask-color-action);
+$secondary-color: var(--pandatask-color-muted);
+$light-bg: var(--pandatask-color-canvas);
+$medium-bg: var(--pandatask-color-sunken);
+$border-color: var(--pandatask-color-border);
+$light-border-color: var(--pandatask-color-border);
+$white: var(--pandatask-color-surface);
+$danger-color: var(--pandatask-color-danger);
+$success-color: var(--pandatask-color-success);
+$warning-color: var(--pandatask-color-warning);
+$info-color: var(--pandatask-color-info);
+
+// Status Colors
+$status-pending: $warning-color;
+$status-in-progress: $primary-color;
+$status-done: $success-color;
+
+// Typography
+$font-family: -apple-system, blinkmacsystemfont, "Segoe UI", roboto, oxygen-sans, ubuntu, cantarell, "Helvetica Neue", sans-serif;
+$font-size-base: var(--pandatask-text-sm);
+
+// Borders
+$border-radius: var(--pandatask-radius-control);
+
+// Spacing. Left as a literal: _modal.scss uses it in arithmetic
+// ($spacing-unit * 2.5), which a var() cannot do, and 10px is not a step
+// on the --pandatask-space-* scale.
+$spacing-unit: 10px;
+
+.pandat69-root,
+.pandat69-container,
+.pandat69-bug-tracker-container,
+#pandat69-floating-bug-reporter-root,
+.pandat69-react-modal,
+.pandat69-project-sidebar.is-mobile,
+body.pandat69-fullscreen-body,
+[data-pandatask-mode] {
+	--pandatask-primary: var(--pandatask-color-text);
+	--pandatask-secondary: var(--pandatask-color-muted);
+	--pandatask-surface: var(--pandatask-color-surface);
+	--pandatask-surface-muted: var(--pandatask-color-canvas);
+	--pandatask-surface-alt: var(--pandatask-color-sunken);
+	--pandatask-border: var(--pandatask-color-border);
+	--pandatask-border-light: var(--pandatask-color-border);
+	--pandatask-danger: var(--pandatask-color-danger);
+	--pandatask-success: var(--pandatask-color-success);
+	--pandatask-warning: var(--pandatask-color-warning);
+	--pandatask-info: var(--pandatask-color-info);
+	--pandatask-spacing-unit: #{$spacing-unit};
+	--pandatask-viewport-z: 2147483000;
+	--pandatask-sidebar-overlay-z: 2147483300;
+	--pandatask-sidebar-z: 2147483400;
+	--pandatask-modal-z: 2147483600;
+}

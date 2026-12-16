@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-acknowledge-append-intent"
+description = "Enables the acknowledge_append_intent command without any pre-configured scope."
+commands.allow = ["acknowledge_append_intent"]
+
+[[permission]]
+identifier = "deny-acknowledge-append-intent"
+description = "Denies the acknowledge_append_intent command without any pre-configured scope."
+commands.deny = ["acknowledge_append_intent"]

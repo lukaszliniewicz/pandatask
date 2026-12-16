@@ -1,0 +1,15 @@
+[
+	{ "name": "task-details", "fixture": "task-details", "query": "" },
+	{ "name": "quality-drafts", "fixture": "quality-drafts", "query": "", "click": "Open follow-up" },
+	{ "name": "notes", "fixture": "notes-ui", "query": "?mode=edit" },
+	{ "name": "work-reporting", "fixture": "work-reporting", "query": "" },
+	{ "name": "gantt", "fixture": "gantt", "query": "" },
+	{ "name": "project-hierarchy", "fixture": "project-hierarchy", "query": "", "apiError": true },
+	{ "name": "ui-controls", "fixture": "ui-controls", "query": "" },
+	{ "name": "ui-navigation", "fixture": "ui-navigation", "query": "" },
+	{ "name": "ui-fields", "fixture": "ui-fields", "query": "" },
+	{ "name": "ui-surfaces", "fixture": "ui-surfaces", "query": "" },
+	{ "name": "ui-surfaces-neutral", "fixture": "ui-surfaces", "query": "?dialog=neutral" },
+	{ "name": "ui-surfaces-danger", "fixture": "ui-surfaces", "query": "?dialog=danger" },
+	{ "name": "responsive", "fixture": "responsive", "query": "" }
+]

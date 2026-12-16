@@ -1,0 +1,336 @@
+@use "../base/variables" as *;
+
+/*
+ * Board header. The header is its own size container: one row in medium and wide
+ * containers, two rows under 600 px (title and New, then view and tools).
+ * Containment makes the header a stacking context, so it takes the dropdown layer
+ * to keep its menus above the board.
+ */
+.pandat69-header {
+	container: pandatask-header / inline-size;
+	position: relative;
+	z-index: var(--pandatask-layer-dropdown, 100);
+	margin-bottom: var(--pandatask-space-3, 12px);
+	padding-bottom: var(--pandatask-space-3, 12px);
+	border-bottom: 1px solid var(--pandatask-color-border);
+}
+
+.pandat69-header-layout {
+	display: grid;
+	grid-template-areas: "identity views tools new";
+	grid-template-columns: minmax(0, 1fr) auto auto auto;
+	align-items: center;
+	gap: var(--pandatask-space-2, 8px) var(--pandatask-space-3, 12px);
+}
+
+.pandat69-header-identity {
+	grid-area: identity;
+	display: flex;
+	align-items: center;
+	gap: var(--pandatask-space-2, 8px);
+	min-width: 0;
+}
+
+/* The personal-board line says what the board shows, so it is never
+   truncated: it takes the header's full width on its own row and wraps
+   (one line at board widths, at most two on a phone). */
+.pandat69-header-layout:has(.pandat69-header-subtitle) {
+	grid-template-areas:
+		"identity views tools new"
+		"subtitle subtitle subtitle subtitle";
+}
+
+.pandat69-header-subtitle {
+	grid-area: subtitle;
+	margin: 0;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm, 0.875rem);
+	line-height: var(--pandatask-leading-tight, 1.25);
+	white-space: normal;
+}
+
+.pandat69-header-title {
+	min-width: 0;
+
+	h2 {
+		margin: 0;
+		overflow: hidden;
+		color: var(--pandatask-color-text);
+		font-size: var(--pandatask-text-xl, 1.5rem);
+		font-weight: var(--pandatask-weight-heading, 700);
+		line-height: var(--pandatask-leading-tight, 1.25);
+		text-align: left;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+.pandat69-header-views {
+	grid-area: views;
+	min-width: 0;
+}
+
+.pandat69-header-tools {
+	grid-area: tools;
+	display: flex;
+	align-items: center;
+	gap: var(--pandatask-space-1, 4px);
+}
+
+.pandat69-header-layout > .pandat69-quick-add {
+	grid-area: new;
+	justify-self: end;
+}
+
+/* Icon-only buttons: sidebar, appearance and full view. */
+.pandat69-header button.pandat69-header-icon-button {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: var(--pandatask-control-md, 40px);
+	height: var(--pandatask-control-md, 40px);
+	margin: 0;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--pandatask-radius-control, 4px);
+	background: transparent;
+	color: var(--pandatask-color-muted);
+	cursor: pointer;
+
+	&:hover,
+	&[aria-expanded="true"],
+	&[aria-pressed="true"] {
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-text);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	.pandat69-icon {
+		width: 20px;
+		height: 20px;
+	}
+}
+
+/* The labelled board settings button collapses to its cog icon in narrow
+ * containers (see the narrow block below); its accessible name stays. */
+.pandat69-header button.pandat69-header-icon-button.pandat69-board-settings-btn {
+	width: auto;
+	padding: 0 var(--pandatask-space-3, 12px) 0 var(--pandatask-space-2, 8px);
+	gap: var(--pandatask-space-2, 8px);
+	color: var(--pandatask-color-text);
+	font-size: var(--pandatask-text-sm, 0.875rem);
+	font-weight: var(--pandatask-weight-strong, 600);
+	white-space: nowrap;
+}
+
+.pandat69-board-settings-label {
+	line-height: 1;
+}
+
+
+
+/* Narrow containers swap the segmented control for a native select.
+ * The header ancestor lifts this above the container select reset
+ * (div.pandat69-container select), whose padding would otherwise
+ * slide the text under the leading icon. */
+.pandat69-header .pandat69-view-select {
+	position: relative;
+	display: none;
+	align-items: center;
+	min-width: 0;
+	max-width: 240px;
+
+	select {
+		width: 100%;
+		height: var(--pandatask-control-touch, 44px);
+		min-height: var(--pandatask-control-touch, 44px);
+		margin: 0;
+		padding: 0 40px 0 42px;
+		border: 1px solid var(--pandatask-color-control-border);
+		border-radius: var(--pandatask-radius-control, 4px);
+		background: var(--pandatask-color-surface);
+		color: var(--pandatask-color-text);
+		font-size: var(--pandatask-text-md, 1rem);
+		line-height: 1.25;
+		appearance: none;
+		cursor: pointer;
+
+		&:focus-visible {
+			outline: 2px solid var(--pandatask-color-focus);
+			outline-offset: 2px;
+		}
+	}
+
+	.pandat69-view-select-icon,
+	.pandat69-view-select-chevron {
+		position: absolute;
+		top: 50%;
+		width: 18px;
+		height: 18px;
+		transform: translateY(-50%);
+		color: var(--pandatask-color-muted);
+		pointer-events: none;
+	}
+
+	.pandat69-view-select-icon {
+		left: 14px;
+	}
+
+	.pandat69-view-select-chevron {
+		right: 14px;
+	}
+}
+
+/* The one primary action in the header. */
+.pandat69-header button.pandat69-header-new {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: var(--pandatask-control-md, 40px);
+	margin: 0;
+	padding: 0 var(--pandatask-space-4, 16px) 0 var(--pandatask-space-3, 12px);
+	border: 1px solid transparent;
+	border-radius: var(--pandatask-radius-control, 4px);
+	background: var(--pandatask-color-action);
+	color: var(--pandatask-color-on-action);
+	font-size: var(--pandatask-text-sm, 0.875rem);
+	font-weight: var(--pandatask-weight-strong, 600);
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+
+	&:hover {
+		background: var(--pandatask-color-action-hover);
+	}
+
+	&:active,
+	&[aria-expanded="true"] {
+		background: var(--pandatask-color-action-active);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	.pandat69-icon {
+		width: 18px;
+		height: 18px;
+	}
+}
+
+/* Medium containers: icons only in the view switcher. */
+@container pandatask-header (max-width: 1023px) {
+
+	.pandat69-header .pandat69-ui-segmented-option {
+		padding: 0;
+		width: 36px;
+	}
+
+	.pandat69-ui-segmented-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+	}
+}
+
+/* Narrow containers: two rows and touch-sized targets. */
+@container pandatask-header (max-width: 599px) {
+
+	.pandat69-header-layout {
+		grid-template-areas:
+			"identity new"
+			"views tools";
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	/* On a phone the personal-board line gets the full width on its own
+	   row directly below the title and New row. */
+	.pandat69-header-layout:has(.pandat69-header-subtitle) {
+		grid-template-areas:
+			"identity new"
+			"subtitle subtitle"
+			"views tools";
+	}
+
+	.pandat69-header-title h2 {
+		font-size: var(--pandatask-text-lg, 1.25rem);
+	}
+
+	.pandat69-header button.pandat69-header-icon-button {
+		width: var(--pandatask-control-touch, 44px);
+		height: var(--pandatask-control-touch, 44px);
+	}
+
+	.pandat69-header button.pandat69-header-icon-button.pandat69-board-settings-btn {
+		width: var(--pandatask-control-touch, 44px);
+		padding: 0;
+	}
+
+	.pandat69-board-settings-label {
+		display: none;
+	}
+
+	.pandat69-header button.pandat69-header-new {
+		height: var(--pandatask-control-touch, 44px);
+	}
+
+
+	.pandat69-header .pandat69-header-view-switcher {
+		display: none;
+	}
+
+	.pandat69-header .pandat69-view-select {
+		display: flex;
+	}
+
+}
+
+/* Fullscreen Specific Overrides to fix "off" look */
+body.pandat69-fullscreen-body {
+
+	.pandat69-header {
+		padding: 20px 30px; /* More breathing room */
+		background: var(--pandatask-color-surface);
+		border-bottom: 1px solid $border-color;
+		margin-bottom: 0; /* Remove bottom margin inside header, handle in container */
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+	}
+
+	.pandat69-container {
+		border: none;
+		box-shadow: none;
+		padding: 0;
+		background: transparent;
+
+		/* Focus mode fills the viewport height (PT-UX-052). */
+		display: flex;
+		flex-direction: column;
+		min-height: 100vh;
+		min-height: 100dvh;
+		margin: 0;
+	}
+
+	.pandat69-layout-body {
+		flex: 1 0 auto;
+		align-items: stretch;
+	}
+
+	.pandat69-project-sidebar {
+		height: auto;
+		min-height: 0;
+	}
+
+	.pandat69-main-content {
+		padding: 20px 30px;
+		min-width: 0;
+	}
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/index.jsx",
+        "assets/js/*.js",
+        "browser-extension/{popup,options,background}.js",
+        "scripts/*.{mjs,js}",
+        "tests/*.mjs",
+        "tests/types/*.ts",
+        "tests/fixtures/*.jsx",
+        "webpack.config.js"
+      ],
+      "project": [
+        "src/**/*.{js,jsx,mjs,ts,tsx}",
+        "assets/js/*.js",
+        "browser-extension/*.js",
+        "scripts/*.{mjs,js}",
+        "tests/**/*.mjs",
+        "tests/types/*.ts",
+        "tests/fixtures/*.jsx",
+        "includes/appearance-v1/boundary.ts",
+        "shared/notes/*.js"
+      ],
+      "webpack": false,
+      "ignoreDependencies": [
+        "@typescript/native",
+        "@types/react-dom",
+        "sass",
+        "shx",
+        "bestzip",
+        "@wordpress/scripts"
+      ],
+      "ignoreBinaries": [
+        "php",
+        "composer"
+      ]
+    }
+  },
+  "ignoreIssues": {
+    "browser-extension/note-capture.js": [
+      "exports"
+    ],
+    "browser-extension/pending-captures.js": [
+      "exports"
+    ]
+  }
+}

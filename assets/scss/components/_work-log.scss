@@ -1,0 +1,1135 @@
+@use "../base/variables" as *;
+
+.pandat69-work-log {
+	display: grid;
+	gap: 18px;
+	color: var(--pandatask-color-text);
+}
+
+.pandat69-work-log-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.pandat69-work-log-heading {
+	max-width: 660px;
+
+	h2 {
+		margin: 0;
+		color: var(--pandatask-color-text);
+		font-size: var(--pandatask-text-xl);
+		font-weight: var(--pandatask-weight-heading);
+		line-height: var(--pandatask-leading-tight);
+	}
+
+	p {
+		max-width: 62ch;
+		margin: 4px 0 0;
+		color: $secondary-color;
+		line-height: 1.55;
+	}
+}
+
+.pandat69-work-log-primary-actions,
+.pandat69-work-export-actions,
+.pandat69-work-presets,
+.pandat69-work-duration-row,
+.pandat69-task-time-header,
+.pandat69-work-range {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.pandat69-work-log-primary-actions {
+	flex: 0 0 auto;
+
+}
+
+.pandat69-work-toolbar {
+	display: grid;
+	position: relative;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px 18px;
+	padding: 12px 14px;
+	border: 1px solid $border-color;
+	border-radius: 10px;
+	background: var(--pandatask-color-surface);
+	box-shadow: 0 1px 2px rgba(25, 44, 66, 0.03);
+}
+
+.pandat69-work-toolbar-summary,
+.pandat69-work-toolbar-actions,
+.pandat69-work-custom-range {
+	display: flex;
+	align-items: center;
+}
+
+.pandat69-work-toolbar-summary {
+	min-width: 0;
+	gap: 10px;
+
+	> span:last-child {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	small {
+		color: $secondary-color;
+		font-size: var(--pandatask-text-xs);
+		font-weight: var(--pandatask-weight-strong);
+	}
+
+	strong {
+		overflow: hidden;
+		font-size: 12px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+.pandat69-work-toolbar-icon {
+	display: grid;
+	width: 32px;
+	height: 32px;
+	flex: 0 0 auto;
+	place-items: center;
+	border-radius: 8px;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-muted);
+}
+
+.pandat69-work-toolbar-actions {
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	min-width: 0;
+	gap: 8px;
+}
+
+.pandat69-work-custom-range {
+	grid-column: 1 / -1;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 10px;
+	border-top: 1px solid $border-color;
+
+	label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: $secondary-color;
+		font-size: 11px;
+		font-weight: 650;
+	}
+
+	input {
+		min-height: 32px;
+		padding: 4px 7px;
+		border: 1px solid $border-color;
+		border-radius: 6px;
+		background: var(--pandatask-color-surface);
+		color: var(--pandatask-color-text);
+	}
+}
+
+.pandat69-work-suggestions,
+.pandat69-work-insights,
+.pandat69-work-history-panel,
+.pandat69-task-time-card {
+	border: 1px solid $border-color;
+	border-radius: 12px;
+	background: var(--pandatask-color-surface);
+	box-shadow: 0 1px 2px rgba(25, 44, 66, 0.04);
+}
+
+.pandat69-work-suggestions.is-status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding-block: 11px;
+	color: $secondary-color;
+	font-size: 11px;
+}
+
+.pandat69-work-suggestions,
+.pandat69-work-insights,
+.pandat69-work-history-panel {
+	padding: 18px;
+}
+
+.pandat69-work-suggestions-header {
+	display: flex;
+	justify-content: space-between;
+	gap: 15px;
+
+	h3 {
+		margin: 0;
+		font-size: 1rem;
+	}
+
+	p {
+		margin: 3px 0 0;
+		color: $secondary-color;
+		font-size: 12px;
+	}
+}
+
+.pandat69-work-suggestion-list {
+	display: grid;
+	gap: 8px;
+	margin: 14px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pandat69-work-suggestion-list > li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 11px 12px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 8px;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-work-suggestion-main {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.pandat69-work-suggestion-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+
+.pandat69-work-section-heading {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 14px;
+
+	h3 {
+		margin: 2px 0 0;
+		font-size: 1.15rem;
+		letter-spacing: -0.015em;
+	}
+
+	> small {
+		color: $secondary-color;
+	}
+}
+
+.pandat69-work-report-summary {
+	display: grid;
+	gap: 12px;
+}
+
+.pandat69-work-summary-hero {
+	display: grid;
+	grid-template-columns: minmax(190px, 0.75fr) minmax(240px, 1.25fr);
+	align-items: center;
+	gap: 20px;
+	min-height: 114px;
+	padding: 18px 20px;
+	border-radius: 10px;
+	background:
+		radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--pandatask-color-surface) 13%, transparent), transparent 35%),
+		linear-gradient(125deg, var(--pandatask-color-action), var(--pandatask-color-action));
+	color: var(--pandatask-color-on-action);
+
+	> div {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+
+	span {
+		font-size: 12px;
+		opacity: 0.78;
+	}
+
+	strong {
+		font-size: clamp(1.9rem, 4vw, 2.75rem);
+		line-height: 1;
+		letter-spacing: -0.045em;
+	}
+
+	p {
+		margin: 0;
+		padding-left: 20px;
+		border-left: 1px solid color-mix(in srgb, var(--pandatask-color-surface) 22%, transparent);
+		font-size: 13px;
+		line-height: 1.55;
+		opacity: 0.85;
+	}
+}
+
+.pandat69-work-classification-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	border: 1px solid $border-color;
+	border-radius: 9px;
+	background: var(--pandatask-color-surface);
+	overflow: hidden;
+
+	> div {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 1px;
+		padding: 13px 15px;
+
+		+ div {
+			border-left: 1px solid $border-color;
+		}
+	}
+
+	strong {
+		font-size: 1.15rem;
+	}
+
+	span {
+		color: $secondary-color;
+		font-size: 11px;
+	}
+}
+
+.pandat69-work-attention {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1px;
+	border: 1px solid var(--pandatask-color-warning);
+	border-radius: 9px;
+	background: var(--pandatask-color-warning-surface);
+	overflow: hidden;
+
+	> div {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		align-items: center;
+		gap: 2px 10px;
+		padding: 12px 14px;
+		background: var(--pandatask-color-warning-surface);
+
+		&:only-child {
+			grid-column: 1 / -1;
+		}
+	}
+
+	strong {
+		grid-row: 1 / 3;
+		font-size: 1.35rem;
+		color: var(--pandatask-color-warning);
+	}
+
+	span {
+		font-size: 12px;
+		font-weight: 700;
+	}
+
+	small {
+		color: var(--pandatask-color-muted);
+		font-size: 10px;
+		line-height: 1.35;
+	}
+}
+
+.pandat69-work-unresolved-preview {
+	padding: 10px 12px;
+	border: 1px solid $border-color;
+	border-radius: 8px;
+	background: var(--pandatask-color-surface);
+
+	summary {
+		cursor: pointer;
+		font-size: 11px;
+		font-weight: 700;
+	}
+
+	ul {
+		display: grid;
+		gap: 7px;
+		margin: 10px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		padding-top: 7px;
+		border-top: 1px solid $border-color;
+
+		.pandat69-work-unresolved-link {
+			min-width: 0;
+			padding: 0;
+			overflow: hidden;
+			border: 0;
+			background: transparent;
+			color: var(--pandatask-color-text);
+			font: inherit;
+			font-weight: 700;
+			text-align: left;
+			text-decoration: underline;
+			text-decoration-color: var(--pandatask-color-border);
+			text-underline-offset: 2px;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		span {
+			flex: 0 0 auto;
+			color: $secondary-color;
+			font-size: 10px;
+		}
+	}
+
+	> small {
+		display: block;
+		margin-top: 8px;
+		color: $secondary-color;
+	}
+}
+
+.pandat69-work-breakdown-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.pandat69-work-breakdown-card {
+	min-width: 0;
+	padding: 13px;
+	border: 1px solid $border-color;
+	border-radius: 9px;
+	background: var(--pandatask-color-surface);
+
+	h4 {
+		margin: 0 0 11px;
+		font-size: 12px;
+		font-weight: 750;
+		letter-spacing: 0.015em;
+	}
+
+	ul {
+		display: grid;
+		gap: 9px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li > div {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 4px;
+		font-size: 11px;
+
+		span {
+			overflow: hidden;
+			color: $secondary-color;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		strong {
+			flex: 0 0 auto;
+			font-size: 11px;
+		}
+	}
+}
+
+.pandat69-work-breakdown-track {
+	display: block;
+	height: 3px;
+	border-radius: 99px;
+	background: var(--pandatask-color-sunken);
+	overflow: hidden;
+
+	> span {
+		display: block;
+		height: 100%;
+		min-width: 2px;
+		border-radius: inherit;
+		background: $success-color;
+	}
+}
+
+.pandat69-work-breakdown-more {
+	margin: 9px 0 0;
+	color: $secondary-color;
+	font-size: 10px;
+}
+
+.pandat69-work-entry-groups {
+	display: grid;
+	gap: 20px;
+}
+
+.pandat69-work-entry-day > h4 {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 0 0 5px;
+	padding: 0 4px;
+	color: $secondary-color;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+
+	strong {
+		color: var(--pandatask-color-text);
+		font-size: var(--pandatask-text-sm);
+	}
+}
+
+.pandat69-work-entry-list {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	border: 1px solid $border-color;
+	border-radius: 9px;
+	background: var(--pandatask-color-surface);
+	list-style: none;
+	overflow: hidden;
+}
+
+.pandat69-work-entry-list > li {
+	display: grid;
+	grid-template-columns: 5px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 13px 12px 0;
+
+	+ li {
+		border-top: 1px solid var(--pandatask-color-border);
+	}
+
+	&:hover {
+		background: var(--pandatask-color-surface);
+	}
+
+	&.is-residual {
+		background: var(--pandatask-color-warning-surface);
+
+		.pandat69-work-entry-type span {
+			background: $warning-color;
+		}
+	}
+}
+
+.pandat69-work-entry-type {
+	align-self: stretch;
+
+	span {
+		display: block;
+		width: 100%;
+		height: 100%;
+		background: $success-color;
+	}
+}
+
+.pandat69-work-entry-main {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 4px;
+
+	p,
+	small {
+		margin: 0;
+		color: $secondary-color;
+		font-size: 11px;
+		line-height: 1.45;
+	}
+}
+
+.pandat69-work-entry-title-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+
+	strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	span {
+		flex: 0 0 auto;
+		font-variant-numeric: tabular-nums;
+		font-weight: 750;
+	}
+}
+
+.pandat69-work-entry-meta {
+	display: flex;
+	gap: 5px;
+	flex-wrap: wrap;
+
+	span {
+		max-width: 100%;
+		padding: 2px 7px;
+		overflow: hidden;
+		border-radius: 99px;
+		background: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-muted);
+		font-size: 10px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+
+		&.is-attention {
+			background: var(--pandatask-color-warning-surface);
+			color: var(--pandatask-color-warning);
+		}
+	}
+}
+
+.pandat69-work-entry-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+
+.pandat69-work-entry-classification {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	margin-right: auto;
+	color: var(--pandatask-color-muted);
+	font-size: 12px;
+	font-weight: 600;
+
+	.pandat69-select {
+		width: auto;
+		max-width: min(240px, 50vw);
+		min-height: 32px;
+		padding: 4px 8px;
+		font-size: 12px;
+	}
+}
+
+.pandat69-work-load-more {
+	justify-self: center;
+	margin-top: 14px;
+}
+
+
+/* Explicit group sharing */
+.pandat69-work-sharing-dialog {
+	display: grid;
+	gap: 16px;
+
+	.pandat69-modal-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+		padding-top: 2px;
+	}
+}
+
+.pandat69-work-sharing-warning {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 12px;
+	padding: 14px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 10px;
+	background: var(--pandatask-color-success-surface);
+
+	> span {
+		display: grid;
+		width: 36px;
+		height: 36px;
+		place-items: center;
+		border-radius: 9px;
+		background: var(--pandatask-color-success-surface);
+		color: var(--pandatask-color-success);
+	}
+
+	> div {
+		display: grid;
+		gap: 3px;
+	}
+
+	p,
+	small {
+		margin: 0;
+		color: var(--pandatask-color-muted);
+		line-height: 1.5;
+	}
+
+	p {
+		font-size: 12px;
+	}
+
+	small {
+		font-size: 10px;
+	}
+}
+
+.pandat69-work-sharing-groups {
+	display: grid;
+	gap: 7px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	legend {
+		margin-bottom: 7px;
+		font-size: 12px;
+		font-weight: 750;
+	}
+
+	label {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 10px;
+		padding: 11px 12px;
+		border: 1px solid $border-color;
+		border-radius: 8px;
+		background: var(--pandatask-color-surface);
+		cursor: pointer;
+
+		&:has(input:checked) {
+			border-color: var(--pandatask-color-success);
+			background: var(--pandatask-color-success-surface);
+		}
+	}
+
+	input {
+		width: 17px;
+		height: 17px;
+		accent-color: $success-color;
+	}
+
+	label > span {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	strong {
+		font-size: 12px;
+	}
+
+	small {
+		color: $secondary-color;
+		font-size: 10px;
+	}
+}
+
+.pandat69-work-sharing-unavailable {
+	padding: 11px 12px;
+	border-radius: 8px;
+	background: var(--pandatask-color-canvas);
+	color: $secondary-color;
+
+	p {
+		margin: 2px 0;
+		color: var(--pandatask-color-text);
+		font-size: 12px;
+	}
+
+	small {
+		font-size: 10px;
+	}
+}
+
+/* Shared logger form: the ui Button carries the submit size (no local
+   min-width), and the custom minutes field sits beside its unit. Field
+   gaps follow the form layout standard without the .pandat69-form label
+   reset, which would restyle the allocation rows' inline labels. */
+.pandat69-work-form .pandat69-form-field {
+	margin-bottom: var(--pandatask-space-4);
+}
+
+.pandat69-work-form .pandat69-form-row > .pandat69-form-field {
+	margin-bottom: 0;
+}
+
+.pandat69-work-duration-shortcut.active {
+	border-color: $primary-color;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-text);
+	font-weight: 750;
+}
+
+.pandat69-work-form .pandat69-work-duration-row input.pandat69-work-minutes {
+	flex: 0 0 auto;
+	width: 90px;
+	max-width: 90px;
+}
+
+.pandat69-work-allocations {
+	display: grid;
+	gap: var(--pandatask-space-4);
+	padding: var(--pandatask-space-4);
+	border: 1px solid $border-color;
+	border-radius: var(--pandatask-radius-surface);
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-work-allocation-row {
+	display: grid;
+	grid-template-columns: auto minmax(180px, 1fr) auto auto;
+	align-items: start;
+	gap: var(--pandatask-space-2);
+	padding: var(--pandatask-space-3);
+	border: 1px solid $border-color;
+	border-radius: var(--pandatask-radius-control);
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-work-allocation-minutes {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+
+	.pandat69-input {
+		width: 78px;
+	}
+}
+
+.pandat69-work-allocation-residual {
+	grid-column: 1 / -1;
+
+	label {
+		display: grid;
+		gap: 5px;
+	}
+}
+
+.pandat69-work-allocation-summary {
+	display: flex;
+	gap: 14px;
+	flex-wrap: wrap;
+	color: $secondary-color;
+	font-size: 12px;
+}
+
+/* Work-type management */
+.pandat69-work-type-manager {
+	display: grid;
+	gap: 16px;
+}
+
+.pandat69-work-type-intro {
+	padding: 11px 13px;
+	border-left: 3px solid $success-color;
+	background: var(--pandatask-color-success-surface);
+
+	p {
+		margin: 0;
+		color: var(--pandatask-color-muted);
+		line-height: 1.5;
+	}
+}
+
+.pandat69-work-type-create {
+	display: grid;
+	gap: var(--pandatask-space-2);
+
+	/* The Field wrapper owns the label; only its inner row grids the
+	   input and the Add button. */
+	.pandat69-ui-field > div {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: start;
+		gap: var(--pandatask-space-2);
+	}
+
+}
+
+.pandat69-work-type-list {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	border: 1px solid $border-color;
+	border-radius: 9px;
+	list-style: none;
+	overflow: hidden;
+
+	> li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 12px;
+		padding: 11px 12px;
+
+		+ li {
+			border-top: 1px solid $border-color;
+		}
+
+		&.is-archived {
+			background: var(--pandatask-color-canvas);
+			opacity: 0.7;
+		}
+	}
+}
+
+.pandat69-work-type-name {
+	min-width: 0;
+
+	> div {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	span {
+		color: $secondary-color;
+		font-size: 10px;
+	}
+}
+
+.pandat69-work-type-actions {
+	display: flex;
+	gap: 5px;
+}
+
+/* Task-detail time card */
+.pandat69-task-time-card {
+	margin: 16px 0;
+	padding: 15px;
+}
+
+.pandat69-task-time-header {
+	justify-content: space-between;
+
+	h3 {
+		margin: 0;
+	}
+}
+
+.pandat69-task-time-stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+	gap: 7px;
+	margin-top: 11px;
+
+	> span {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 9px 10px;
+		border: 1px solid $border-color;
+		border-radius: 7px;
+		background: var(--pandatask-color-surface);
+	}
+
+	strong {
+		font-size: 1.05rem;
+	}
+
+	small {
+		color: $secondary-color;
+		font-size: 10px;
+	}
+}
+
+.pandat69-task-work-details {
+	margin-top: 12px;
+}
+
+.pandat69-work-report-summary.is-compact {
+
+	.pandat69-work-summary-hero {
+		min-height: 92px;
+		padding-block: 14px;
+	}
+
+	.pandat69-work-breakdown-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container pandatask-board (max-width: 1023px) {
+
+	.pandat69-work-breakdown-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@mixin pandat69-compact-work-log {
+
+	.pandat69-work-log-header {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.pandat69-work-log-primary-actions {
+
+		.pandat69-button {
+			flex: 1;
+			justify-content: center;
+		}
+	}
+
+	.pandat69-work-toolbar {
+		grid-template-columns: 1fr;
+	}
+
+	.pandat69-work-toolbar-actions,
+	.pandat69-work-custom-range {
+		justify-content: flex-start;
+	}
+
+	.pandat69-work-custom-range {
+		grid-column: 1;
+		align-items: stretch;
+		flex-direction: column;
+
+		label {
+			justify-content: space-between;
+		}
+	}
+
+
+	.pandat69-work-summary-hero,
+	.pandat69-work-classification-grid,
+	.pandat69-work-attention,
+	.pandat69-work-breakdown-grid,
+	.pandat69-work-report-summary.is-compact .pandat69-work-breakdown-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.pandat69-work-summary-hero p {
+		padding: 10px 0 0;
+		border-top: 1px solid color-mix(in srgb, var(--pandatask-color-surface) 22%, transparent);
+		border-left: 0;
+	}
+
+	.pandat69-work-classification-grid > div + div {
+		border-top: 1px solid $border-color;
+		border-left: 0;
+	}
+
+	.pandat69-work-entry-list > li {
+		grid-template-columns: 4px minmax(0, 1fr);
+
+		.pandat69-work-entry-actions {
+			grid-column: 2;
+			justify-content: flex-start;
+		}
+	}
+
+	.pandat69-work-suggestion-list > li {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.pandat69-work-suggestion-actions {
+		justify-content: flex-start;
+	}
+
+	.pandat69-work-allocation-row,
+	.pandat69-work-type-list > li,
+	.pandat69-work-type-create .pandat69-ui-field > div {
+		grid-template-columns: 1fr;
+	}
+
+	.pandat69-work-allocation-residual {
+		grid-column: 1;
+	}
+
+	.pandat69-work-type-actions {
+		justify-content: flex-start;
+	}
+
+	.pandat69-work-unresolved-preview li {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 2px;
+
+		span {
+			flex: none;
+		}
+	}
+
+}
+
+/* Narrow containers get the compact work log layout. */
+@container pandatask-board (max-width: 599px) {
+
+	@include pandat69-compact-work-log;
+
+	.pandat69-work-toolbar-actions {
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+
+	.pandat69-work-custom-range {
+		flex-wrap: wrap;
+
+		label {
+			flex: 1 1 auto;
+			min-width: 0;
+
+			input {
+				flex: 1;
+				min-width: 0;
+			}
+		}
+	}
+
+	.pandat69-work-log-primary-actions .pandat69-ui-button,
+	.pandat69-work-toolbar-actions .pandat69-ui-button {
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+}
+
+@media print {
+
+	.pandat69-work-log-primary-actions,
+	.pandat69-work-toolbar-actions,
+	.pandat69-work-custom-range,
+	.pandat69-work-suggestions,
+	.pandat69-work-entry-actions,
+	.pandat69-work-load-more {
+		display: none !important;
+	}
+
+	.pandat69-work-log-header,
+	.pandat69-work-toolbar,
+	.pandat69-work-insights,
+	.pandat69-work-history-panel {
+		border-color: var(--pandatask-color-border);
+		box-shadow: none;
+		break-inside: avoid;
+	}
+
+	.pandat69-work-toolbar {
+		grid-template-columns: 1fr;
+	}
+
+	.pandat69-work-entry-list > li {
+		grid-template-columns: 5px minmax(0, 1fr);
+	}
+}

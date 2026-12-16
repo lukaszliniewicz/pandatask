@@ -1,0 +1,320 @@
+@use "../base/variables" as *;
+
+/* Comments Styles */
+.pandat69-view-modal-comments,
+.pandat69-task-comments {
+	margin-top: 20px;
+	padding-top: 15px;
+	border-top: 1px solid $border-color;
+
+	h4 {
+		margin-top: 0;
+		margin-bottom: 15px;
+		font-size: 1.1em;
+		color: var(--pandatask-color-text);
+	}
+}
+
+.pandat69-comment-list {
+	list-style: none;
+	margin: 0 0 15px 0;
+	max-height: 300px;
+	overflow-y: auto;
+	background-color: $medium-bg;
+	padding: 10px;
+	border-radius: $border-radius;
+	border: 1px solid $border-color;
+}
+
+.pandat69-comment-item {
+	display: flex;
+	gap: 15px;
+	align-items: flex-start;
+	padding: 15px;
+	background-color: var(--pandatask-color-surface);
+	border: 1px solid $border-color;
+	border-radius: $border-radius;
+	margin-bottom: 10px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+
+	&:last-child {
+		margin-bottom: 0;
+	}
+}
+
+.pandat69-comment-avatar {
+	flex-shrink: 0;
+
+	img,
+ .avatar {
+		width: 40px;
+		height: 40px;
+		border-radius: 50%;
+	}
+}
+
+.pandat69-comment-content {
+	flex: 1;
+	min-width: 0;
+}
+
+.pandat69-comment-meta {
+	margin-bottom: 5px;
+	font-size: 0.9em;
+	color: $secondary-color;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.pandat69-comment-author {
+	font-weight: 700;
+	color: var(--pandatask-color-text);
+}
+
+.pandat69-comment-date {
+	margin-left: auto;
+	font-size: 0.85em;
+}
+
+.pandat69-comment-text {
+	line-height: 1.5;
+	color: var(--pandatask-color-text);
+	overflow-wrap: break-word;
+	white-space: pre-wrap;
+
+	p:first-child {
+		margin-top: 0;
+	}
+
+	p:last-child {
+		margin-bottom: 0;
+	}
+}
+
+.pandat69-add-comment-form {
+	margin-top: 20px;
+}
+
+.pandat69-add-comment-btn {
+	flex: none;
+}
+
+.pandat69-comment-actions {
+	display: flex;
+	gap: 5px;
+	justify-content: flex-end;
+	margin-top: 10px;
+
+}
+
+/* History Specific Styles */
+.pandat69-history-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+
+	li {
+		padding: 10px 0;
+		border-bottom: 1px solid $light-border-color;
+
+		&:last-child {
+			border-bottom: none;
+		}
+	}
+}
+
+.history-complex-item {
+	font-size: 0.95em;
+	color: var(--pandatask-color-text);
+}
+
+.history-sub-list {
+	list-style: disc;
+	margin: 5px 0 5px 20px;
+	padding: 0;
+	color: $secondary-color;
+
+	li {
+		padding: 2px 0;
+		border: none;
+	}
+}
+
+.history-comment {
+	font-style: italic;
+	color: $secondary-color;
+	margin-top: 4px;
+	padding-left: 10px;
+	border-left: 2px solid $light-border-color;
+}
+
+/* Interactive Status Dot (panel styles live in _ui-controls.scss) */
+
+/* Status Dropdown */
+.pandat69-status-badge-wrapper {
+	position: relative;
+	display: inline-block;
+}
+
+/* Expand Arrow */
+.pandat69-expand-btn {
+	background: none;
+	border: none;
+	cursor: pointer;
+	padding: 4px;
+	color: var(--pandatask-color-muted);
+	transition: transform 0.2s;
+
+	&.expanded {
+		transform: rotate(90deg);
+		color: var(--pandatask-color-text);
+	}
+
+	.pandat69-icon {
+		width: 16px;
+		height: 16px;
+	}
+}
+
+.pandat69-compact-name-cell {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	overflow: hidden; /* Ensure text truncates properly */
+
+	/* Ensure the title container inside here takes remaining space */
+	.pandat69-compact-title {
+		flex: 1;
+		min-width: 0; /* Enable truncation flex child */
+		text-align: left;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		display: flex;
+		align-items: center;
+
+		/* Apply indent fix here specifically if the icon is direct child */
+		> span {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.pandat69-icon[data-pandatask-icon="corner-down-right"] {
+			margin-right: 4px;
+			width: 14px;
+			height: 14px;
+			color: var(--pandatask-color-muted);
+		}
+	}
+}
+
+/* Fix: Compact View Subtask Expander */
+.pandat69-compact-expander {
+	width: 24px;
+	height: 24px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.pandat69-expand-btn {
+	background: transparent;
+	border: none;
+	cursor: pointer;
+	padding: 0;
+	color: var(--pandatask-color-muted);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transition: transform 0.2s ease, color 0.2s ease;
+	width: 24px;
+	height: 24px;
+	min-width: 24px;
+	min-height: 24px;
+
+	.pandat69-icon {
+		width: 18px;
+		height: 18px;
+	}
+
+	&:hover {
+		color: var(--pandatask-color-text);
+		background-color: rgba(0, 0, 0, 0.05);
+		border-radius: 3px;
+	}
+
+	&.expanded {
+		transform: rotate(90deg);
+		color: var(--pandatask-color-text);
+	}
+}
+
+/* The mentions input draws no outline of its own, so the frame shows keyboard focus. */
+.pandat69-mentions:focus-within {
+	border-radius: 4px;
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}
+
+/* Narrow containers: comments stay contained with 44 px targets. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-comment-item {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: var(--pandatask-space-3, 12px);
+		padding: var(--pandatask-space-3, 12px);
+		min-width: 0;
+	}
+
+	/* The avatar sits beside the author line only; the body then spans
+	 * the card's full width instead of squeezing into the column. */
+	.pandat69-comment-content {
+		display: contents;
+	}
+
+	.pandat69-comment-avatar {
+		grid-column: 1;
+		grid-row: 1;
+	}
+
+	.pandat69-comment-meta {
+		grid-column: 2;
+		grid-row: 1;
+		align-self: center;
+	}
+
+	.pandat69-comment-text,
+	.pandat69-comment-actions,
+	.pandat69-comment-edit-form {
+		grid-column: 1 / -1;
+	}
+
+	.pandat69-comment-date {
+		margin-left: 0;
+	}
+
+	.pandat69-comment-actions .pandat69-icon-button {
+		width: var(--pandatask-control-touch, 44px);
+		height: var(--pandatask-control-touch, 44px);
+		min-width: var(--pandatask-control-touch, 44px);
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+
+	.pandat69-expand-btn {
+		width: var(--pandatask-control-touch, 44px);
+		height: var(--pandatask-control-touch, 44px);
+	}
+
+	.pandat69-ui-status-dot-button {
+		width: var(--pandatask-control-touch, 44px);
+		height: var(--pandatask-control-touch, 44px);
+		min-width: var(--pandatask-control-touch, 44px);
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+}

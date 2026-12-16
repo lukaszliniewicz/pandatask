@@ -1,0 +1,200 @@
+@use "../base/variables" as *;
+
+/* Loaded only for the dedicated, read-only BuddyPress group surface. */
+.pandat69-group-work-logs {
+	max-width: 1180px;
+	margin: 0 auto;
+}
+
+.pandat69-group-work-header {
+	align-items: center;
+}
+
+.pandat69-work-consent-badge {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: 7px;
+	padding: 8px 10px;
+	border: 1px solid var(--pandatask-color-success);
+	border-radius: 99px;
+	background: color-mix(in srgb, var(--pandatask-color-surface) 72%, transparent);
+	color: var(--pandatask-color-success);
+	font-size: 10px;
+	font-weight: 750;
+	white-space: nowrap;
+}
+
+.pandat69-work-presenters {
+	padding: 18px;
+	border: 1px solid $border-color;
+	border-radius: 12px;
+	background: var(--pandatask-color-surface);
+	box-shadow: 0 1px 2px rgba(25, 44, 66, 0.04);
+}
+
+.pandat69-work-presenter-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	> li {
+		min-width: 0;
+		margin: 0;
+		list-style: none;
+	}
+
+	> li::marker {
+		content: "";
+	}
+
+	button {
+		display: grid;
+		width: 100%;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 10px;
+		padding: 10px;
+		border: 1px solid $border-color;
+		border-radius: 9px;
+		background: var(--pandatask-color-surface);
+		color: var(--pandatask-color-text);
+		font: inherit;
+		text-align: left;
+
+		&:hover,
+		&:focus-visible {
+			border-color: var(--pandatask-color-border);
+			background: var(--pandatask-color-canvas);
+		}
+
+		&.is-selected {
+			border-color: var(--pandatask-color-border);
+			background: var(--pandatask-color-canvas);
+			box-shadow: inset 3px 0 var(--pandatask-color-link);
+		}
+
+		> span:nth-child(2) {
+			display: flex;
+			min-width: 0;
+			flex-direction: column;
+			gap: 1px;
+		}
+
+		strong,
+		small {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		strong {
+			font-size: 12px;
+		}
+
+		small {
+			color: $secondary-color;
+			font-size: 10px;
+		}
+	}
+}
+
+.pandat69-work-presenter-avatar {
+	display: grid;
+	width: 36px;
+	height: 36px;
+	flex: 0 0 auto;
+	place-items: center;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 50%;
+	background: var(--pandatask-color-sunken);
+	color: var(--pandatask-color-muted);
+	font-size: 11px;
+	font-weight: 800;
+	overflow: hidden;
+
+	&.is-large {
+		width: 48px;
+		height: 48px;
+		font-size: 14px;
+	}
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+}
+
+.pandat69-shared-work-owner {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 15px 18px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 12px;
+	background: linear-gradient(135deg, var(--pandatask-color-canvas), var(--pandatask-color-surface));
+
+	> div {
+		display: flex;
+		min-width: 0;
+		flex: 1;
+		flex-direction: column;
+	}
+
+	h3,
+	p {
+		margin: 0;
+	}
+
+	h3 {
+		font-size: 1.15rem;
+	}
+
+	p {
+		color: $secondary-color;
+		font-size: 10px;
+	}
+}
+
+.pandat69-work-group-loading {
+	min-height: 240px;
+}
+
+@container pandatask-board (max-width: 1023px) {
+
+	.pandat69-group-work-header {
+		align-items: flex-start;
+	}
+
+	.pandat69-work-presenter-list {
+		grid-template-columns: 1fr;
+	}
+
+	.pandat69-shared-work-owner {
+		align-items: flex-start;
+		flex-wrap: wrap;
+
+		> div {
+			min-width: 180px;
+		}
+	}
+}
+
+@media print {
+
+	.pandat69-work-presenters,
+	.pandat69-work-consent-badge,
+	.pandat69-shared-work-owner .pandat69-ui-button {
+		display: none !important;
+	}
+
+	.pandat69-shared-work-owner {
+		border-color: var(--pandatask-color-border);
+		box-shadow: none;
+		break-inside: avoid;
+	}
+}

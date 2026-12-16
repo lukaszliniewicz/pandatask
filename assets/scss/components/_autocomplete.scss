@@ -1,0 +1,69 @@
+@use "../base/variables" as *;
+
+/* Task, user and mention suggestions use the Combobox pattern in
+   _ui-navigation.scss. The dependency bulk actions below are specific to
+   TaskSelect and keep their own styles. */
+.pandat69-task-select-bulk-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0 0 8px;
+}
+
+.pandat69-react-modal button.pandat69-task-select-bulk-action {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 30px;
+	margin: 0;
+	padding: 5px 9px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 999px;
+	background: var(--pandatask-color-surface);
+	box-shadow: none;
+	color: var(--pandatask-color-muted);
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.2;
+	cursor: pointer;
+
+	> span {
+		min-width: 18px;
+		padding: 1px 5px;
+		border-radius: 999px;
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-muted);
+		font-size: 10px;
+		text-align: center;
+	}
+
+	&:hover:not(:disabled) {
+		border-color: var(--pandatask-color-border);
+		background: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-text);
+	}
+
+	&:disabled {
+		opacity: 0.55;
+		cursor: default;
+	}
+}
+
+/* Narrow containers: Combobox options, chip removes and the TaskSelect
+ * bulk actions get 44 px targets. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-ui-combobox-option {
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+
+	.pandat69-ui-combobox-chips .pandat69-ui-combobox-chip-remove {
+		min-width: var(--pandatask-control-touch, 44px);
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+
+	.pandat69-react-modal button.pandat69-task-select-bulk-action {
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+}

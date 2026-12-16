@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-consume-quick-capture-request"
+description = "Enables the consume_quick_capture_request command without any pre-configured scope."
+commands.allow = ["consume_quick_capture_request"]
+
+[[permission]]
+identifier = "deny-consume-quick-capture-request"
+description = "Denies the consume_quick_capture_request command without any pre-configured scope."
+commands.deny = ["consume_quick_capture_request"]

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Capture component fixture</title>
+<style>body{font:14px/1.5 system-ui;background:#17202b;color:#e9edf4;padding:28px}button{font:inherit;margin:0 6px 14px 0;padding:7px 12px;background:#33465a;color:#fff;border:1px solid #71869c;border-radius:6px}iframe{display:block;border:0;width:238px;height:44px;box-shadow:0 10px 35px #0007;border-radius:14px}p{max-width:700px;color:#c1ccd8}</style>
+<h1>Pandatask Capture · component fixture</h1>
+<p>This runs the real component with simulated native responses. Text stays in memory; no microphone, screenshots, vault or backend is accessed. Native Wayland acceptance is separate.</p>
+<button id="normal">Normal responses</button><button id="mic-error">Microphone unavailable</button><button id="storage-error">Storage write fails</button><button id="quit">Native quit request</button>
+<p id="receipt" role="status">Waiting for a local action.</p>
+<p><a href="?size=standard">Standard size</a> · <a href="?size=minimum">Minimum size</a></p>
+<iframe id="widget" src="./widget.html" title="Capture widget fixture"></iframe>
+<script type="module">
+  const frame = document.querySelector('#widget');
+  if (new URLSearchParams(location.search).get('size') === 'minimum') frame.src = './widget.html?size=minimum';
+  for (const mode of ['normal', 'mic-error', 'storage-error', 'quit']) document.querySelector(`#${mode}`).addEventListener('click', () => frame.contentWindow.postMessage({fixture:mode}, location.origin));
+  window.addEventListener('message', (event) => {
+    if(event.origin !== location.origin || event.source !== frame.contentWindow) return;
+    if(event.data?.resize) { frame.style.width=`${event.data.resize[0]}px`; frame.style.height=`${event.data.resize[1]}px`; }
+    if(typeof event.data?.receipt === 'string') document.querySelector('#receipt').textContent=event.data.receipt;
+  });
+</script>
+</html>

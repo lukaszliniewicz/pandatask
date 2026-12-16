@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.ts",
+    "src/**/*.test.ts",
+    "scripts/*.mjs",
+    "fixtures/widget.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,svelte}",
+    "scripts/*.mjs",
+    "*.{js,mjs,ts}",
+    "fixtures/*.ts"
+  ],
+  "ignoreBinaries": [
+    "cargo"
+  ],
+  "ignoreDependencies": [
+    "@tauri-apps/cli"
+  ]
+}

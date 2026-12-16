@@ -1,0 +1,148 @@
+@use "../base/variables" as *;
+
+/*
+ * Responsive behaviour by board container (docs/UI_SYSTEM.md):
+ * narrow under 600 px, medium 600 to 1023, wide from 1024.
+ * No viewport breakpoints: the same board behaves the same in the
+ * Network, a theme page or Focus mode at the same container width.
+ */
+
+/* Medium containers: filters stack. Paired form fields stay side by side
+   until the narrow (600 px) step below ("Form layout" in UI_SYSTEM.md). */
+@container pandatask-board (max-width: 1023px) {
+
+	.pandat69-filters {
+		flex-direction: column;
+		align-items: stretch;
+		flex-wrap: wrap;
+	}
+
+	.pandat69-filters .pandat69-ui-search-input,
+	.pandat69-filters .pandat69-ui-select {
+		margin-bottom: 0;
+		max-width: none;
+		flex: initial; /* Reset flex property for vertical stacking */
+	}
+
+	.pandat69-toggle-container {
+		margin-left: 0;
+		margin-top: 0;
+	}
+
+	.pandat69-navigation-header {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+	}
+}
+
+/* Narrow containers: edge-to-edge board, stacked layout, touch targets. */
+@container pandatask-board (max-width: 599px) {
+
+	div.pandat69-container {
+		padding: 15px 10px;
+	}
+
+	/* Standalone boards keep their frame; embedded ones are edge to edge. */
+	.pandat69-container.pandat69-embedded {
+		padding: 0;
+	}
+
+	.pandat69-main-content {
+		padding-left: 0;
+	}
+
+	.pandat69-layout-body {
+		display: block;
+	}
+
+	.pandat69-project-sidebar {
+		width: 80%;
+		max-width: 300px;
+	}
+
+	.pandat69-form-row {
+		flex-direction: column;
+	}
+
+	.pandat69-form-actions {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.pandat69-form-actions .pandat69-ui-button {
+		width: 100%;
+	}
+
+	.pandat69-expandable-content {
+		padding: 15px 10px;
+	}
+
+	.pandat69-filters .pandat69-filter-group-left { max-width: none; }
+
+	.pandat69-filters .pandat69-filter-group-right { flex-wrap: wrap; gap: 6px; }
+
+	.pandat69-task-form-actions { position: sticky; bottom: -16px; padding: 10px 0; background: var(--pandatask-color-surface); z-index: 2; gap: 8px; }
+
+	.pandat69-task-form-actions > div { display: flex; flex-wrap: nowrap; gap: 8px; }
+
+	.pandat69-task-form-actions .pandat69-ui-button { width: auto; flex: 1; }
+
+	/* Touch targets are 44 px in narrow containers: the ui Button,
+	 * Switch and SegmentedControl follow via [data-pandatask-touch]
+	 * on the board root (_ui-controls.scss); icon buttons that are not
+	 * ui Buttons keep the size here. */
+	.pandat69-container button.pandat69-icon-button {
+		min-width: var(--pandatask-control-touch, 44px);
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+
+	.pandat69-container :is(.pandat69-input, .pandat69-select, .pandat69-textarea, .pandat69-search-input, .pandat69-ui-text-input, .pandat69-ui-select, .pandat69-ui-textarea, .pandat69-ui-search-input-field) {
+		min-height: var(--pandatask-control-touch, 44px);
+		font-size: var(--pandatask-text-md, 1rem);
+	}
+
+	.pandat69-container select {
+		font-size: var(--pandatask-text-md, 1rem);
+	}
+}
+
+/* A board root cannot query its own container, so its narrow padding
+ * also follows the mode attribute the observer sets on it (this covers
+ * portalled shells with no container ancestor). */
+.pandat69-container[data-pandatask-container-mode="narrow"] {
+	padding: 15px 10px;
+}
+
+.pandat69-container.pandat69-embedded[data-pandatask-container-mode="narrow"] {
+	padding: 0;
+}
+
+/*
+ * Reduced motion: no hover lifts, transitions or animated scrolling.
+ * This block stays at the end of the responsive layer so it wins over
+ * component transitions of equal specificity.
+ */
+@media (prefers-reduced-motion: reduce) {
+
+	.pandat69-container *,
+	.pandat69-root *,
+	.pandat69-react-modal *,
+	.pandat69-project-sidebar.is-mobile * {
+		transition: none;
+		animation: none;
+		scroll-behavior: auto;
+	}
+
+	.pandat69-kanban-card:hover,
+	.pandat69-task-item:hover,
+	.pandat69-floating-btn:hover,
+	.pandat69-ui-status-dot-button:hover {
+		transform: none;
+	}
+
+	.pandat69-kanban-board,
+	.pandat69-tab-navigation {
+		scroll-behavior: auto;
+	}
+}

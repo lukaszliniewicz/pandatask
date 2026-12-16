@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pandatask Quick Capture</title><link rel="stylesheet" href="style.css"></head>
+<body class="popup-page">
+  <main>
+    <header class="heading"><div><p class="eyebrow">PANDATASK</p><h1 id="capture-heading">Quick Capture</h1></div><button type="button" id="settings" class="quiet">Settings</button></header>
+    <div id="capture-kind" class="capture-kind" role="group" aria-label="What to capture" hidden><button type="button" id="capture-task-mode" aria-pressed="true">Task</button><button type="button" id="capture-note-mode" aria-pressed="false">Note</button></div>
+    <p id="connection" class="muted">Connecting…</p>
+    <p id="page-warning" class="notice" hidden></p>
+    <form id="capture-form" hidden>
+      <fieldset id="capture-fields" disabled>
+        <label for="title">Task title</label><input id="title" maxlength="255" required placeholder="What needs doing?" aria-describedby="command-help draft-status">
+        <p id="command-help" class="muted small command-help">Type / after a space or at the start for commands · Ctrl/Cmd+Enter to capture</p>
+        <section id="command-panel" class="command-panel" hidden aria-labelledby="command-label" role="dialog">
+          <label id="command-label" for="command-query">Quick command</label>
+          <input id="command-query" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="command-options" aria-describedby="command-hint" autocomplete="off">
+          <ul id="command-options" role="listbox" aria-label="Command choices"></ul>
+          <p id="command-hint" class="muted small" role="status"></p>
+        </section>
+        <label for="destination-search">Save to</label>
+        <div class="picker"><input id="destination-search" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="board-options" autocomplete="off" placeholder="Search boards or choose Inbox" required><ul id="board-options" role="listbox" aria-label="Boards" hidden></ul></div>
+        <select id="destination" hidden aria-hidden="true" tabindex="-1"><option value="inbox">My Inbox — triage later</option></select>
+        <details id="task-details" class="task-details"><summary>Task details <span class="optional">due date, priority, project</span></summary>
+          <div class="detail-grid"><div><label for="deadline">Due date</label><input id="deadline" type="date" min="1900-01-01" max="2200-12-31"></div><div><label for="priority">Priority</label><select id="priority"><option value="2">Low</option><option value="5" selected>Normal</option><option value="8">High</option><option value="10">Urgent</option></select></div></div>
+          <p id="deadline-help" class="muted small">Choose a board to use a due date or project.</p>
+          <div id="project-section" hidden><label for="project-search">Project <span class="optional">optional</span></label><div class="picker"><input id="project-search" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="project-options" autocomplete="off"><ul id="project-options" role="listbox" aria-label="Projects" hidden></ul></div><input id="project" type="hidden"><p id="project-status" class="muted small" role="status"></p><button id="retry-projects" type="button" class="quiet small" hidden>Retry projects</button></div>
+        </details>
+        <label for="note">Your note <span class="optional">optional</span></label><textarea id="note" rows="2" maxlength="20000" aria-describedby="command-help" placeholder="A next step, a reminder, a little context…"></textarea>
+        <div class="source-card">
+          <label class="check"><input id="include-url" type="checkbox" checked> Include source link</label><p id="source-url" class="source-text"></p><p id="task-reference-context" class="source-text" hidden></p>
+          <div id="selection-section" hidden><label class="check"><input id="include-selection" type="checkbox" checked> Include selected text</label><details><summary id="selection-summary">Preview selection</summary><p id="selection-preview" class="selection-text"></p></details></div>
+        </div>
+      </fieldset>
+      <div class="actions"><button type="button" id="discard" class="quiet" disabled>Reset draft</button><button type="submit" id="capture" class="primary" disabled>Capture task</button></div>
+    </form>
+    <p id="draft-status" class="muted small" hidden>Drafts stay in this browser for up to 24 hours.</p>
+    <section id="success" class="success-card" hidden aria-labelledby="success-title"><h2 id="success-title">Task captured</h2><p id="receipt"></p><div class="actions"><a id="open-task" class="button primary" target="_blank" rel="noopener noreferrer" hidden>Open task</a><button id="another" type="button">Capture another</button></div></section>
+
+    <section id="note-mode" hidden aria-label="Capture a note">
+      <form id="note-form">
+        <fieldset id="note-fields" disabled>
+          <section id="note-selection" class="note-selected-passage source-card" hidden aria-label="Selected passage">
+            <label class="check"><input id="note-include-selection" type="checkbox" checked> Keep selected text <span id="note-selection-count" class="optional"></span></label>
+            <p id="note-selection-preview" class="passage-preview"></p>
+            <details><summary>Show full passage</summary><textarea id="note-selected-text" rows="6" readonly aria-label="Full selected passage" aria-describedby="note-selection-status"></textarea></details>
+            <p id="note-selection-status" class="muted small" role="status"></p>
+            <p id="note-selection-warning" class="notice" hidden>The selection was shortened to 20,000 characters. The full source link is kept.</p>
+          </section>
+          <label for="note-content">Your note <span class="optional">context, ideas, anything you want to add</span></label><textarea id="note-content" rows="7" maxlength="200000" placeholder="Add context, an idea, or something to remember…" aria-describedby="note-command-help"></textarea>
+          <p id="note-command-help" class="muted small command-help">Type / for board, project or AI instructions · Ctrl/Cmd+Enter to save</p>
+          <div id="note-context" class="note-context" aria-label="Note audience and organization">
+            <button id="note-audience" type="button" class="context-chip" aria-label="Change who can see this note">Only me</button>
+            <button id="note-details-command" type="button" class="quiet small">Add details /</button>
+            <span id="note-context-chips" class="context-chips"></span>
+          </div>
+          <section id="note-command-panel" class="command-panel" hidden role="dialog" aria-labelledby="note-command-label"><label id="note-command-label" for="note-command-query">Quick command</label><input id="note-command-query" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="note-command-options" aria-describedby="note-command-hint" autocomplete="off" maxlength="10000"><ul id="note-command-options" role="listbox" aria-label="Note command choices"></ul><p id="note-command-hint" class="muted small" role="status"></p></section>
+          <p id="note-audience-hint" class="muted small">Only you can read this note.</p>
+          <input id="note-title" type="hidden"><input id="note-board" type="hidden" value="private"><input id="note-project" type="hidden"><input id="note-task" type="hidden"><input id="note-category" type="hidden"><input id="note-instructions" type="hidden">
+          <p id="note-organization-status" class="muted small" role="status"></p><button id="note-organization-retry" type="button" class="quiet small" hidden>Reload choices</button>
+          <details id="note-source-details" class="note-sources"><summary>Sources <span id="note-source-summary" class="source-summary"></span></summary><label class="check"><input id="note-include-url" type="checkbox" checked> Keep source links</label><p id="note-source-url" class="source-text"></p><p id="note-frame-url" class="source-text" hidden></p><p id="note-reference-url" class="source-text" hidden></p></details>
+          <div class="note-image-actions"><input id="note-images" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><button id="note-add-image" type="button" class="quiet small">Add image</button><button id="note-screenshot" type="button" class="quiet small">Screenshot</button><span class="muted small">or paste an image</span></div><ul id="note-image-list" class="capture-items"></ul>
+        </fieldset>
+        <section id="note-recovery" class="note-recovery" hidden aria-label="Capture recovery"><p id="note-recovery-message"></p><div class="actions"><a id="note-open-accepted" class="button" target="_blank" rel="noopener noreferrer" hidden>Open saved note</a><button id="note-repair" type="button" class="quiet">Repair remaining request</button><button id="note-skip-images" type="button" class="quiet">Continue without remaining images</button></div></section>
+        <p id="note-draft-status" class="muted small" role="status">Draft kept on this device until saved.</p>
+        <div class="actions"><button type="button" id="note-reset" class="quiet" disabled>New note</button><button id="note-save" type="submit" class="primary" disabled>Save note</button></div>
+      </form>
+      <section id="note-success" class="success-card" hidden aria-labelledby="note-success-title"><h2 id="note-success-title">Note saved</h2><p id="note-receipt"></p><div class="actions"><a id="open-note" class="button primary" target="_blank" rel="noopener noreferrer" hidden>Open note</a><button id="note-another" type="button">Capture another</button></div></section>
+      <details id="note-pending" hidden><summary>Unfinished notes on this device</summary><ul id="note-pending-list" class="capture-items"></ul></details>
+      <p id="note-status" role="status" aria-live="polite" aria-atomic="true"></p>
+    </section>
+
+    <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+    <button type="button" id="retry" hidden>Retry connection</button>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

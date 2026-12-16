@@ -1,0 +1,13 @@
+[Pandatask Capture]
+Description=Pandatask Capture floating widget
+wmclass=^(invalid[.]example[.]pandatask[.]capture|[Pp]andatask-capture)$
+wmclasscomplete=false
+wmclassmatch=3
+above=true
+aboverule=3
+desktops=
+desktopsrule=3
+skiptaskbar=true
+skiptaskbarrule=3
+skippager=true
+skippagerrule=3

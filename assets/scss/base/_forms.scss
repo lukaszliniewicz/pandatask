@@ -1,0 +1,241 @@
+@use "variables" as *;
+
+/* Forms: the layout standard in docs/UI_SYSTEM.md ("Form layout"). */
+.pandat69-form {
+
+	.pandat69-form-field {
+		margin-bottom: var(--pandatask-space-4);
+	}
+
+	label:not(.pandat69-ui-checkbox, .pandat69-ui-radio) {
+		display: block;
+		margin-bottom: var(--pandatask-space-1);
+		font-weight: var(--pandatask-weight-strong);
+		color: var(--pandatask-color-text);
+	}
+
+}
+
+.pandat69-fieldset {
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	margin: 0 0 var(--pandatask-space-5);
+
+	legend {
+		display: block;
+		width: 100%;
+		margin-bottom: var(--pandatask-space-1);
+		padding: 0;
+		font-size: var(--pandatask-text-sm);
+		font-weight: var(--pandatask-weight-strong);
+		line-height: var(--pandatask-leading-tight);
+		color: var(--pandatask-color-text);
+	}
+}
+
+/* A group gap (24 px) beats a field gap (16 px), including inside dialogs. */
+.pandat69-form fieldset.pandat69-fieldset {
+	margin-bottom: var(--pandatask-space-5);
+}
+
+/* A hint in a group sits under the legend, above the control. The hint class is
+   defined once, in _ui-fields.scss; a group only sets the gap it leaves. */
+.pandat69-fieldset {
+	--pandatask-field-hint-gap: var(--pandatask-space-1);
+}
+
+.pandat69-form-row {
+	display: flex;
+	gap: var(--pandatask-space-4);
+	margin-bottom: var(--pandatask-space-4);
+}
+
+.pandat69-form-row > .pandat69-form-field {
+	margin-bottom: 0;
+}
+
+.pandat69-form-field-half {
+	flex: 1;
+	min-width: 0;
+}
+
+.pandat69-form-actions {
+	margin-top: var(--pandatask-space-5);
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--pandatask-space-3);
+	flex-wrap: wrap;
+}
+
+.pandat69-form-message {
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+	padding: var(--pandatask-space-2) var(--pandatask-space-3);
+
+	&.pandat69-success {
+		color: $success-color;
+		background-color: var(--pandatask-color-success-surface);
+		border: 1px solid var(--pandatask-color-success);
+	}
+
+	&.pandat69-error {
+		color: $danger-color;
+		background-color: var(--pandatask-color-danger-surface);
+		border: 1px solid var(--pandatask-color-danger);
+	}
+}
+
+/* Hide only theme-generated NiceSelect clones inside Pandatask. */
+.pandat69-container .nice-select,
+.pandat69-container .nice-select.open,
+.pandat69-react-modal .nice-select,
+.pandat69-react-modal .nice-select.open {
+	display: none !important;
+	width: 0 !important;
+	height: 0 !important;
+	opacity: 0 !important;
+	overflow: hidden !important;
+	visibility: hidden !important;
+	pointer-events: none !important;
+}
+
+.pandat69-toggle-container {
+	display: flex;
+	align-items: center;
+}
+
+.pandat69-form-tab-content {
+	display: none;
+	animation: pandat69FadeIn 0.3s ease;
+
+	&.active {
+		display: block;
+	}
+}
+
+.pandat69-board-target-field {
+	padding: var(--pandatask-space-3);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-control);
+	background: var(--pandatask-color-canvas);
+}
+
+.pandat69-inline-control {
+	display: flex;
+	gap: 5px;
+	align-items: stretch;
+
+	.pandat69-ui-text-input,
+	.pandat69-ui-select,
+	.pandat69-ui-search-input {
+		flex: 1;
+	}
+}
+
+.pandat69-compact-control {
+	flex: 0 0 auto;
+	padding: 0 10px;
+}
+
+.pandat69-choice-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--pandatask-space-2) var(--pandatask-space-4);
+
+	label {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--pandatask-space-2);
+		margin: 0;
+		font-weight: var(--pandatask-weight-regular);
+		cursor: pointer;
+	}
+}
+
+.pandat69-form-panel {
+	margin-bottom: var(--pandatask-space-4);
+	padding: var(--pandatask-space-4);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-control);
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-dynamic-schedule {
+	background: var(--pandatask-color-canvas);
+}
+
+.pandat69-dependent-tasks {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
+}
+
+.pandat69-checkbox-field {
+
+	label,
+	& {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--pandatask-space-2);
+		font-weight: var(--pandatask-weight-regular);
+		cursor: pointer;
+	}
+}
+
+.pandat69-indented-field {
+	padding-left: var(--pandatask-space-5);
+}
+
+.pandat69-small-number {
+	flex: 0 0 auto;
+	width: 100px;
+	max-width: 100px;
+}
+
+/* Recurrence and attachment are ordinary groups: the 24 px group gap above
+   separates them, with no rule line of their own. */
+.pandat69-recurrence-options {
+	margin-top: var(--pandatask-space-4);
+	margin-bottom: 0;
+}
+
+.pandat69-weekday-choices {
+	gap: var(--pandatask-space-2);
+}
+
+.pandat69-task-form-actions {
+	justify-content: space-between;
+	margin-top: var(--pandatask-space-5);
+	padding-top: var(--pandatask-space-4);
+	border-top: 1px solid var(--pandatask-color-border);
+
+	> div {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--pandatask-space-3);
+	}
+}
+
+@keyframes pandat69FadeIn {
+
+	from {
+		opacity: 0;
+		transform: translateY(5px);
+	}
+
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.pandat69-attachment-privacy-note {
+	max-width: 58ch;
+	margin: var(--pandatask-space-2) 0 0;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs);
+	line-height: var(--pandatask-leading-body);
+}

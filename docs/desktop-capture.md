@@ -1,0 +1,359 @@
+# Pandatask Capture
+
+Pandatask Capture is the independent Linux desktop companion for private Notes.
+Its small floating toolbar offers writing, explicit selection capture, screenshots
+and voice notes without opening the task board. Pandatask's WordPress plugin is
+the backend. No separate Python backend or browser extension is needed.
+
+**Capture 0.1.11 with Pandatask 1.7.5+** uses ingest protocol 1 and database
+schema 1.0.33. Account pairing and native workstation acceptance remain
+separate from the source checks and the bounded native focus/selection tests.
+
+## Capture and connection
+
+The compact **cog** opens Settings directly without reading selected text. Drag
+the blank toolbar background or the expanded title bar to move Capture.
+
+Writing works offline and without an account. Drafts and accepted captures are
+encrypted locally with a key kept in the system vault. Enter saves; Shift+Enter
+adds a line. Close, hide and quit protect the draft first. A failed protection
+operation keeps the window open. Stop/save or explicitly discard an active voice
+note before hiding or quitting.
+
+Click the **note/pencil button** on the compact toolbar to add highlighted text
+to a protected draft for review. Capture tries the focused application's AT-SPI
+selection before activating its editor. The compact toolbar asks the compositor
+to leave the source application focused; if it has already been activated,
+Capture avoids treating its own editor as the source. Existing draft text is
+kept, with a new passage appended after a blank line. Nothing is queued for Pandatask until
+you press **Save note** (or Enter).
+
+When accessibility is unavailable, the explicit button action can read Linux's
+**PRIMARY selection** buffer once, after activating Capture as Wayland requires.
+This is the highlight/middle-click buffer, separate from the normal Ctrl+C
+clipboard. Its source cannot be verified and some apps can retain older
+selections, so the draft asks you to review it. On KDE/Wayland, Capture observes
+the foreground app/window before activating its own editor and separately queries
+that exact window's accessible Document metadata when available. This is observed
+foreground context, labelled **source unverified**, rather than proof of which
+application owns the PRIMARY offer. No URL is inferred from a window title. Known secure, changed, oversized or empty
+accessibility selections do not trigger it. If neither mechanism exposes text,
+the ordinary editor opens and copy/paste remains available. This cannot extract
+text from every app, protected control or image-only PDF.
+
+Selections appear as `“selected text”`, followed by `--- source` and an exposed
+web URL when available. The caret starts on a new line for comments. Editing the
+note preserves the original captured passage and structured source independently
+of the editable content, through restart and Save. Removing all draft text clears
+its text-source metadata. A second selection appends another quoted passage with
+its own visible citation; the first structured source remains attached to the
+note. Later citations remain editable content rather than additional structured
+source rows. The editor also shows the private app/window and exposed document
+URL or file locator. Automatic footers include app names and exposed web URLs,
+but omit local file names and paths. Those remain in private source details.
+
+The ordinary Ctrl+C clipboard is never read or changed by the note button; there
+is no selection watcher or synthetic copy gesture. Source details depend on what
+the app exposes. The quoted-source capability is checked before freezing or
+sending a new capture; an older backend leaves it locally available for retry
+after upgrading Pandatask.
+
+Note opening requests activation of the native window and embedded webview,
+then focuses the writing input with the caret at the end. An own-window focus acknowledgement
+can complete that handoff without a click; it is bounded to the explicit open
+action and does not pull focus away from Settings. The compositor can still
+decline activation. On KDE/Wayland, 0.1.6 uses a transient KWin script scoped to
+Capture's own process, application ID and main-window title. It supplies explicit
+activation when the portal omits an activation token, applies the pinning
+preference and excludes the widget from the taskbar. It does not install a
+desktop rule or change desktop focus settings. Hiding/collapsing cancels pending
+activation, and screenshot capture suspends the adapter. Screenshot overlays are
+excluded from the main-window policy. Other compositors still need separate
+acceptance.
+In 0.1.8, expanding the editor also keeps it within the current display's usable
+area, allowing for panels. Native resize requests are ordered together so a
+delayed toolbar resize cannot conceal the opened note.
+
+The accessibility reader remains a single bounded lookup: 96 visited/queued
+nodes for focus discovery, sixteen levels and a 650 ms deadline, with up to 64 children per container
+and 64 applications. An optional server-side Collection lookup finds focused
+text within the active window; Capture verifies its parent path, focus, ranges
+and text before accepting it. The fallback traversal skips menu trees and searches
+later content branches first. This reaches Firefox's content panel and nested
+Qt editors within those discovery limits. Up to 32 explicitly selected embedded
+objects can be resolved through Hypertext links; every child must belong to the
+same source subtree, expose its own selected range and pass repeated range/text
+checks. Unresolved U+FFFC placeholders are never imported as note content. Ambiguous focus
+does not fall back to an older PRIMARY selection. The explicit PRIMARY fallback
+waits for native focus within its 600 ms deadline and lets GTK negotiate the
+producer's text format.
+
+The pencil may activate Capture before AT-SPI can see the original active
+window. Pointer entry into the compact toolbar therefore primes only opaque
+routing identities, valid for three seconds. It reads no names, URL, selection
+ranges or text. On the explicit click, Capture revalidates that source subtree,
+reads the selection and metadata, then requires an exact match with PRIMARY.
+A stale/mismatched source is not attributed. If no fresh identity is available,
+PRIMARY remains an unverified fallback. The separate native window UUID/PID
+hint also expires after three seconds and holds no text, title or URL. Explicit
+capture can use it to query that exact window's context after toolbar activation.
+There is no background text monitor.
+
+The selection shortcut uses the same review-first draft flow as the pencil.
+The requested defaults are **Ctrl+Shift+Space** to open Capture and
+**Ctrl+Alt+Shift+Space** to add selected text for review. Capture snapshots the
+selection before opening its editor, protects your latest draft edits, and then
+adds the passage. A shortcut arriving during Save waits for it to finish and
+opens the next draft; the new selection is not saved automatically. Repeated
+activations while the same request is pending do not read another source or
+create another Note. The PRIMARY fallback and source-attribution rules above
+apply to both actions.
+
+Capture 0.1.3 reads older composing drafts. A pending draft containing the new
+optional selection-source metadata requires 0.1.3 or later; older clients reject
+that JSON shape without changing the draft. Save/clear the source-bearing draft
+before choosing an older retained image, or return to the newer client. Backup
+sets retain the optional source metadata and validate it on restore.
+
+After a local replacement, **Quit Capture completely and reopen it**. Closing
+the widget normally hides it and leaves its old binary running. Settings shows
+the running and installed versions and flags a mismatch; opening Settings
+refreshes that status.
+
+Use **Settings → System shortcuts** to review the portal's actual granted
+bindings. On Wayland, desktop permission and shortcut assignment belong to the
+portal; a denied binding is not presented as working. The X11 shortcut backend is
+loaded only in an X11 session. Windows support is deferred.
+
+For delivery, install the Capture-enabled plugin and configure private media
+storage on the server. In **Settings → Pandatask delivery**, enter the canonical
+HTTPS REST address, such as `https://example.org/wp-json/pandatask/v1/`, the
+WordPress username and a dedicated WordPress Application Password. Capture
+verifies the account and capabilities before selecting it. The password is
+stored in the system vault and cleared from the form. Redirects are refused.
+
+No network plugin or companion theme is required for a standalone WordPress
+site. If your host applies its own REST route policy, ask its integrator to
+classify the Note and Capture routes in that policy before delivery. The
+complete surface is 25 route records and 26 method/path pairs, including
+audio content GET/HEAD and the five ingest routes.
+
+After installing the accepted plugin, reconnect long-lived MCP clients and
+inspect fresh HTTP discovery. The existing 18 Note tool
+names remain; cached schemas may still reject the new audio/source fields.
+
+The destination selector affects **new captures**. Existing captures remain bound
+to their own site and actor. Choosing **Keep on this device** does not cancel
+older queued deliveries. Restored material starts unassigned; review a capture
+in Recent and explicitly confirm its destination. Reconnecting the same account
+renews its credential without retargeting its captures. Do not reuse a personal
+WordPress account password in place of an Application Password.
+
+Recent shows protected-local, queued, uploading, accepted and needs-attention
+states. Open an entry to inspect text, exposed context, media and its destination.
+An accepted Note can be opened using the server's verified, same-origin HTTPS
+link. Network failures retry with the same capture identity and frozen request;
+changing accounts does not change that identity. A purged server Note is not
+silently recreated. A conflicting annotation remains local for review.
+
+## Voice and screenshots
+
+Voice notes preserve the original mono PCM16 WAV, up to five minutes and 120 MiB.
+Original audio is playable in Capture and in authorized Pandatask Notes. No
+transcription service is required. Authenticated, bounded Range requests support
+server playback; audio is not embedded into ordinary MCP or Note JSON responses.
+
+Recording is encrypted while it is being captured. After interruption, verified
+complete chunks can be recovered as a visibly interrupted recording; a truncated
+or unauthenticated tail is not invented as audio. Recovered/finalized recordings
+remain available for explicit Save or Discard. Several recovered recordings are
+presented in turn. Keep a backup of material you need before clearing local data.
+
+The camera button toggles a compact icon palette: **Screenshot**, **+ Text** and
+**+ Audio**. It does not open the editor until a saved screenshot needs an
+annotation. Use Left/Right, Home/End and Enter to choose; Escape closes the
+palette and returns focus to the camera. Clicking elsewhere or leaving Capture
+dismisses it. The expanded editor has camera and microphone controls next to
+Save, with visible Enter/Shift+Enter hints.
+
+Capture 0.1.2 hides the widget, asks the XDG ScreenCast portal for monitor
+access, takes one native PipeWire frame per granted display, and stops every
+stream before showing its own frozen-screen selection overlay. It does not
+launch Spectacle. The first capture normally shows the system screen-sharing
+chooser; select the display(s) you need. When the portal grants persistent
+permission, a single-use restore token is kept in a separate OS keyring entry
+and replaced after use. If the vault or permission reuse is unavailable, the
+normal chooser appears again. Permission can be revoked through the desktop's
+screen-sharing/privacy controls. No continuous recording or background capture
+is started by login autostart.
+
+Drag and release to capture a rectangle. Escape, right-click, the Cancel button
+or closing the overlay cancels without saving. Keyboard users can move the
+crosshair with arrows, press Space to start, arrows to extend, and Enter to
+capture; Shift moves ten logical pixels, and R resets the rectangle. A click
+alone does not save a full-screen image. The widget returns after saving or
+cancellation. The overlay also cancels after five minutes or a display topology
+change. Screenshots with text/audio use the same overlay and durable annotation
+flow.
+
+A rectangle stays within the display where it starts. Selection across multiple
+displays is not stitched. Independent displays and scaled image coordinates are
+handled separately; ambiguous or changed display mappings fail safely. The first
+version supports mapped packed BGRA/BGRx/RGBA/RGBx PipeWire buffers, up to eight
+granted monitors and a combined 256 MiB native frame budget. Unmapped DMA-BUF-only
+sources and frames requiring crop/rotation metadata interpretation are unsupported.
+Native buffers stay outside the webview; the cropped
+PNG passes through sealed anonymous memory directly into encrypted storage,
+without a plaintext temporary file. Output PNGs remain bounded to 64 MiB.
+In 0.1.8, the GTK selector accepts the actual fullscreen size and checks it
+against the logical monitor dimensions. A compositor that leaves a small preview
+window produces an unavailable result instead of accepting misleading coordinates.
+Actual compositor placement, portal grant reuse and drag behavior still need
+attended checks.
+The permission/lifecycle contract follows the
+[ScreenCast specification](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html).
+
+Screenshot + text and Screenshot + audio keep the screenshot and its annotation in one logical Note. A late
+annotation is a versioned addition; a changed server revision needs review.
+
+Pandatask images remain limited to 5 MiB, 8,192 pixels per edge and 32 million
+pixels. Larger desktop originals stay protected locally. Recent offers an
+explicit **Create smaller upload copy** for supported PNG originals: a new PNG
+of at most 2,048 pixels per edge and one million pixels, with new capture/asset
+identities. Completed text/voice annotations are included in that new capture;
+the original group is retained. Finish or discard an unfinished annotation first.
+The copy starts local-only and needs deliberate assignment. A flattened group
+that cannot fit one bounded backup part is rejected while its originals remain
+exportable as separate records. Interlaced/animated
+PNG repair is unsupported; backup export still retains the original.
+
+## Backup and local retention
+
+Settings → Recovery creates a password-protected **backup folder** containing
+`manifest.pcrs` and numbered `.ccra` parts. Keep the entire folder and password.
+The manifest includes a snapshot of all local captures and the protected ordinary
+draft. Each part is bounded; collections may exceed 128 MiB in total. Backup
+passwords are not stored. Do not edit, rename or omit numbered parts.
+
+To restore, select `manifest.pcrs` inside the backup folder, or explicitly choose
+a legacy `.ccra` archive. Authentication, hashes and topology are checked before
+the first mutation. An interrupted storage import reports partial progress;
+re-import the same set to resume without changing stable capture identities.
+An existing draft wins over an incoming different draft. The backup draft stays
+in the backup for a restore into a fresh empty profile. A backup excludes account
+passwords and the OS vault key; imported captures require destination assignment.
+
+If the original vault key is missing or mismatched, the original files stay intact.
+Quit any running Capture instance, then use the supplied recovery launcher:
+
+```sh
+/path/to/desktop/scripts/recover-linux.sh $HOME/.local/bin/pandatask-capture
+```
+
+It records a separate recovery profile ID and starts a separate data/config/key
+namespace. Import the backup there. Use the same recovery launcher to reopen it;
+the normal launcher continues to select the original profile. Advanced use is
+`pandatask-capture --recovery-profile UUID`. This cannot decrypt an old spool
+without its key or recover material absent from a verified backup.
+
+Settings reports database, encrypted-media and recoverable-recording disk use.
+Only captures with a verified Pandatask acceptance receipt offer **Free local
+space**. Removal requires confirmation and respects related annotation guards.
+It changes only this device's copy. Note JSON export contains metadata, not media
+originals; server backups must include both the database and protected media root.
+
+## Screenshots in a composing note
+
+In the expanded Write view, the camera attaches one screenshot to the current
+draft. Click it again to replace the image, or use the attachment row's remove
+button to keep only your text. Save note (or Enter) submits one capture with both
+text and screenshot; image-only drafts are also valid. Cancellation keeps the
+existing draft. The smallest widget size can scroll; larger remembered sizes
+leave more writing space.
+
+The unfinished image is encrypted and local-only. It is hidden from Recent and
+cannot be assigned or delivered separately. Save authenticates the image, writes
+the final capture and rotates the composing slot in one transaction. A lost
+response is retried with the same capture ID. Recovery Sets include the image;
+restoring into a nonempty draft reports a conflict and keeps the incoming image
+as a visible protected-local capture. The compact screenshot palette retains its
+standalone screenshot/text/audio behavior. Voice notes remain separate captures.
+
+The local spool schema is now 12 (a semantic compatibility guard for independent quotations). Older Capture binaries fail closed against it.
+A return to 0.1.8 requires the retained pre-upgrade profile snapshot as well as
+its executable; preserve the newer profile first. Installing an old executable
+alone does not downgrade data. Keyring credentials are unchanged.
+
+## Linux installation and removal
+
+Build separately from the WordPress plugin:
+
+```sh
+cd desktop
+npm ci
+npm run bundle:appimage
+```
+
+The bundle step writes the AppImage under
+`desktop/src-tauri/target/release/bundle/appimage/`. A self-built AppImage
+is unsigned, so the installer refuses it until you sign your own build with
+your own key as described in [RELEASING.md](../desktop/RELEASING.md):
+replace the pinned public key, run `npm run sync:identity` so the
+installer's embedded fingerprint follows it, and sign the AppImage.
+
+For a signed release, take `install-linux.sh` and
+`release-public-key.pem` from the tagged source tree
+(`desktop/scripts/` at the release tag), not only from the download
+folder. The installer refuses a public key whose fingerprint differs from
+the one embedded in the installer, verifies the detached Ed25519
+signature, and only then copies anything. A downloaded installer may
+have lost its execute bit; run `chmod +x install-linux.sh` on the
+downloaded copy, or invoke it with `bash install-linux.sh`. Verify the
+download against the release `SHA256SUMS` first, then install:
+
+```sh
+./scripts/install-linux.sh --appimage /absolute/path/Pandatask-Capture.AppImage \
+  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.1.11
+```
+
+The installer stores immutable version directories under
+`~/.local/share/<appId>/releases` (the app ID from `desktop/identity.json`), a current pointer, a launcher
+under `~/.local/bin`, and a desktop entry. Autostart is enabled by default and
+shows the widget after login. Pass `--no-autostart` to opt out. Starting hidden is
+a separate opt-in preference; launcher and granted shortcuts remain recovery
+routes when a tray is unavailable. XDG directory overrides are respected.
+
+The installer checks ownership hashes, rejects replacement of unrelated or
+modified launch files, and serializes install/uninstall. Reinstalling an older
+verified version selects that retained release. It does not remove captures,
+preferences, credentials or old releases. `uninstall-linux.sh` removes only its
+unchanged managed launcher entries and pointer. `--root /absolute/test-prefix`
+provides an isolated installation fixture without changing the real home.
+
+On KDE Wayland, the built-in KWin adapter normally handles pinning and widget
+window hints. If KWin scripting is unavailable, import the supplied exact-app
+KWin rule (`desktop/linux/<appId>.kwinrule`, named after the app ID in
+`desktop/identity.json`) through Window
+Rules if needed. The matcher covers the application ID and the observed GTK
+class `pandatask-capture` (including its X11 capitalization). Detect the
+candidate's class before accepting the rule. It
+requests keep-above/all-desktops initially, without forcing dimensions or focus;
+remove that named rule to undo it. Fullscreen behavior and system dialogs are
+separate acceptance cases. Other Wayland compositors may decline stacking.
+
+The packaged client selects native Wayland on KDE/Wayland before GTK starts,
+overriding linuxdeploy's forced-X11 hook. Other desktops retain their existing
+packaging default. For compatibility, launch with
+`PANDATASK_CAPTURE_GDK_BACKEND=x11 pandatask-capture`; `wayland` explicitly selects
+native Wayland, and `auto` follows the session with an X11 display fallback.
+This per-app environment choice changes no desktop-wide setting. GTK AppImage
+compatibility across other distributions remains a separate acceptance case.
+
+Automatic desktop updating remains disabled until a separate Pandatask Capture
+signing key and published update channel are accepted. The client does not
+use any other product's update authority. The existing Firefox add-on and its signed automatic
+updates remain independent. Capture's entire source/build tree is excluded from
+WordPress plugin ZIPs.
+
+See the [API contract](desktop-capture-api.md) and
+[recovery format](../desktop/RECOVERY_FORMAT.md).

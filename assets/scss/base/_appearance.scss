@@ -1,0 +1,137 @@
+/* Product-only scope: a neutral host theme keeps its own palette. */
+.pandat69-root,
+.pandat69-container,
+.pandat69-bug-tracker-container,
+#pandat69-floating-bug-reporter-root,
+.pandat69-react-modal,
+.pandat69-project-sidebar.is-mobile,
+body.pandat69-fullscreen-body,
+[data-pandatask-mode] {
+	--pandatask-ui-focus-color: var(--pandatask-color-focus);
+	--pandatask-ui-focus-ring: 0 0 0 2px var(--pandatask-color-surface), 0 0 0 4px var(--pandatask-color-focus);
+	--pandatask-flow-default-surface: #edf2f5;
+	--pandatask-flow-default-border: #bbcbd6;
+	--pandatask-flow-blue-surface: #deedf9;
+	--pandatask-flow-blue-border: #83b5db;
+	--pandatask-flow-violet-surface: #ece4f7;
+	--pandatask-flow-violet-border: #b398d6;
+	--pandatask-flow-teal-surface: #dcefe9;
+	--pandatask-flow-teal-border: #7ab5a6;
+	--pandatask-flow-amber-surface: #faf0d6;
+	--pandatask-flow-amber-border: #d3b164;
+	--pandatask-flow-rose-surface: #f8e3e9;
+	--pandatask-flow-rose-border: #d69aaa;
+
+
+	color: var(--pandatask-color-text);
+
+	::selection {
+		background: var(--pandatask-color-selection);
+		color: var(--pandatask-color-selection-text);
+	}
+
+	:where(input, select, textarea) {
+		accent-color: var(--pandatask-color-action);
+	}
+
+	:where(input, textarea)::placeholder {
+		color: var(--pandatask-color-muted);
+		opacity: 1;
+	}
+
+	:where(button, input, select, textarea, a):focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	:where(button, select):disabled {
+		background: var(--pandatask-color-disabled);
+		color: var(--pandatask-color-disabled-text);
+		opacity: 1;
+	}
+}
+
+:is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode])[data-pandatask-mode="dark"] {
+	--pandatask-flow-default-surface: #223041;
+	--pandatask-flow-default-border: #8394a8;
+	--pandatask-flow-blue-surface: #19354e;
+	--pandatask-flow-blue-border: #83b5db;
+	--pandatask-flow-violet-surface: #342749;
+	--pandatask-flow-violet-border: #b398d6;
+	--pandatask-flow-teal-surface: #163b33;
+	--pandatask-flow-teal-border: #7ab5a6;
+	--pandatask-flow-amber-surface: #40351a;
+	--pandatask-flow-amber-border: #d3b164;
+	--pandatask-flow-rose-surface: #431f29;
+	--pandatask-flow-rose-border: #d69aaa;
+}
+
+[data-pandatask-mode="dark"] :is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode]):not([data-pandatask-mode="light"]) {
+	--pandatask-flow-default-surface: #223041;
+	--pandatask-flow-default-border: #8394a8;
+	--pandatask-flow-blue-surface: #19354e;
+	--pandatask-flow-blue-border: #83b5db;
+	--pandatask-flow-violet-surface: #342749;
+	--pandatask-flow-violet-border: #b398d6;
+	--pandatask-flow-teal-surface: #163b33;
+	--pandatask-flow-teal-border: #7ab5a6;
+	--pandatask-flow-amber-surface: #40351a;
+	--pandatask-flow-amber-border: #d3b164;
+	--pandatask-flow-rose-surface: #431f29;
+	--pandatask-flow-rose-border: #d69aaa;
+}
+
+/* Keep flow accents correct in the CSS-only system fallback as well. */
+@media (prefers-color-scheme: dark) {
+
+	html:not([data-pandatask-mode="light"]) :is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode]):not([data-pandatask-mode="light"]):not([data-pandatask-mode="dark"]):not([data-pandatask-mode] *) {
+		--pandatask-flow-default-surface: #223041;
+		--pandatask-flow-default-border: #8394a8;
+		--pandatask-flow-blue-surface: #19354e;
+		--pandatask-flow-blue-border: #83b5db;
+		--pandatask-flow-violet-surface: #342749;
+		--pandatask-flow-violet-border: #b398d6;
+		--pandatask-flow-teal-surface: #163b33;
+		--pandatask-flow-teal-border: #7ab5a6;
+		--pandatask-flow-amber-surface: #40351a;
+		--pandatask-flow-amber-border: #d3b164;
+		--pandatask-flow-rose-surface: #431f29;
+		--pandatask-flow-rose-border: #d69aaa;
+	}
+}
+
+.pandat69-react-modal::backdrop,
+.pandat69-sidebar-overlay {
+	background: var(--pandatask-scrim, rgb(0 0 0 / 50%));
+}
+
+/* Input boundaries identify controls; decorative card dividers are subtler. */
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), textarea:not(.pandat69-mentions *), select) {
+	border-color: var(--pandatask-color-control-border) !important;
+	color: var(--pandatask-color-text);
+	background-color: var(--pandatask-color-surface);
+}
+
+:is(.pandat69-container, .pandat69-react-modal, .pandat69-popover) a {
+	color: var(--pandatask-color-link);
+}
+
+:is(.pandat69-root, .pandat69-container, .pandat69-bug-tracker-container, #pandat69-floating-bug-reporter-root, .pandat69-react-modal, .pandat69-project-sidebar.is-mobile, body.pandat69-fullscreen-body, [data-pandatask-mode])[data-pandatask-mode="light"] {
+	--pandatask-flow-default-surface: #edf2f5;
+	--pandatask-flow-default-border: #bbcbd6;
+	--pandatask-flow-blue-surface: #deedf9;
+	--pandatask-flow-blue-border: #83b5db;
+	--pandatask-flow-violet-surface: #ece4f7;
+	--pandatask-flow-violet-border: #b398d6;
+	--pandatask-flow-teal-surface: #dcefe9;
+	--pandatask-flow-teal-border: #7ab5a6;
+	--pandatask-flow-amber-surface: #faf0d6;
+	--pandatask-flow-amber-border: #d3b164;
+	--pandatask-flow-rose-surface: #f8e3e9;
+	--pandatask-flow-rose-border: #d69aaa;
+}
+
+body.pandat69-fullscreen-body {
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-text);
+}

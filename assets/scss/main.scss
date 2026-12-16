@@ -1,0 +1,43 @@
+/**
+ * Main SCSS file for Pandatask.
+ *
+ * This file will import all other SCSS partials.
+ */
+
+// 1. Base
+@use "base/variables";
+@use "base/tokens";
+@use "base/coexistence";
+@use "base/base";
+@use "base/forms";
+
+// 2. Layouts
+@use "layouts/header";
+@use "layouts/filters";
+
+// 3. Components
+@use "components/tabs";
+@use "components/ui-controls";
+@use "components/ui-navigation";
+@use "components/task-list";
+@use "components/modal";
+@use "components/autocomplete";
+@use "components/kanban";
+@use "components/calendar";
+@use "components/gantt";
+@use "components/comments";
+@use "components/checklist";
+@use "components/ui-surfaces";
+@use "components/workflow";
+@use "components/reports";
+@use "components/work-log";
+@use "components/bug-tracker";
+@use "components/sidebar";
+@use "components/ui-fields";
+
+// 4. Responsive
+@use "layouts/responsive";
+@use "base/appearance";
+
+// 5. Host integrations
+@use "layouts/host-integrations";

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remove-accepted-local-capture"
+description = "Enables the remove_accepted_local_capture command without any pre-configured scope."
+commands.allow = ["remove_accepted_local_capture"]
+
+[[permission]]
+identifier = "deny-remove-accepted-local-capture"
+description = "Denies the remove_accepted_local_capture command without any pre-configured scope."
+commands.deny = ["remove_accepted_local_capture"]

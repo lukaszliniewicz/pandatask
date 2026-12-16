@@ -1,0 +1,688 @@
+@use "../base/variables" as *;
+
+.pandat69-gantt-view {
+	margin-top: 18px;
+	color: var(--pandatask-color-text);
+}
+
+body.pandat69-gantt-viewport-open {
+	overflow: hidden !important;
+	overscroll-behavior: none;
+}
+
+.pandat69-gantt-view.is-viewport-expanded {
+	position: fixed;
+	inset: 0;
+	z-index: calc(var(--pandatask-viewport-z, 2147483000) + 100);
+	display: flex;
+	flex-direction: column;
+	width: 100vw;
+	height: 100vh;
+	height: 100dvh;
+	margin: 0;
+	padding: 16px;
+	overflow: hidden;
+	background: var(--pandatask-color-canvas);
+
+	.pandat69-gantt-toolbar,
+	.pandat69-gantt-summary,
+	.pandat69-gantt-legend {
+		flex: 0 0 auto;
+	}
+
+	.pandat69-gantt-scroll {
+		flex: 1 1 auto;
+		min-height: 0;
+		max-height: none;
+	}
+
+	.pandat69-gantt-unscheduled {
+		flex: 0 1 auto;
+		max-height: 26vh;
+		overflow: auto;
+	}
+}
+
+.pandat69-gantt-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 10px;
+	padding: 10px 12px;
+	border: 1px solid $border-color;
+	border-radius: $border-radius $border-radius 0 0;
+	background: var(--pandatask-color-canvas);
+}
+
+.pandat69-gantt-toolbar-group {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+
+
+.pandat69-gantt-summary {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 18px;
+	padding: 8px 12px;
+	border-right: 1px solid $border-color;
+	border-left: 1px solid $border-color;
+	background: var(--pandatask-color-surface);
+	color: $secondary-color;
+	font-size: var(--pandatask-text-xs);
+
+	span {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.has-warning {
+		color: var(--pandatask-color-warning);
+	}
+
+	.pandat69-gantt-warning-jump {
+		appearance: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		box-shadow: none;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		text-align: left;
+
+		&:hover,
+		&:focus-visible {
+			text-decoration: underline;
+			text-underline-offset: 2px;
+			outline: none;
+		}
+	}
+
+	.pandat69-gantt-semantics {
+		margin-left: auto;
+		color: var(--pandatask-color-muted);
+		font-style: italic;
+	}
+}
+
+.pandat69-gantt-scroll {
+	position: relative;
+	max-height: 620px;
+	overflow: auto;
+	border: 1px solid $border-color;
+	border-radius: 0 0 $border-radius $border-radius;
+	background: var(--pandatask-color-surface);
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+}
+
+.pandat69-gantt-canvas {
+	position: relative;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-gantt-header-row,
+.pandat69-gantt-row {
+	display: grid;
+	grid-template-columns: var(--pandatask-gantt-label-width) var(--pandatask-gantt-timeline-width);
+}
+
+.pandat69-gantt-header-row {
+	position: sticky;
+	top: 0;
+	z-index: 8;
+	height: 52px;
+}
+
+.pandat69-gantt-corner {
+	position: sticky;
+	left: 0;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	height: 52px;
+	padding: 0 14px;
+	border-right: 1px solid $border-color;
+	border-bottom: 1px solid $border-color;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+}
+
+.pandat69-gantt-date-header {
+	display: flex;
+	height: 52px;
+	border-bottom: 1px solid $border-color;
+	background: var(--pandatask-color-canvas);
+	overflow: hidden;
+
+	> div {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 auto;
+		padding: 0 4px;
+		border-right: 1px solid var(--pandatask-color-border);
+		color: var(--pandatask-color-muted);
+		font-size: var(--pandatask-text-sm);
+		font-weight: var(--pandatask-weight-strong);
+		white-space: nowrap;
+
+		&.is-weekend {
+			background: var(--pandatask-color-sunken);
+			color: var(--pandatask-color-muted);
+		}
+	}
+}
+
+.pandat69-gantt-row {
+	height: 58px;
+
+	// Context rows (a completed parent or predecessor kept for
+	// orientation) are muted through the name colour, not row opacity:
+	// opacity blends the bar text towards the page and fails contrast.
+	&.is-context .pandat69-gantt-task-name {
+		color: var(--pandatask-color-muted);
+	}
+}
+
+.pandat69-gantt-task-cell {
+	position: sticky;
+	left: 0;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+	height: 58px;
+	// The 58 px row fits the 24 px expand target, a 14 px name line
+	// and a 12 px meta line without clipping (I-13b review).
+	padding: 5px 10px;
+	border-right: 1px solid $border-color;
+	border-bottom: 1px solid $light-border-color;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-gantt-task-main {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: 6px;
+}
+
+.pandat69-gantt-expand,
+.pandat69-gantt-expand-spacer {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 24px;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--pandatask-radius-control);
+	background: transparent;
+	color: var(--pandatask-color-muted);
+
+	&:hover,
+	&:focus-visible {
+		background: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-text);
+		outline: none;
+	}
+}
+
+.pandat69-gantt-status {
+	flex: 0 0 8px;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--pandatask-status-warning);
+
+	&.status-in-progress {
+		background: var(--pandatask-status-progress);
+	}
+
+	&.status-done {
+		background: var(--pandatask-status-success);
+	}
+
+	&.status-restricted {
+		background: var(--pandatask-color-sunken);
+	}
+}
+
+.pandat69-gantt-task-name {
+	appearance: none;
+	min-width: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-text);
+	cursor: pointer;
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: var(--pandatask-leading-tight);
+	text-align: left;
+
+	&.is-restricted {
+		cursor: default;
+		color: var(--pandatask-color-muted);
+	}
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	&:hover,
+	&:focus-visible {
+		color: var(--pandatask-color-muted);
+		text-decoration: underline;
+		outline: none;
+	}
+}
+
+.pandat69-gantt-warning {
+	display: inline-flex;
+	flex: 0 0 auto;
+	color: var(--pandatask-color-warning);
+}
+
+.pandat69-gantt-task-meta {
+	padding-left: 38px;
+	overflow: hidden;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs);
+	line-height: 1.15;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pandat69-gantt-timeline-cell {
+	position: relative;
+	height: 58px;
+	border-bottom: 1px solid $light-border-color;
+	background-image: repeating-linear-gradient(
+		to right,
+		transparent 0,
+		transparent calc(var(--pandatask-gantt-day-width) - 1px),
+		var(--pandatask-color-canvas) calc(var(--pandatask-gantt-day-width) - 1px),
+		var(--pandatask-color-canvas) var(--pandatask-gantt-day-width)
+	);
+}
+
+.pandat69-gantt-today-line {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	z-index: 1;
+	width: 2px;
+	background: var(--pandatask-gantt-today-line);
+	pointer-events: none;
+}
+
+.pandat69-gantt-bar {
+	position: absolute;
+	top: 15px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	min-width: 5px;
+	height: 28px;
+	padding: 0 7px;
+	overflow: hidden;
+	border: 1px solid var(--pandatask-color-warning);
+	border-radius: 5px;
+	background: var(--pandatask-color-warning-surface);
+	color: var(--pandatask-color-text);
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: 1;
+	white-space: nowrap;
+
+	> span:last-child {
+		position: relative;
+		z-index: 2;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	&.status-in-progress {
+		border-color: var(--pandatask-color-border);
+		background: $primary-color;
+		color: var(--pandatask-color-on-action);
+	}
+
+	&.status-done {
+		border-color: var(--pandatask-color-success);
+		background: $success-color;
+		color: var(--pandatask-color-on-action);
+	}
+
+	&.status-restricted {
+		border-color: var(--pandatask-color-border);
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-muted);
+	}
+
+	&.kind-parent-summary,
+	&.kind-rollup-only {
+		height: 24px;
+		margin-top: 2px;
+		border-style: dashed;
+		background: var(--pandatask-gantt-rollup-fill);
+		color: var(--pandatask-color-text);
+	}
+
+	&.kind-deadline-only,
+	&.kind-start-only {
+		border-radius: 12px;
+	}
+
+	&.has-warning {
+		box-shadow: 0 0 0 2px var(--pandatask-gantt-warning-fill);
+	}
+}
+
+.pandat69-gantt-own-range {
+	position: absolute !important;
+	top: 0;
+	z-index: 1 !important;
+	height: 22px;
+	border: 1px solid $primary-color;
+	border-radius: 4px;
+	background: var(--pandatask-gantt-own-range-fill);
+}
+
+.pandat69-gantt-dependencies {
+	position: absolute;
+	top: 52px;
+	left: var(--pandatask-gantt-label-width);
+	z-index: 3;
+	overflow: visible;
+	pointer-events: none;
+
+	path {
+		fill: none;
+		stroke: var(--pandatask-color-border);
+		stroke-width: 1.5;
+		opacity: 0.8;
+
+		&.has-conflict {
+			stroke: $danger-color;
+			stroke-width: 2;
+		}
+	}
+
+	marker path {
+		fill: var(--pandatask-color-sunken);
+		stroke: none;
+	}
+}
+
+.pandat69-gantt-empty {
+	padding: 32px 20px;
+	border: 1px dashed $border-color;
+	border-radius: 0 0 $border-radius $border-radius;
+	background: var(--pandatask-color-surface);
+	color: $secondary-color;
+	text-align: center;
+}
+
+.pandat69-gantt-unscheduled {
+	margin-top: 18px;
+	border: 1px solid $border-color;
+	border-radius: $border-radius;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-gantt-unscheduled-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 11px 14px;
+	border-bottom: 1px solid $border-color;
+	background: var(--pandatask-color-canvas);
+
+	h3,
+	p {
+		margin: 0;
+	}
+
+	h3 {
+		color: var(--pandatask-color-text);
+		font-size: var(--pandatask-text-sm);
+	}
+
+	p {
+		margin-top: 2px;
+		color: var(--pandatask-color-muted);
+		font-size: var(--pandatask-text-xs);
+	}
+
+	> span {
+		min-width: 24px;
+		padding: 2px 7px;
+		border-radius: 999px;
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-muted);
+		font-size: var(--pandatask-text-xs);
+		font-weight: var(--pandatask-weight-heading);
+		text-align: center;
+	}
+}
+
+.pandat69-gantt-unscheduled ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: 12px;
+		min-height: 44px;
+		padding: 7px 12px;
+		border-bottom: 1px solid $light-border-color;
+
+		&:last-child {
+			border-bottom: 0;
+		}
+
+		> span {
+			color: var(--pandatask-color-muted);
+			font-size: var(--pandatask-text-xs);
+		}
+	}
+}
+
+.pandat69-gantt-unscheduled-name {
+	appearance: none;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-text);
+	cursor: pointer;
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
+.pandat69-gantt-legend {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	margin-top: 12px;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs);
+
+	span {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	i {
+		display: inline-block;
+		width: 16px;
+		height: 7px;
+		border-radius: 3px;
+		background: var(--pandatask-status-warning);
+
+		&.status-in-progress {
+			background: var(--pandatask-status-progress);
+		}
+
+		&.status-done {
+			background: var(--pandatask-status-success);
+		}
+
+		&.is-rollup {
+			border: 1px dashed $primary-color;
+			background: var(--pandatask-gantt-rollup-fill);
+		}
+
+		&.has-warning {
+			border: 1px solid var(--pandatask-color-warning);
+			background: var(--pandatask-gantt-warning-fill);
+		}
+	}
+}
+
+.pandat69-gantt-mobile-list {
+	display: none;
+}
+
+/*
+ * The board coexistence boundary intentionally applies a high-specificity
+ * button reset. Restore only the Gantt controls that need a visible surface.
+ * Controls that are Buttons take their look from _ui-controls.scss.
+ */
+
+
+
+.pandat69-container .pandat69-gantt-expand {
+	border-radius: var(--pandatask-radius-control);
+	background: transparent;
+	color: var(--pandatask-color-muted);
+
+	&:hover,
+	&:focus-visible {
+		background: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-text);
+	}
+}
+
+.pandat69-container .pandat69-gantt-mobile-card {
+	padding: 9px 10px;
+	border: 1px solid $light-border-color;
+	border-radius: 4px;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-text);
+}
+
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-gantt-toolbar {
+		align-items: stretch;
+	}
+
+	.pandat69-gantt-options {
+		width: 100%;
+		justify-content: space-between;
+	}
+
+	.pandat69-gantt-navigation,
+	.pandat69-gantt-zoom {
+		display: none;
+	}
+
+	.pandat69-gantt-summary {
+		align-items: flex-start;
+
+		.pandat69-gantt-semantics {
+			flex-basis: 100%;
+			margin-left: 0;
+		}
+	}
+
+	.pandat69-gantt-scroll {
+		display: none;
+	}
+
+	.pandat69-gantt-mobile-list {
+		display: grid;
+		gap: 7px;
+		padding: 10px;
+		border: 1px solid $border-color;
+		border-radius: 0 0 $border-radius $border-radius;
+		background: var(--pandatask-color-surface);
+	}
+
+	.pandat69-gantt-view.is-viewport-expanded {
+		padding: 10px;
+
+		.pandat69-gantt-mobile-list {
+			flex: 1 1 auto;
+			min-height: 0;
+			overflow: auto;
+		}
+	}
+
+	.pandat69-gantt-mobile-card {
+		appearance: none;
+		display: flex;
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 3px;
+		padding: 9px 10px;
+		border: 1px solid $light-border-color;
+		border-radius: 4px;
+		background: var(--pandatask-color-canvas);
+		box-shadow: none;
+		color: var(--pandatask-color-text);
+		font-family: inherit;
+		text-align: left;
+
+		span {
+			font-size: var(--pandatask-text-sm);
+			font-weight: var(--pandatask-weight-strong);
+		}
+
+		small {
+			color: var(--pandatask-color-muted);
+			font-size: var(--pandatask-text-sm);
+		}
+	}
+
+	.pandat69-gantt-unscheduled ul li {
+		grid-template-columns: minmax(0, 1fr) auto;
+
+		> span {
+			display: none;
+		}
+	}
+}

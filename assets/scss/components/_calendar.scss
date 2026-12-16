@@ -1,0 +1,362 @@
+/* Calendar View Styles - Enhanced */
+@use "sass:color";
+@use "../base/variables" as *;
+
+.pandat69-calendar-export-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--pandatask-space-2, 8px);
+}
+
+.pandat69-calendar-view,
+.pandat69-month-calendar-view {
+	background: var(--pandatask-color-surface);
+	border: 1px solid $border-color;
+	border-radius: 6px;
+	overflow: hidden;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.pandat69-calendar-header,
+.pandat69-month-calendar-header {
+	display: flex;
+	background: linear-gradient(135deg, $light-bg 0%, $border-color 100%);
+	border-bottom: 2px solid $border-color;
+	font-weight: 600;
+	position: sticky;
+	top: 0;
+	z-index: 10;
+}
+
+.pandat69-month-calendar-header {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	background: var(--pandatask-color-info-surface);
+	color: var(--pandatask-color-text);
+}
+
+/* The week timeline header uses the same column fractions as its body
+   (set inline by TimelineCalendar), with no minimum column width, so
+   all seven headings stay over their columns in a narrow container. */
+.pandat69-calendar-header {
+	display: grid;
+}
+
+.pandat69-calendar-day-column {
+	min-width: 0;
+	padding: 12px 4px;
+	border-right: 1px solid $border-color;
+	text-align: center;
+	font-size: 0.9em;
+	color: var(--pandatask-color-text);
+	background: var(--pandatask-color-surface);
+	transition: background-color 0.2s ease;
+
+	&.pandat69-today {
+		background-color: var(--pandatask-color-warning-surface);
+		font-weight: 700;
+	}
+
+	&:last-child {
+		border-right: none;
+	}
+
+	&:hover {
+		background-color: $light-bg;
+	}
+}
+
+/* Narrow boards stack the week heading (weekday over the day number,
+   month dropped; the full date stays the heading's accessible name and
+   the period heading month) instead of breaking a word across lines. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-calendar-day-column {
+		padding-inline: 1px;
+		font-size: 0.8em;
+	}
+
+	.pandat69-calendar-day-weekday,
+	.pandat69-calendar-day-date {
+		display: block;
+	}
+
+	.pandat69-calendar-day-month {
+		display: none;
+	}
+}
+
+.pandat69-month-day-header {
+	min-width: 0;
+	padding: 12px 2px;
+	text-align: center;
+	font-weight: 600;
+	font-size: 0.9em;
+	border-right: 1px solid color-mix(in srgb, var(--pandatask-color-surface) 20%, transparent);
+
+	&:last-child {
+		border-right: none;
+	}
+}
+
+.pandat69-calendar-body,
+.pandat69-month-calendar-body {
+	min-height: 400px;
+	position: relative;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-calendar-grid {
+	position: relative;
+}
+
+.pandat69-month-grid-container {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.pandat69-calendar-day-cell {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-right: 1px solid $light-border-color;
+
+	/* width calculated via JS inline style */
+
+	&.pandat69-today {
+		background-color: var(--pandatask-color-warning-surface);
+	}
+}
+
+.pandat69-month-day-cell {
+	min-width: 0;
+	border-right: 1px solid $border-color;
+	border-bottom: 1px solid $border-color;
+	background: var(--pandatask-color-surface);
+	padding: 8px;
+	position: relative;
+	transition: background-color 0.2s ease;
+
+	&:nth-child(7n) {
+		border-right: none;
+	}
+
+	&:hover {
+		background-color: $light-bg;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-text);
+		outline-offset: -2px;
+	}
+
+	&.pandat69-other-month {
+		background-color: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-muted);
+
+		.pandat69-month-day-number {
+			color: var(--pandatask-color-muted);
+		}
+	}
+
+	&.pandat69-today {
+		background-color: var(--pandatask-color-warning-surface);
+		border: 2px solid $warning-color;
+
+		.pandat69-month-day-number {
+			color: var(--pandatask-color-warning);
+			font-weight: 700;
+		}
+	}
+}
+
+.pandat69-month-day-number {
+	font-weight: 600;
+	color: var(--pandatask-color-text);
+	margin-bottom: 6px;
+	font-size: 0.9em;
+	position: relative;
+	z-index: 10;
+}
+
+/* Task Bars */
+.pandat69-improved-task-bar,
+.pandat69-month-task-bar {
+	position: absolute;
+	border-radius: 6px;
+	color: var(--pandatask-color-text);
+	font-size: 0.85em;
+	font-weight: 500;
+	cursor: pointer;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+	transition: all 0.3s ease;
+	padding: 0 12px;
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	z-index: 5;
+	border: 2px solid transparent;
+
+	&:hover {
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+		transform: translateY(-2px);
+		z-index: 15;
+		border-color: color-mix(in srgb, var(--pandatask-color-surface) 30%, transparent);
+	}
+
+	&.pandat69-status-pending {
+		background: var(--pandatask-color-warning-surface);
+	}
+
+	&.pandat69-status-in-progress {
+		background: var(--pandatask-color-info-surface);
+	}
+
+	&.pandat69-status-done {
+		background: var(--pandatask-color-success-surface);
+	}
+}
+
+.pandat69-container button:is(.pandat69-improved-task-bar, .pandat69-month-task-bar) {
+	border: 2px solid transparent;
+	color: var(--pandatask-color-text);
+	font-weight: 650;
+	line-height: 1.2;
+
+	&.pandat69-status-pending {
+		color: var(--pandatask-color-text);
+	}
+
+	&.pandat69-status-in-progress,
+	&.pandat69-status-done {
+		color: var(--pandatask-color-text);
+		text-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+	}
+}
+
+.pandat69-container button.pandat69-improved-task-bar {
+	padding: 0 12px;
+}
+
+.pandat69-container button.pandat69-month-task-bar {
+	padding: 2px 6px;
+}
+
+.pandat69-improved-task-bar {
+	height: 36px;
+	min-width: 50px;
+
+	.pandat69-task-bar-text {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-weight: 600;
+		width: 100%;
+	}
+
+	.pandat69-status-indicator {
+		display: none; // Using full bar color
+	}
+}
+
+.pandat69-month-task-bar {
+	left: 8px;
+	right: 8px;
+	height: 22px;
+	padding: 2px 6px;
+	border-radius: 3px;
+	font-size: 0.75em;
+
+	.pandat69-task-name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+
+/* Month bars are mouse-only visuals; the keyboard route to a task is
+   the day focus stop and its popover, so a span needs button text. */
+span.pandat69-month-task-bar {
+	font-weight: 650;
+	line-height: 1.2;
+}
+
+.pandat69-month-day-popover {
+	min-width: 220px;
+}
+
+.pandat69-month-day-popover-title {
+	margin: 0 0 var(--pandatask-space-2);
+	font-weight: 700;
+}
+
+.pandat69-month-day-task {
+	display: flex;
+	flex-direction: column;
+	gap: var(--pandatask-space-1);
+	width: 100%;
+	min-height: 44px;
+	padding: var(--pandatask-space-2);
+	margin: 0 0 var(--pandatask-space-1);
+	text-align: left;
+	color: var(--pandatask-color-text);
+	background: var(--pandatask-color-surface);
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: var(--pandatask-radius-surface);
+	cursor: pointer;
+
+	&:last-child {
+		margin-bottom: 0;
+	}
+}
+
+.pandat69-month-day-task-name {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.pandat69-month-day-task-dates {
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+}
+
+.pandat69-calendar-no-tasks {
+	padding: 60px 20px;
+	text-align: center;
+	color: $secondary-color;
+	font-style: italic;
+	background: linear-gradient(135deg, $light-bg 0%, $border-color 100%);
+	border-radius: 8px;
+	margin: 20px;
+	border: 2px dashed $border-color;
+}
+
+/* Date navigation spacing (the DateNavigator pattern lives in _ui-navigation.scss) */
+.pandat69-calendar-view > .pandat69-ui-date-nav,
+.pandat69-tab-overview > .pandat69-ui-date-nav {
+	margin-bottom: var(--pandatask-space-5);
+}
+
+/* List View Styles for Calendar/Overview */
+.pandat69-month-date-group {
+	margin-bottom: 25px;
+}
+
+.pandat69-month-date-header {
+	padding: 10px;
+	background-color: $medium-bg;
+	color: var(--pandatask-color-text);
+	font-size: 1.1em;
+	font-weight: 600;
+	border-radius: $border-radius;
+	margin-bottom: 10px;
+}
+
+.pandat69-empty-day {
+	padding: 10px;
+	color: $secondary-color;
+	font-style: italic;
+	background-color: $light-bg;
+	border: 1px dashed $border-color;
+	border-radius: $border-radius;
+}

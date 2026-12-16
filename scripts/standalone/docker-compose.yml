@@ -1,0 +1,76 @@
+# Standalone lane services (see run.sh in this directory).
+#
+# Every image is pinned by digest. Digests and versions recorded when this
+# file was written (15 December 2026):
+# - wordpress web: wordpress 7.1.3-php8.2-apache (PHP 8.2.35), the image the
+#   standalone install test used on 12 December 2026.
+# - wordpress cli: the WP-CLI variant of the wordpress image (WP-CLI 2.12.0,
+#   PHP 8.2.33). This is the same digest scripts/test-native-mcp-integration.sh
+#   pins for its CLI container.
+# - db: mysql 8.4.13 (MySQL 8.4, as in the install test).
+#
+# run.sh sets the PANDATASK_STANDALONE_* variables: a project name of the form
+# pandatask-standalone-<random>, a free loopback port, the database passwords
+# and the lane temp directory. Named volumes belong to the Compose project, so
+# `docker compose down -v` for that project removes only this lane's data.
+# The only bind mounts are inside that temp directory. They carry the :z
+# SELinux label option so containers on SELinux hosts (Fedora) may read them;
+# it is a no-op where SELinux is not in use.
+name: ${PANDATASK_STANDALONE_PROJECT:?set by scripts/standalone/run.sh}
+
+services:
+  db:
+    image: mysql@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+    environment:
+      MYSQL_DATABASE: pandatask_standalone
+      MYSQL_USER: ${PANDATASK_STANDALONE_DB_USER:-pandatask}
+      MYSQL_PASSWORD: ${PANDATASK_STANDALONE_DB_PASSWORD:?set by run.sh}
+      MYSQL_ROOT_PASSWORD: ${PANDATASK_STANDALONE_DB_ROOT_PASSWORD:?set by run.sh}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  wordpress:
+    image: wordpress@sha256:2afc151e1a9bdd07eced825e44b5a7e5fc5b8fb0d1ad299d5a5bcd6c294efeb7
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: pandatask_standalone
+      WORDPRESS_DB_USER: ${PANDATASK_STANDALONE_DB_USER:-pandatask}
+      WORDPRESS_DB_PASSWORD: ${PANDATASK_STANDALONE_DB_PASSWORD:?set by run.sh}
+    ports:
+      - "127.0.0.1:${PANDATASK_STANDALONE_PORT:?set by run.sh}:80"
+    volumes:
+      - wp-html:/var/www/html
+      - ${PANDATASK_STANDALONE_WORK_DIR:?set by run.sh}/protected:/var/www/pandatask-protected:z
+
+  cli:
+    image: wordpress@sha256:837d55d02196b5f4c92d236317c6d089ab1471348b31d1708888d444a0390979
+    user: "33:33"
+    entrypoint: ["sleep"]
+    command: ["infinity"]
+    # Start after the web container so the shared wp-html volume is first
+    # populated from the WordPress image, not from this CLI image.
+    depends_on:
+      wordpress:
+        condition: service_started
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: pandatask_standalone
+      WORDPRESS_DB_USER: ${PANDATASK_STANDALONE_DB_USER:-pandatask}
+      WORDPRESS_DB_PASSWORD: ${PANDATASK_STANDALONE_DB_PASSWORD:?set by run.sh}
+    volumes:
+      - wp-html:/var/www/html
+      - ${PANDATASK_STANDALONE_WORK_DIR:?set by run.sh}/protected:/var/www/pandatask-protected:z
+      - ${PANDATASK_STANDALONE_WORK_DIR:?set by run.sh}/incoming:/standalone-input:ro,z
+
+volumes:
+  db-data:
+  wp-html:

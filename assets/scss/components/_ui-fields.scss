@@ -1,0 +1,406 @@
+// Field components from docs/UI_SYSTEM.md ("Field" and
+// "TextInput, Textarea, Select, SearchInput, DateField").
+// Narrow containers switch control text to --pandatask-text-md (V-07);
+// every control reads its size from that token here.
+
+.pandat69-ui-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--pandatask-space-1);
+	min-width: 0;
+}
+
+.pandat69-ui-field-label {
+	color: var(--pandatask-color-text);
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: var(--pandatask-leading-tight);
+}
+
+.pandat69-ui-field-marker {
+	margin-left: var(--pandatask-space-1);
+	color: var(--pandatask-color-muted);
+	font-weight: var(--pandatask-weight-regular);
+}
+
+.pandat69-ui-field-hint {
+	margin: 0 0 var(--pandatask-field-hint-gap, 0);
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-xs);
+	line-height: var(--pandatask-leading-body);
+
+	/* An introduction above the first field or group leaves a field gap. */
+	.pandat69-form > & {
+		margin-bottom: var(--pandatask-space-4);
+	}
+}
+
+.pandat69-ui-field-error {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--pandatask-space-1);
+	margin: 0;
+	color: var(--pandatask-color-danger);
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+}
+
+.pandat69-ui-field-error-icon {
+	flex: 0 0 auto;
+	margin-top: var(--pandatask-space-1);
+}
+
+.pandat69-ui-text-input,
+.pandat69-ui-select,
+.pandat69-ui-textarea {
+	box-sizing: border-box;
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: var(--pandatask-space-2) var(--pandatask-space-3);
+	border: 1px solid var(--pandatask-color-control-border);
+	border-radius: var(--pandatask-radius-control);
+	background-color: var(--pandatask-color-surface);
+	color: var(--pandatask-color-text);
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-regular);
+	line-height: var(--pandatask-leading-body);
+	box-shadow: none;
+
+	&::placeholder {
+		color: var(--pandatask-color-muted);
+		opacity: 1;
+	}
+}
+
+input.pandat69-ui-text-input.pandat69-ui-text-input-md,
+select.pandat69-ui-select.pandat69-ui-select-md {
+	height: var(--pandatask-control-md);
+	min-height: var(--pandatask-control-md);
+}
+
+input.pandat69-ui-text-input.pandat69-ui-text-input-sm,
+select.pandat69-ui-select.pandat69-ui-select-sm {
+	height: var(--pandatask-control-sm);
+	min-height: var(--pandatask-control-sm);
+	padding: var(--pandatask-space-1) var(--pandatask-space-2);
+}
+
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-md {
+	min-height: var(--pandatask-control-md);
+}
+
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-sm {
+	min-height: var(--pandatask-control-sm);
+	padding: var(--pandatask-space-1) var(--pandatask-space-2);
+}
+
+.pandat69-ui-select {
+	appearance: auto;
+	cursor: pointer;
+
+	option {
+		background-color: var(--pandatask-color-surface);
+		color: var(--pandatask-color-text);
+		font-size: var(--pandatask-text-sm);
+		line-height: var(--pandatask-leading-body);
+	}
+}
+
+input.pandat69-ui-text-input.pandat69-ui-text-input-md:focus,
+select.pandat69-ui-select.pandat69-ui-select-md:focus,
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-md:focus,
+input.pandat69-ui-text-input.pandat69-ui-text-input-sm:focus,
+select.pandat69-ui-select.pandat69-ui-select-sm:focus,
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-sm:focus {
+	border-color: var(--pandatask-color-focus);
+}
+
+input.pandat69-ui-text-input.pandat69-ui-text-input-md:focus-visible,
+select.pandat69-ui-select.pandat69-ui-select-md:focus-visible,
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-md:focus-visible,
+input.pandat69-ui-text-input.pandat69-ui-text-input-sm:focus-visible,
+select.pandat69-ui-select.pandat69-ui-select-sm:focus-visible,
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-sm:focus-visible {
+	outline: 2px solid var(--pandatask-color-focus);
+	outline-offset: 2px;
+}
+
+.pandat69-ui-text-input-invalid,
+.pandat69-ui-select-invalid,
+.pandat69-ui-textarea-invalid {
+	border-color: var(--pandatask-color-danger);
+}
+
+input.pandat69-ui-text-input.pandat69-ui-text-input-md.pandat69-ui-text-input-disabled[disabled]:disabled,
+select.pandat69-ui-select.pandat69-ui-select-md.pandat69-ui-select-disabled[disabled]:disabled,
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-md.pandat69-ui-textarea-disabled[disabled]:disabled,
+input.pandat69-ui-text-input.pandat69-ui-text-input-sm.pandat69-ui-text-input-disabled[disabled]:disabled,
+select.pandat69-ui-select.pandat69-ui-select-sm.pandat69-ui-select-disabled[disabled]:disabled,
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-sm.pandat69-ui-textarea-disabled[disabled]:disabled {
+	background-color: var(--pandatask-color-disabled);
+	color: var(--pandatask-color-disabled-text);
+	cursor: not-allowed;
+
+	&::placeholder {
+		color: var(--pandatask-color-disabled-text);
+	}
+}
+
+input.pandat69-ui-text-input.pandat69-ui-text-input-md[readonly],
+select.pandat69-ui-select.pandat69-ui-select-md[readonly],
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-md[readonly],
+input.pandat69-ui-text-input.pandat69-ui-text-input-sm[readonly],
+select.pandat69-ui-select.pandat69-ui-select-sm[readonly],
+textarea.pandat69-ui-textarea.pandat69-ui-textarea-sm[readonly] {
+	color: var(--pandatask-color-text);
+}
+
+.pandat69-ui-textarea {
+	resize: vertical;
+}
+
+.pandat69-ui-search-input {
+	position: relative;
+	display: flex;
+	align-items: center;
+	width: 100%;
+	min-width: 0;
+}
+
+.pandat69-ui-search-input-icon {
+	position: absolute;
+	left: var(--pandatask-space-3);
+	width: var(--pandatask-text-md);
+	height: var(--pandatask-text-md);
+	pointer-events: none;
+	color: var(--pandatask-color-muted);
+}
+
+.pandat69-ui-search-input .pandat69-ui-search-input-field {
+	flex: 1 1 auto;
+	padding-left: calc(var(--pandatask-space-6) + var(--pandatask-space-1));
+
+	&::-webkit-search-cancel-button {
+		display: none;
+	}
+}
+
+.pandat69-ui-search-input-clear-icon {
+	width: var(--pandatask-text-md);
+	height: var(--pandatask-text-md);
+}
+
+.pandat69-ui-search-input-clear {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: var(--pandatask-control-sm);
+	height: var(--pandatask-control-sm);
+	margin: 0;
+	padding: var(--pandatask-space-1);
+	border: 0;
+	background: transparent;
+	color: var(--pandatask-color-muted);
+	cursor: pointer;
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
+		color: var(--pandatask-color-disabled-text);
+		cursor: not-allowed;
+	}
+}
+
+.pandat69-ui-date-field {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--pandatask-space-2);
+	width: 100%;
+	min-width: 0;
+}
+
+.pandat69-ui-date-field input.pandat69-ui-date-field-input {
+	flex: 1 1 auto;
+	width: auto;
+}
+
+.pandat69-ui-date-field-readout {
+	flex: 0 1 auto;
+	min-width: 0;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+}
+
+.pandat69-ui-file-input {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--pandatask-space-2);
+	max-width: 100%;
+	min-width: 0;
+}
+
+button.pandat69-ui-file-input-button.pandat69-ui-file-input-button-md {
+	height: var(--pandatask-control-md);
+	min-height: var(--pandatask-control-md);
+	padding: var(--pandatask-space-2) var(--pandatask-space-3);
+}
+
+button.pandat69-ui-file-input-button.pandat69-ui-file-input-button-sm {
+	height: var(--pandatask-control-sm);
+	min-height: var(--pandatask-control-sm);
+	padding: var(--pandatask-space-1) var(--pandatask-space-2);
+}
+
+button.pandat69-ui-file-input-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	margin: 0;
+	border: 1px solid var(--pandatask-color-control-border);
+	border-radius: var(--pandatask-radius-control);
+	background-color: var(--pandatask-color-surface);
+	color: var(--pandatask-color-text);
+	font-family: inherit;
+	font-size: var(--pandatask-text-sm);
+	font-weight: var(--pandatask-weight-strong);
+	line-height: var(--pandatask-leading-tight);
+	cursor: pointer;
+
+	&:hover {
+		background-color: var(--pandatask-color-sunken);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
+		background-color: var(--pandatask-color-disabled);
+		color: var(--pandatask-color-disabled-text);
+		cursor: not-allowed;
+	}
+}
+
+.pandat69-ui-file-input-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	min-height: 0;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	border: 0;
+	white-space: nowrap;
+}
+
+.pandat69-ui-file-input-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+	line-height: var(--pandatask-leading-body);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Transitional styles for the combobox and rich-text editor inputs that
+   this packet does not migrate (UserSelect, TaskSelect, rich-text/).
+   They keep the legacy classes until their own packets replace them. */
+.pandat69-input,
+.pandat69-select,
+.pandat69-textarea {
+	padding: var(--pandatask-space-2) var(--pandatask-space-3);
+	border: 1px solid var(--pandatask-color-border);
+	background-color: var(--pandatask-color-surface);
+	font-size: var(--pandatask-text-sm);
+	box-sizing: border-box;
+	width: 100%;
+	color: var(--pandatask-color-text);
+	line-height: var(--pandatask-leading-body);
+	box-shadow: none;
+	font-family: inherit;
+
+	&:focus {
+		border-color: var(--pandatask-color-action);
+		outline: none;
+		box-shadow: 0 0 0 1px var(--pandatask-color-action);
+	}
+}
+
+.pandat69-textarea {
+	min-height: 100px;
+	resize: vertical;
+}
+
+/* Layouts written against .pandat69-input, .pandat69-select and
+   .pandat69-textarea in component stylesheets owned elsewhere. */
+
+.pandat69-work-entry-classification .pandat69-ui-select {
+	width: auto;
+	max-width: min(240px, 50vw);
+	min-height: var(--pandatask-control-sm);
+	padding: var(--pandatask-space-1) var(--pandatask-space-2);
+	font-size: var(--pandatask-text-xs);
+}
+
+.pandat69-work-allocation-minutes .pandat69-ui-text-input {
+	width: 78px;
+}
+
+.pandat69-inbox-capture-primary > .pandat69-ui-text-input {
+	flex: 1 1 22rem;
+}
+
+.pandat69-note-source-input > .pandat69-ui-text-input {
+	flex: 1;
+	width: auto;
+}
+
+.pandat69-settings-edit .pandat69-ui-text-input {
+	flex: 1 1 160px;
+	width: auto;
+	min-width: 0;
+	margin: 0;
+}
+
+.pandat69-checklist-entry input.pandat69-ui-text-input {
+	flex: 1 1 160px;
+	width: auto;
+	min-width: 0;
+}
+
+.pandat69-settings-edit .pandat69-ui-text-input[type="color"] {
+	flex: 0 0 auto;
+	width: 42px;
+	padding: var(--pandatask-space-1);
+}
+
+.pandat69-flow-filter .pandat69-ui-select {
+	width: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.pandat69-ui-text-input,
+	.pandat69-ui-select,
+	.pandat69-ui-textarea,
+	button.pandat69-ui-file-input-button,
+	.pandat69-ui-search-input-clear {
+		transition: none;
+	}
+}

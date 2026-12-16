@@ -1,0 +1,123 @@
+<?php
+/** Analysis-only declarations for the optional companion's current V1 API.
+ * Never require this file or add it to runtime Composer autoloading.
+ */
+namespace WpMcpConnect\Contracts;
+
+interface AuthenticatedContextV1 {
+    public function actorId(): int;
+    public function credentialType(): CredentialType;
+    public function sessionBinding(): string;
+}
+enum CredentialType: string {
+    case Bearer = 'bearer';
+    case ApplicationPassword = 'application_password';
+}
+final readonly class VerifiedRequestContextV1 implements AuthenticatedContextV1 {
+    /** @var list<string> */
+    public array $scopes;
+    /** @param list<string> $scopes */
+    public function __construct(public string $providerId, public string $issuer, public string $subject,
+        public int $wpUserId, public string $installationId, public int $siteId, public string $clientId,
+        public string $resourceUri, public string $grantId, public int $grantVersion, array $scopes) {}
+    public function actorId(): int {}
+    public function credentialType(): CredentialType {}
+    public function sessionBinding(): string {}
+}
+final class AuthorizationFailure extends \RuntimeException {
+    /** @var list<string> */
+    public readonly array $requiredScopes;
+    /** @param list<string> $requiredScopes */
+    public function __construct(public readonly string $reason, public readonly int $status, array $requiredScopes = []) {}
+}
+final readonly class OperationDefinitionV1 {
+    /** @var list<string> */
+    public array $baseScopes;
+    /** @var list<string> */
+    public array $possibleScopes;
+    /** @var list<string> */
+    public array $profiles;
+    /**
+     * @param list<string> $baseScopes
+     * @param list<string> $conditionalScopes
+     * @param list<string> $profiles
+     * @param callable(int):bool $eligible
+     * @param (callable(int,array<string,mixed>):list<string>)|null $additionalScopes
+     */
+    public function __construct(public string $name, array $baseScopes, array $conditionalScopes,
+        array $profiles, callable $eligible, ?callable $additionalScopes = null) {}
+    public function eligibleFor(int $actorId): bool {}
+    /** @param array<string,mixed> $arguments
+     * @return list<string>
+     */
+    public function requiredScopes(int $actorId, array $arguments): array {}
+}
+final readonly class ResourceDefinitionV1 {
+    /** @var list<string> */
+    public array $scopes;
+    /** @var list<string> */
+    public array $initialScopes;
+    /** @var array<string,OperationDefinitionV1> */
+    public array $operations;
+    /**
+     * @param list<string> $scopes
+     * @param list<string> $initialScopes
+     * @param list<OperationDefinitionV1> $operations
+     * @param callable(int):bool $admission
+     * @param callable(int,string):bool $scopeEligibility
+     */
+    public function __construct(public string $id, public string $uri, public string $restRoute,
+        public string $providerId, array $scopes, array $initialScopes, array $operations,
+        callable $admission, callable $scopeEligibility) {}
+    public function admits(int $actorId): bool {}
+    /** @return list<string> */
+    public function eligibleScopes(int $actorId): array {}
+}
+
+namespace WpMcpConnect\WordPress;
+
+final class Plugin {
+    public static function instance(): ?self {}
+    public function settings(): OperatorSettings {}
+    public function runtime(): Runtime {}
+}
+final class OperatorSettings {
+    public readonly Configuration $configuration;
+}
+final readonly class Configuration {
+    public string $siteUrl;
+    public function resourceMetadataUrl(\WpMcpConnect\Contracts\ResourceDefinitionV1 $resource): string {}
+}
+final readonly class Runtime {
+    public OperatorSettings $settings;
+    public \WpMcpConnect\Resource\Registry $registry;
+    public IdentityBridge $bridge;
+}
+final class IdentityBridge {
+    public function current(): ?\WpMcpConnect\Contracts\AuthenticatedContextV1 {}
+    /** @template TResult
+     * @param callable(\WpMcpConnect\Contracts\AuthenticatedContextV1):TResult $operation
+     * @return TResult
+     */
+    public function run(\WP_REST_Request $request, callable $operation): mixed {}
+    public function dispatchNative(\WP_REST_Request $request): \WP_REST_Response|\WP_Error {}
+}
+final class ResourceCatalog {
+    public function register(\WpMcpConnect\Contracts\ResourceDefinitionV1 $resource): void {}
+}
+final class Challenge {
+    public static function forFailure(Configuration $configuration,
+        \WpMcpConnect\Contracts\ResourceDefinitionV1 $resource,
+        \WpMcpConnect\Contracts\AuthorizationFailure $failure): ?string {}
+}
+
+namespace WpMcpConnect\Resource;
+
+final class Registry {
+    public function byId(string $id): ?\WpMcpConnect\Contracts\ResourceDefinitionV1 {}
+    /** @param array<string,mixed> $arguments */
+    public function admitOperation(\WpMcpConnect\Contracts\VerifiedRequestContextV1 $context,
+        string $operationName, array $arguments, string $profile): void {}
+    /** @return list<\WpMcpConnect\Contracts\OperationDefinitionV1> */
+    public function discover(string $resourceId, int $actorId, string $profile): array {}
+}

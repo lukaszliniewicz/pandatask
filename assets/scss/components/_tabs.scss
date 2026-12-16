@@ -1,0 +1,129 @@
+@use "../base/variables" as *;
+
+.pandat69-tabs {
+	margin-bottom: 20px;
+}
+
+.pandat69-desktop-nav {
+	margin-bottom: 20px;
+	border-bottom: 0;
+	min-width: 0;
+
+	.pandat69-tab-navigation {
+		gap: 0;
+
+		> li {
+			display: flex;
+			align-items: center;
+
+			&:not(:last-child)::after {
+				content: "";
+				width: 3px;
+				height: 3px;
+				margin: 0 12px;
+				border-radius: 50%;
+				background: var(--pandatask-color-sunken);
+				opacity: 0.8;
+			}
+		}
+	}
+}
+
+.pandat69-navigation-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	border-bottom: 1px solid $border-color;
+	margin-bottom: 20px;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.pandat69-tab-navigation {
+	display: flex;
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	gap: 20px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
+}
+
+/* Section tabs stay visible at every width as a scrolling strip. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-container .pandat69-tab-navigation {
+		gap: var(--pandatask-space-3, 12px);
+	}
+
+	.pandat69-desktop-nav .pandat69-tab-item {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--pandatask-control-touch, 44px);
+		white-space: nowrap;
+	}
+}
+
+.pandat69-tab-item {
+	appearance: none;
+	background: transparent;
+	border: 0;
+	padding: 10px 0;
+	white-space: nowrap;
+	cursor: pointer;
+	color: var(--pandatask-color-muted);
+	font-weight: 500;
+	border-bottom: 2px solid transparent;
+	transition: all 0.2s;
+
+	&:hover {
+		color: var(--pandatask-color-muted);
+	}
+
+	&.active {
+		color: var(--pandatask-color-muted);
+		border-bottom-color: var(--pandatask-color-border);
+		font-weight: 600;
+	}
+}
+
+.pandat69-container button.pandat69-tab-item {
+	padding: 10px 0;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: transparent;
+	color: var(--pandatask-color-muted);
+	font-weight: 500;
+	line-height: 1.35;
+
+	&:hover,
+	&:focus-visible {
+		background: transparent;
+		color: var(--pandatask-color-muted);
+	}
+
+	&.active {
+		border-bottom-color: var(--pandatask-color-border);
+		color: var(--pandatask-color-muted);
+		font-weight: 650;
+	}
+}
+
+.pandat69-tab-content {
+	display: none;
+	padding: 0;
+
+	&.active {
+		display: block;
+	}
+}
+
+.pandat69-view-container {
+	display: none;
+
+	&.active {
+		display: block;
+	}
+}

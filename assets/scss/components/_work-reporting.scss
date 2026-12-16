@@ -1,0 +1,264 @@
+@use "../base/variables" as *;
+
+.pandat69-work-view-toggle {
+	justify-self: start;
+	margin-bottom: 0;
+}
+
+.pandat69-work-explorer-panel {
+	display: grid;
+	min-width: 0;
+	gap: 18px;
+}
+
+.pandat69-work-explorer,
+.pandat69-work-report-view {
+	display: grid;
+	min-width: 0;
+	gap: 18px;
+}
+
+
+/* Filter rows: one wrapping row of Field-labelled controls at the md
+   height. The ui components carry font, height and radius; no local
+   overrides here (the 4 px search offset in PT-UX-049 came from them). */
+.pandat69-work-filter-panel {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--pandatask-space-4);
+	padding: var(--pandatask-space-4);
+	border: 1px solid $border-color;
+	border-radius: var(--pandatask-radius-surface);
+	background: var(--pandatask-color-surface);
+
+	> .pandat69-ui-field {
+		flex: 1 1 180px;
+		min-width: 0;
+	}
+
+	.pandat69-work-search {
+		flex: 2 1 260px;
+	}
+}
+
+.pandat69-work-breakdown-controls {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 240px));
+	align-items: start;
+	gap: var(--pandatask-space-4);
+	padding: 0;
+	border: 0;
+}
+
+.pandat69-work-selection-note,
+.pandat69-work-refreshing {
+	margin: 0;
+	color: var(--pandatask-color-muted);
+	font-size: 12px;
+	line-height: 1.6;
+}
+
+.pandat69-work-report-metrics {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+
+	> div {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 8px;
+		padding: 18px;
+		border: 1px solid $border-color;
+		border-radius: 12px;
+		background: var(--pandatask-color-surface);
+	}
+
+	span {
+		color: var(--pandatask-color-muted);
+		font-size: 12px;
+	}
+
+	strong {
+		color: var(--pandatask-color-text);
+		font-size: clamp(20px, 2.6vw, 30px);
+		font-weight: 750;
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+.pandat69-work-trend,
+.pandat69-work-report-breakdown {
+	display: grid;
+	min-width: 0;
+	gap: 16px;
+	margin: 0;
+	padding: 20px;
+	border: 1px solid $border-color;
+	border-radius: 12px;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-work-trend {
+
+	figcaption {
+		display: flex;
+		justify-content: space-between;
+		gap: 10px;
+		flex-wrap: wrap;
+		color: var(--pandatask-color-text);
+	}
+
+	figcaption > span,
+	summary {
+		color: var(--pandatask-color-muted);
+		font-size: 12px;
+	}
+
+	svg {
+		display: block;
+		width: 100%;
+		height: 180px;
+		border-bottom: 1px solid var(--pandatask-color-border);
+		fill: var(--pandatask-color-link);
+	}
+
+	rect:hover {
+		fill: var(--pandatask-color-text);
+	}
+
+	summary {
+		width: fit-content;
+		cursor: pointer;
+	}
+}
+
+.pandat69-work-trend-axis,
+.pandat69-work-table-pagination {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	color: var(--pandatask-color-muted);
+	font-size: 11px;
+}
+
+.pandat69-work-table-scroll {
+	min-width: 0;
+	overflow-x: auto;
+
+	table {
+		width: 100%;
+		min-width: 440px;
+		margin: 0;
+		border-collapse: collapse;
+		color: var(--pandatask-color-text);
+		font-size: 13px;
+		text-align: left;
+	}
+
+	caption {
+		padding: 8px 0;
+		color: var(--pandatask-color-muted);
+		font-size: 12px;
+		text-align: left;
+	}
+
+	th,
+	td {
+		padding: 12px 10px;
+		border-bottom: 1px solid $border-color;
+		vertical-align: middle;
+	}
+
+	thead th {
+		color: var(--pandatask-color-muted);
+		font-size: 11px;
+		font-weight: 650;
+	}
+
+	tbody th {
+		max-width: 320px;
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+
+	td {
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+}
+
+.pandat69-work-report-share {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.pandat69-work-report-bar {
+	display: block;
+	width: 100px;
+	height: 6px;
+	border-radius: 99px;
+	background: var(--pandatask-color-sunken);
+	overflow: hidden;
+
+	> span {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: var(--pandatask-color-link);
+	}
+}
+
+@container pandatask-board (max-width: 1023px) {
+
+	.pandat69-work-report-metrics {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-work-filter-panel > .pandat69-ui-field {
+		flex: 1 1 100%;
+	}
+
+	.pandat69-work-breakdown-controls {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pandat69-work-trend,
+	.pandat69-work-report-breakdown {
+		padding: 14px;
+	}
+
+	.pandat69-work-report-metrics > div {
+		padding: 14px;
+	}
+
+	.pandat69-work-report-breakdown .pandat69-work-section-heading {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+}
+
+@media print {
+
+	.pandat69-work-view-toggle,
+	.pandat69-work-filter-panel,
+	.pandat69-work-breakdown-controls,
+	.pandat69-work-table-pagination,
+	.pandat69-work-refreshing,
+	.pandat69-work-report-breakdown .pandat69-ui-button {
+		display: none !important;
+	}
+
+	.pandat69-work-trend,
+	.pandat69-work-report-metrics,
+	.pandat69-work-report-breakdown {
+		break-inside: avoid;
+	}
+}

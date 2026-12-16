@@ -1,0 +1,1161 @@
+@use "../base/variables" as *;
+
+/* Project List View */
+ul.pandat69-project-list-view {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+
+	li.pandat69-project-list-item {
+		background-color: var(--pandatask-color-surface);
+		border: 1px solid $border-color;
+		margin-bottom: 15px;
+		padding: 20px;
+		border-radius: $border-radius;
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+	}
+}
+
+.pandat69-project-item-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	margin-bottom: 0;
+	padding-bottom: 15px;
+	border-bottom: 1px solid $light-border-color;
+}
+
+.pandat69-project-item-header-main {
+	flex-grow: 1;
+	min-width: 0;
+	margin-right: 15px;
+
+	h4 {
+		margin: 0 0 5px 0;
+		font-size: 1.4em;
+		color: var(--pandatask-color-text);
+		word-break: break-word;
+	}
+
+	p {
+		margin: 0;
+		font-size: 0.9em;
+		color: $secondary-color;
+		word-break: break-word;
+	}
+}
+
+.pandat69-project-title-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 7px 9px;
+
+	h4 {
+		margin-bottom: 0;
+	}
+}
+
+.pandat69-project-source-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 999px;
+	background: var(--pandatask-color-canvas);
+	color: var(--pandatask-color-muted);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.5;
+}
+
+.pandat69-project-deadline-meta {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--pandatask-color-muted);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.5;
+	white-space: nowrap;
+
+	&.is-empty {
+		color: var(--pandatask-color-muted);
+	}
+}
+
+.pandat69-project-item-actions {
+	display: flex;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+.pandat69-project-item-body {
+	padding: 15px 0;
+
+	.pandat69-detail-item {
+		margin-bottom: 10px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
+
+		strong {
+			font-weight: 600;
+			color: var(--pandatask-color-text);
+			min-width: 100px;
+		}
+	}
+}
+
+/* Tasks inside Project Item */
+.pandat69-project-task-list-container {
+	margin-top: 14px;
+
+	h5 {
+		margin: 0;
+		font-size: 0.95em;
+		color: var(--pandatask-color-text);
+	}
+}
+
+.pandat69-project-task-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+
+	> span {
+		min-width: 20px;
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-muted);
+		font-size: 10px;
+		font-weight: 700;
+		text-align: center;
+	}
+}
+
+.pandat69-container ul.pandat69-project-task-list {
+	list-style: none;
+	padding: 0 !important;
+	margin: 0 !important;
+	max-height: 320px;
+	overflow-y: auto;
+	overflow-x: hidden;
+	border: 1px solid $border-color;
+	border-radius: $border-radius;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-container .pandat69-project-task-node {
+	list-style: none !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	background: var(--pandatask-color-surface);
+
+	+ .pandat69-project-task-node > .pandat69-project-task-row {
+		border-top: 1px solid $light-border-color;
+	}
+}
+
+.pandat69-container .pandat69-project-task-row {
+	display: grid;
+	grid-template-columns: 18px 24px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 9px 11px 9px calc(11px + var(--pandatask-project-task-indent, 0px));
+	background-color: var(--pandatask-color-surface);
+
+	&:hover {
+		background: var(--pandatask-color-canvas);
+	}
+}
+
+.pandat69-container ul.pandat69-project-task-children {
+	list-style: none;
+	margin: 0 !important;
+	padding: 0 !important;
+	border-top: 1px solid $light-border-color;
+
+	> .pandat69-project-task-node {
+		background: var(--pandatask-color-surface);
+	}
+}
+
+.pandat69-project-task-status {
+	display: block;
+	width: 9px;
+	height: 9px;
+	margin: auto;
+	border-radius: 50%;
+	background: $warning-color;
+
+	.status-in-progress & {
+		background: $primary-color;
+	}
+}
+
+.pandat69-project-task-icon-spacer {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	color: var(--pandatask-color-muted);
+}
+
+.pandat69-container button.pandat69-project-task-toggle {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-muted);
+	cursor: pointer;
+
+	&:hover {
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-text);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 1px;
+	}
+}
+
+.pandat69-container button.pandat69-project-task-link {
+	appearance: none;
+	display: block;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	text-decoration: none;
+	color: var(--pandatask-color-text);
+	font: inherit;
+	font-weight: 500;
+	line-height: 1.4;
+	overflow: hidden;
+	text-align: left;
+	text-transform: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
+.pandat69-project-task-deadline {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--pandatask-color-muted);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.pandat69-project-empty-tasks {
+	margin: 0;
+	padding: 12px;
+	border: 1px dashed $border-color;
+	border-radius: $border-radius;
+	color: $secondary-color;
+	font-size: 13px;
+}
+
+.pandat69-tasks-without-project-container {
+	margin-top: 30px;
+
+	> h4 {
+		margin: 0 0 15px;
+		padding-bottom: 10px;
+		border-bottom: 1px solid var(--pandatask-color-border);
+		color: var(--pandatask-color-text);
+	}
+}
+
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-project-title-row {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.pandat69-container .pandat69-project-task-row {
+		grid-template-columns: 16px 16px minmax(0, 1fr);
+		padding-left: calc(9px + var(--pandatask-project-task-indent, 0px));
+	}
+
+	.pandat69-project-task-deadline {
+		display: none;
+	}
+}
+
+/* No Projects State */
+.pandat69-no-projects {
+	padding: 20px;
+	text-align: center;
+	color: $secondary-color;
+	background-color: $medium-bg;
+	border: 1px dashed $border-color;
+	border-radius: $border-radius;
+}
+
+/* Project Form Styles (shared with task form styles, specific tweaks here) */
+.pandat69-project-form-container {
+
+	.pandat69-form-heading {
+		margin-top: 0;
+		margin-bottom: 20px;
+		padding-bottom: 10px;
+		border-bottom: 1px solid $border-color;
+		font-size: 1.3em;
+		color: var(--pandatask-color-text);
+	}
+}
+
+/* Sidebar List in Task Form/Filters */
+.pandat69-project-list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.pandat69-project-item {
+	// Style for smaller list if needed
+}
+
+/* Focused project index and workspace */
+.pandat69-project-index-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 24px;
+	margin-bottom: 20px;
+	padding: 6px 4px 20px;
+	border-bottom: 1px solid $border-color;
+
+	h3 {
+		margin: 0;
+		color: var(--pandatask-color-text);
+		font-size: clamp(22px, 3vw, 30px);
+		line-height: 1.18;
+	}
+
+	p {
+		max-width: 700px;
+		margin: 7px 0 0;
+		color: $secondary-color;
+		font-size: 13px;
+		line-height: 1.55;
+	}
+}
+
+.pandat69-project-card-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+	gap: 16px;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+.pandat69-project-card {
+	display: flex;
+	min-width: 0;
+	min-height: 230px;
+	flex-direction: column;
+	justify-content: space-between;
+	margin: 0 !important;
+	padding: 20px !important;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 12px;
+	background: var(--pandatask-color-surface);
+	box-shadow: 0 1px 2px rgba(32, 54, 78, 0.05);
+	list-style: none !important;
+	transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+
+	&:hover {
+		transform: translateY(-1px);
+		border-color: var(--pandatask-color-border);
+		box-shadow: 0 8px 22px rgba(32, 54, 78, 0.08);
+	}
+}
+
+.pandat69-project-card-meta,
+.pandat69-project-workspace-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 7px 14px;
+	color: var(--pandatask-color-muted);
+	font-size: 11px;
+	font-weight: 550;
+
+	span {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	.is-muted {
+		color: var(--pandatask-color-muted);
+	}
+}
+
+.pandat69-container button.pandat69-project-card-link {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	width: 100%;
+	margin-top: 15px;
+	color: var(--pandatask-color-text);
+	font-size: 19px;
+	font-weight: 700;
+	line-height: 1.3;
+	text-align: left;
+
+	.pandat69-icon {
+		flex: 0 0 auto;
+		margin-top: 3px;
+		color: var(--pandatask-color-muted);
+		transition: transform 0.18s ease, color 0.18s ease;
+	}
+
+	&:hover,
+	&:focus-visible {
+		color: var(--pandatask-color-muted);
+
+		.pandat69-icon {
+			transform: translateX(3px);
+			color: var(--pandatask-color-muted);
+		}
+	}
+}
+
+.pandat69-project-card-description {
+	display: -webkit-box;
+	margin: 10px 0 0;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	color: $secondary-color;
+	font-size: 12px;
+	line-height: 1.55;
+}
+
+.pandat69-project-card-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 18px;
+	padding-top: 12px;
+	border-top: 1px solid var(--pandatask-color-border);
+	color: var(--pandatask-color-muted);
+	font-size: 11px;
+	font-weight: 650;
+}
+
+.pandat69-project-card-actions {
+	display: flex;
+	gap: 3px;
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 30px;
+		height: 30px;
+		border-radius: 6px;
+		color: var(--pandatask-color-muted);
+
+		&:hover,
+		&:focus-visible {
+			background: var(--pandatask-color-canvas);
+			color: var(--pandatask-color-text);
+		}
+	}
+}
+
+.pandat69-project-index-empty,
+.pandat69-project-workspace-error,
+.pandat69-project-canvas-empty {
+	padding: 44px 24px;
+	border: 1px dashed var(--pandatask-color-border);
+	border-radius: 12px;
+	background: var(--pandatask-color-surface);
+	color: $secondary-color;
+	text-align: center;
+
+	h4,
+	h3 {
+		margin: 10px 0 5px;
+		color: var(--pandatask-color-text);
+	}
+
+	p {
+		margin: 0 0 16px;
+	}
+}
+
+.pandat69-project-workspace {
+	min-width: 0;
+}
+
+.pandat69-project-workspace-header {
+	margin-bottom: 14px;
+	padding: 4px 4px 18px;
+	border-bottom: 1px solid $border-color;
+}
+
+.pandat69-project-workspace-breadcrumb {
+	margin-bottom: 13px;
+	color: var(--pandatask-color-muted);
+	font-size: var(--pandatask-text-sm);
+
+	ol {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		color: var(--pandatask-color-link);
+		font-size: var(--pandatask-text-sm);
+		font-weight: var(--pandatask-weight-regular);
+
+		&:hover,
+		&:focus-visible {
+			color: var(--pandatask-color-link-hover, var(--pandatask-color-link));
+			text-decoration: underline;
+			text-underline-offset: 2px;
+		}
+	}
+}
+
+.pandat69-project-workspace-heading {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 24px;
+}
+
+.pandat69-project-workspace-title {
+	min-width: 0;
+
+	h3 {
+		margin: 0 0 9px;
+		color: var(--pandatask-color-text);
+		font-size: clamp(23px, 3.5vw, 34px);
+		font-weight: 720;
+		line-height: 1.12;
+		word-break: break-word;
+	}
+}
+
+.pandat69-project-workspace-actions {
+	display: flex;
+	flex: 0 0 auto;
+	gap: 8px;
+
+}
+
+.pandat69-project-workspace-description {
+	max-width: 920px;
+	margin-top: 15px;
+
+	p {
+		display: -webkit-box;
+		margin: 0;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		color: var(--pandatask-color-muted);
+		font-size: 12px;
+		line-height: 1.6;
+	}
+
+	&.is-expanded p {
+		display: block;
+	}
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin-top: 5px;
+		color: var(--pandatask-color-muted);
+		font-size: 11px;
+		font-weight: 650;
+	}
+}
+
+.pandat69-project-view-nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	margin-bottom: 16px;
+	padding: 6px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 12px;
+	background: linear-gradient(180deg, var(--pandatask-color-surface) 0%, var(--pandatask-color-canvas) 100%);
+	box-shadow: 0 3px 12px rgba(35, 58, 78, 0.06);
+
+	/* The shared SegmentedControl sizes to its labels. The four short
+	   view labels (List, Flow, Gantt, Notes) fit without the old fixed
+	   88 px segments that squeezed the last label against the edge.
+	   Tighter option padding keeps the whole control inside the nav
+	   next to its description at 1280 px, where the sidebar leaves
+	   the workspace only a few hundred pixels. */
+	.pandat69-project-view-switcher {
+		min-width: 0;
+	}
+
+	.pandat69-project-view-switcher .pandat69-ui-segmented-option {
+		min-width: 0;
+		padding-inline: 8px;
+	}
+
+	p {
+		max-width: 310px;
+		margin: 0 9px 0 0;
+		color: var(--pandatask-color-muted);
+		font-size: 11px;
+		line-height: 1.4;
+		text-align: right;
+	}
+}
+
+.pandat69-project-workspace-list {
+	display: grid;
+	gap: 18px;
+}
+
+.pandat69-project-native-section,
+.pandat69-project-external-section,
+.pandat69-project-related-section {
+	padding: 18px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 10px;
+	background: var(--pandatask-color-surface);
+}
+
+.pandat69-project-native-section > header,
+.pandat69-project-external-section > header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	margin-bottom: 12px;
+
+	h4 {
+		margin: 0;
+		color: var(--pandatask-color-text);
+		font-size: 17px;
+	}
+
+	> span {
+		padding: 4px 9px;
+		border-radius: 999px;
+		background: var(--pandatask-color-canvas);
+		color: var(--pandatask-color-muted);
+		font-size: 10px;
+		font-weight: 700;
+	}
+}
+
+.pandat69-project-native-section .pandat69-project-task-list {
+	max-height: none !important;
+}
+
+.pandat69-project-completed-tasks,
+.pandat69-project-related-section {
+	margin-top: 12px;
+
+	> summary {
+		cursor: pointer;
+		color: var(--pandatask-color-muted);
+		font-size: 12px;
+		font-weight: 700;
+	}
+}
+
+.pandat69-project-completed-tasks {
+	padding-top: 11px;
+	border-top: 1px solid var(--pandatask-color-border);
+
+	ul {
+		display: grid;
+		gap: 6px;
+		margin: 9px 0 0 !important;
+		padding: 0 !important;
+		list-style: none !important;
+	}
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		color: var(--pandatask-color-muted);
+		font-size: 12px;
+		text-align: left;
+	}
+}
+
+.pandat69-project-external-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+	gap: 10px;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+
+	> li {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		justify-content: space-between;
+		gap: 13px;
+		margin: 0 !important;
+		padding: 13px !important;
+		border: 1px solid var(--pandatask-color-border);
+		border-left: 3px solid var(--pandatask-color-border);
+		border-radius: 8px;
+		background: var(--pandatask-color-surface);
+		list-style: none !important;
+
+		&.is-restricted {
+			border-left-color: var(--pandatask-color-border);
+			background: var(--pandatask-color-canvas);
+		}
+	}
+}
+
+.pandat69-project-external-main {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: flex-start;
+	gap: 9px;
+
+	> div {
+		min-width: 0;
+	}
+
+	button,
+	strong {
+		display: block;
+		width: 100%;
+		color: var(--pandatask-color-text);
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1.4;
+		text-align: left;
+	}
+
+	button:hover,
+	button:focus-visible {
+		color: var(--pandatask-color-muted);
+		text-decoration: underline;
+	}
+
+	div > span {
+		display: block;
+		margin-top: 3px;
+		color: var(--pandatask-color-muted);
+		font-size: 10px;
+		line-height: 1.45;
+	}
+}
+
+.pandat69-project-status {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 57px;
+	padding: 3px 6px;
+	border-radius: 999px;
+	background: var(--pandatask-color-warning-surface);
+	color: var(--pandatask-color-warning);
+	font-size: 9px;
+	font-weight: 750;
+	line-height: 1.2;
+	white-space: nowrap;
+
+	&.status-in-progress {
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-muted);
+	}
+
+	&.status-done {
+		background: var(--pandatask-color-success-surface);
+		color: var(--pandatask-color-success);
+	}
+
+	&.status-restricted {
+		background: var(--pandatask-color-sunken);
+		color: var(--pandatask-color-muted);
+	}
+}
+
+.pandat69-project-reference-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.pandat69-project-relation-control {
+	display: inline-flex;
+	align-items: center;
+	min-height: 25px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 999px;
+	background: var(--pandatask-color-surface);
+	overflow: hidden;
+
+	select {
+		width: auto !important;
+		min-height: 23px !important;
+		padding: 2px 22px 2px 8px !important;
+		border: 0 !important;
+		background-color: transparent !important;
+		box-shadow: none !important;
+		color: var(--pandatask-color-muted) !important;
+		font-size: 9px !important;
+		font-weight: 700;
+	}
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 24px;
+		height: 23px;
+		border-left: 1px solid var(--pandatask-color-border);
+		color: var(--pandatask-color-muted);
+
+		&:hover,
+		&:focus-visible {
+			background: var(--pandatask-color-canvas);
+			color: var(--pandatask-color-danger);
+		}
+	}
+}
+
+.pandat69-project-relation-badge {
+	padding: 4px 9px;
+	color: var(--pandatask-color-muted);
+	font-size: 9px;
+	font-weight: 700;
+
+	&.is-dependency {
+		color: var(--pandatask-color-warning);
+	}
+}
+
+.pandat69-project-related-section {
+
+	> summary {
+		font-size: 14px;
+
+		span {
+			margin-left: 5px;
+			padding: 2px 7px;
+			border-radius: 999px;
+			background: var(--pandatask-color-canvas);
+			font-size: 9px;
+		}
+	}
+
+	> p {
+		margin: 7px 0 12px;
+		color: var(--pandatask-color-muted);
+		font-size: 11px;
+	}
+}
+
+.pandat69-project-reference-form {
+	display: grid;
+	gap: 16px;
+}
+
+.pandat69-project-reference-form .pandat69-form-group {
+	margin: 0;
+
+	label {
+		display: block;
+		margin-bottom: 6px;
+		color: var(--pandatask-color-text);
+		font-size: 12px;
+		font-weight: 700;
+	}
+
+	input[type="search"] {
+		width: 100%;
+		min-height: 39px;
+		padding: 7px 10px;
+		border: 1px solid var(--pandatask-color-border);
+		border-radius: 4px;
+		background: var(--pandatask-color-surface);
+		color: var(--pandatask-color-text);
+		font: inherit;
+	}
+}
+
+.pandat69-field-help {
+	margin: 5px 0 0;
+	color: var(--pandatask-color-muted);
+	font-size: 10px;
+	line-height: 1.45;
+}
+
+.pandat69-project-reference-results {
+	max-height: 240px;
+	margin: 4px 0 0 !important;
+	padding: 4px !important;
+	overflow-y: auto;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 7px;
+	background: var(--pandatask-color-surface);
+	box-shadow: 0 8px 20px rgba(36, 56, 76, 0.1);
+	list-style: none !important;
+
+	li {
+		margin: 0 !important;
+		padding: 0 !important;
+		list-style: none !important;
+	}
+
+	li.is-message {
+		padding: 10px !important;
+		color: var(--pandatask-color-muted);
+		font-size: 11px;
+	}
+
+	button {
+		display: flex;
+		width: 100%;
+		flex-direction: column;
+		gap: 2px;
+		padding: 9px 10px;
+		border-radius: 5px;
+		color: var(--pandatask-color-text);
+		text-align: left;
+
+		&:hover,
+		&:focus-visible {
+			background: var(--pandatask-color-canvas);
+		}
+
+		strong {
+			font-size: 12px;
+		}
+
+		span {
+			color: var(--pandatask-color-muted);
+			font-size: 9px;
+		}
+	}
+}
+
+.pandat69-project-reference-selection {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	border: 1px solid var(--pandatask-color-border);
+	border-radius: 7px;
+	background: var(--pandatask-color-canvas);
+
+	> div {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	strong {
+		overflow: hidden;
+		color: var(--pandatask-color-text);
+		font-size: 12px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	span {
+		color: var(--pandatask-color-muted);
+		font-size: 9px;
+	}
+
+	button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		flex: 0 0 auto;
+		border-radius: 50%;
+		color: var(--pandatask-color-muted);
+
+		&:hover,
+		&:focus-visible {
+			background: var(--pandatask-color-sunken);
+		}
+	}
+}
+
+.pandat69-project-card-unassigned {
+	border-style: dashed;
+	background: linear-gradient(145deg, var(--pandatask-color-canvas), var(--pandatask-color-canvas));
+}
+
+.pandat69-project-unassigned {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	min-width: 0;
+}
+
+.pandat69-project-unassigned .pandat69-project-workspace-header {
+	margin-bottom: 0;
+}
+
+@container pandatask-board (max-width: 1023px) {
+
+	.pandat69-project-index-header,
+	.pandat69-project-workspace-heading,
+	.pandat69-project-view-nav {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.pandat69-project-index-header .pandat69-button {
+		align-self: flex-start;
+	}
+
+	.pandat69-project-workspace-actions {
+		flex-wrap: wrap;
+	}
+
+	.pandat69-project-view-nav {
+		gap: 8px;
+
+		.pandat69-project-view-switcher {
+			width: 100%;
+		}
+
+		.pandat69-ui-segmented-option {
+			flex: 1 1 0;
+			justify-content: center;
+		}
+
+		p {
+			display: none;
+		}
+	}
+
+}
+
+@container pandatask-board (max-width: 599px) {
+
+	/* Narrow: the four labels keep the width the icons would take, so
+	   every label stays fully visible at 360 px (I-14). */
+	.pandat69-project-view-switcher .pandat69-ui-segmented-icon {
+		display: none;
+	}
+
+	.pandat69-project-view-switcher .pandat69-ui-segmented-option {
+		padding-inline: 8px;
+	}
+
+	.pandat69-project-card {
+		min-height: 0;
+		padding: 16px !important;
+	}
+
+	.pandat69-project-workspace-actions .pandat69-button {
+		flex: 1 1 auto;
+		justify-content: center;
+	}
+
+	.pandat69-project-native-section,
+	.pandat69-project-external-section,
+	.pandat69-project-related-section {
+		padding: 13px;
+	}
+
+	.pandat69-project-canvas-controls label,
+	.pandat69-project-canvas-controls select {
+		width: 100% !important;
+	}
+
+	.pandat69-project-canvas-expand {
+		margin-left: auto !important;
+	}
+}
+
+.pandat69-container .pandat69-project-children {
+	margin: 16px 0;
+	min-width: 0;
+
+	h4 { margin: 0 0 8px; font-size: 13px; }
+
+	ul { list-style: none; padding: 0; margin: 0; }
+
+	li + li { border-top: 1px solid $border-color; }
+
+	button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		padding: 10px 0;
+		text-align: left;
+		color: var(--pandatask-color-text);
+		overflow-wrap: anywhere;
+
+		> .pandat69-icon { flex-shrink: 0; }
+
+		> .pandat69-icon:last-child { margin-left: auto; }
+
+		&:focus-visible { outline: 2px solid $primary-color; outline-offset: 2px; }
+	}
+}
+
+.pandat69-project-child-count { margin-left: auto; color: $secondary-color; font-size: 11px; }
+
+.pandat69-project-scope-hint { color: $secondary-color; font-size: 12px; }
+
+.pandat69-project-workspace-actions { flex: 0 1 auto; flex-wrap: wrap; }
+
+.pandat69-project-workspace-breadcrumb { display: flex; flex-wrap: wrap; gap: 5px; font-size: var(--pandatask-text-sm); overflow-wrap: anywhere; }

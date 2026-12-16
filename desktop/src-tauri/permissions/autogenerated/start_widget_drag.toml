@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-widget-drag"
+description = "Enables the start_widget_drag command without any pre-configured scope."
+commands.allow = ["start_widget_drag"]
+
+[[permission]]
+identifier = "deny-start-widget-drag"
+description = "Denies the start_widget_drag command without any pre-configured scope."
+commands.deny = ["start_widget_drag"]

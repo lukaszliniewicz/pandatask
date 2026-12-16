@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-take-screenshot-with-annotation"
+description = "Enables the take_screenshot_with_annotation command without any pre-configured scope."
+commands.allow = ["take_screenshot_with_annotation"]
+
+[[permission]]
+identifier = "deny-take-screenshot-with-annotation"
+description = "Denies the take_screenshot_with_annotation command without any pre-configured scope."
+commands.deny = ["take_screenshot_with_annotation"]

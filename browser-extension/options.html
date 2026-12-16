@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pandatask Quick Capture settings</title><link rel="stylesheet" href="style.css"></head>
+<body class="options-page">
+  <main>
+    <header><p class="eyebrow">PANDATASK</p><h1>Quick Capture settings</h1><p class="muted">Capture a page, a quote or a reminder without leaving your browser.</p></header>
+    <section class="panel"><h2>Your connection</h2><p id="connection" class="muted">Loading settings…</p>
+      <form id="settings-form">
+        <fieldset id="settings-fields" disabled>
+          <label for="site-url">WordPress site URL</label><input id="site-url" type="url" placeholder="https://example.org" required aria-describedby="site-help"><p id="site-help" class="muted small">Use the site root, including its subdirectory if WordPress is installed in one.</p>
+          <label for="username">WordPress username</label><input id="username" autocomplete="username" required>
+          <label for="app-password">Application Password</label><input id="app-password" type="password" autocomplete="off" required aria-describedby="password-help"><p id="password-help" class="muted small">Create a dedicated Application Password in your WordPress profile. Use that password here, rather than your normal login password. Leave the field blank to keep the saved password.</p>
+          <label id="forget-notes-choice" class="check" hidden><input id="forget-notes" type="checkbox"> Also discard unfinished notes for this account</label>
+          <div class="actions"><button id="disconnect" type="button" class="quiet" hidden>Forget connection</button><button type="submit" class="primary">Save and test</button></div>
+        </fieldset>
+      </form>
+      <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+    </section>
+    <aside class="privacy"><h2>Local to this browser</h2><p>Credentials and unfinished captures are stored in this browser profile and are never synced by the add-on. Task drafts and staged right-click captures expire after 24 hours. Note drafts, including their selected images, stay until saved or explicitly discarded, are separated by site and account, and are flagged in the popup after 30 days. Nothing is deleted silently. When you connect, your username and Application Password are sent to that site for authentication. Saving sends your text and the sources, passages or images you choose to include. Site access is requested when you connect.</p><p>“Forget connection” clears credentials and task drafts and revokes site access for that site where your browser allows it. It keeps unfinished notes unless you select the discard option. To revoke the password itself, remove it from your WordPress profile. If site access could not be revoked automatically, remove it in your browser’s add-on settings.</p></aside>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+import React,{useCallback,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {ConfigProvider} from '../../src/context/ConfigContext';
+import NoteDialog from '../../src/components/notes/NoteDialog';
+import {AppearanceProvider} from '../../src/appearance/AppearanceContext';
+import NoteCollection from '../../src/components/notes/NoteCollection';
+import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
+import ToastProvider from '../../src/components/ui/Toast';
+
+const mode=new URLSearchParams(location.search).get('mode') || 'new';
+const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+let note={id:101,scope:'private',board_name:'user_1',owner_user_id:1,created_by:1,updated_by:1,title:'Original title',content:'<p>Original body</p>',instructions:'Private instructions',category_id:8,format_version:1,version:1,can_edit:true,can_purge:true,trashed_at:mode==='trash'?'2026-10-15':null,sources:[],references:[],assets:[],frontend_url:'/?note=101'};
+if(mode==='rich')note.content='<h2>Code and tabular material</h2><pre><code>'+('very_long_identifier_'.repeat(60))+'</code></pre><table><tbody><tr>'+Array.from({length:8},(_,i)=>'<th>Column '+i+'</th>').join('')+'</tr><tr>'+Array.from({length:8},()=>'<td>Useful material</td>').join('')+'</tr></tbody></table>';
+if(mode==='mermaid')note.content='<figure class="iarf-mermaid"><div class="iarf-mermaid-stage"><pre class="iarf-mermaid-source"><code class="language-mermaid">flowchart LR\nA[Capture] --> B[Note] --> C[Task]</code></pre></div></figure>';
+if(mode==='audio')note.assets=[{id:202,kind:'audio',filename:'voice-note.wav',download_url:'/synthetic-voice.wav',width:null,height:null,duration_ms:4500,sample_rate:16000,channels:1,description:'A protected original recording'}];
+if(mode==='desktop-source')note.sources=[{id:5,kind:'manual',namespace:'pandatask-capture:v1',external_id:'01993a2c-0d40-7000-9000-000000000888',excerpt:'Selected passage',title:'Private document',locator:{excerpt_truncated:false,observation:{version:1,method:'accessibility',observed_at_ms:1792108800123,application:'Writer',window:'Synthetic draft',document_title:'A private document',document_uri:'file:///synthetic/private-draft.odt',file_locator:null}}}];
+if(mode==='asset')note.assets=[{id:201,filename:'discussion.png',alt:'Original description',download_url:image,width:1,height:1}];
+window.notesFixture={calls:[],failAsset:mode==='partial',conflict:mode==='conflict',listTotal:31,noteDelay:0};
+const boardCaptureNotes=mode==='board-capture'?[{...note,id:201,scope:'board',board_name:'group_7',owner_user_id:null,title:'Board note',excerpt:'Shared board passage',updated_at:'2026-10-14'},{...note,id:202,scope:'private',board_name:'user_1',title:'Earlier private note',excerpt:'Private passage',updated_at:'2026-10-13'}]:null;
+const record=(method,path,body)=>window.notesFixture.calls.push({method,path,body});
+const error=(message,status)=>{const result=new Error(message);result.status=status;return result;};
+const apiClient={
+ async get(path,config={}){
+  record('GET',path,config.params);
+  if(path==='users/me/boards')return {boards:[{id:'user_1',name:'My private board'},{id:'group_7',name:'Committee'}]};
+  if(path.endsWith('/categories'))return {categories:[{id:8,name:'Research'},{id:9,name:'Reading'}]};
+  if(path.endsWith('/projects'))return {projects:[]};
+  if(path==='notes'){
+   const filters=config.params || {},page=Number(filters.page || 1),perPage=Number(filters.per_page||30);
+   if(mode==='board-capture'){
+    let rows=boardCaptureNotes;
+    if(filters.scope==='private')rows=rows.filter((row)=>row.scope==='private');
+    else if(filters.scope==='board')rows=rows.filter((row)=>row.scope==='board');
+    else rows=rows.filter((row)=>row.scope==='private'||row.board_name==='group_7');
+    if(filters.board_name)rows=rows.filter((row)=>row.board_name===filters.board_name);
+    rows=[...rows].sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))||b.id-a.id);
+    return {notes:rows.slice((page-1)*perPage,page*perPage),total:rows.length,page,per_page:perPage,total_pages:Math.max(1,Math.ceil(rows.length/perPage))};
+   }
+   const total=window.notesFixture.listTotal;
+   return {notes:page===1 || total>30?[{...note,title:'Collection note',excerpt:filters.category_id?'Category result':'Source passage',updated_at:'2026-10-15'}]:[],total,page,per_page:30,total_pages:Math.ceil(total/30)};
+  }
+  if(path.endsWith('/export'))return {format:'pandatask-note',format_version:1,exported_at:'2026-10-15T10:00:00Z',note};
+  if(path.includes('/revisions/'))return {revision:{version:1,note:{...note,title:'Historical title',content:'<p>Historical body</p>',instructions:'Historical instructions',category_id:9,sources:[{id:1,kind:'web',namespace:'web',url:'https://example.org/history',excerpt:'Historical passage'}],references:[{target_type:'project',target_id:5,relation_type:'related',name:'Historical project'}]}}};
+  if(path.endsWith('/revisions'))return {revisions:[{version:1,event:'capture',created_at:'2026-10-14'}],page:1,total_pages:1};
+  // A slow server read, so the note view's content arrives after the dialog has opened.
+  if(window.notesFixture.noteDelay)await new Promise((resolve)=>setTimeout(resolve,window.notesFixture.noteDelay));
+  return {note};
+ },
+ async post(path,body){
+  record('POST',path,body);
+  if(path==='notes'){if(mode==='board-capture'){const created={...note,id:555,scope:body.scope||'private',board_name:body.scope==='board'?body.board_name:'user_1',title:body.title||'',content:body.content||'',excerpt:'Captured from the board',updated_at:'2026-10-16',version:1};boardCaptureNotes.unshift(created);note=created;return {note:created,persisted:true};}note={...note,...body,category_id:body.category_id || null};return {note,persisted:true};}
+  if(path.endsWith('/assets')){if(window.notesFixture.failAsset)throw error('Invalid note image request.',400);const asset={id:201,filename:body.filename,alt:body.alt,download_url:image,width:1,height:1};note={...note,version:note.version+1,assets:[...note.assets,asset]};return {note,asset,persisted:true};}
+  if(path.endsWith('/actions')){note={...note,version:note.version+1,references:[{target_type:'task',target_id:301,relation_type:'related',name:body.name,frontend_url:'/?task=301'}]};return {note,task:{id:301,name:body.name,board_name:body.board_name,frontend_url:'/?task=301'},persisted:true,replayed:false};}
+  if(path.endsWith('/publish'))return {note:{...note,id:102,scope:'board',board_name:body.board_name},persisted:true};
+  note={...note,version:path.endsWith('/trash')||path.endsWith('/restore')?note.version:note.version+1,trashed_at:path.endsWith('/trash')?'2026-10-15':null};return {note};
+ },
+ async patch(path,body){
+  record('PATCH',path,body);
+  if(window.notesFixture.conflict){window.notesFixture.conflict=false;note={...note,title:'Server title',instructions:'Server instructions',sources:[{id:4,url:'https://example.org/conflict',excerpt:'Server passage'}],version:2};throw error('Version conflict',409);}
+  note=path.includes('/assets/')?{...note,version:note.version+1,assets:note.assets.map((asset)=>({...asset,alt:body.alt}))}:{...note,...body,version:note.version+1};return {note};
+ },
+ async delete(path,body){record('DELETE',path,body);return path===`notes/${note.id}`?{deleted:true,id:note.id,persisted:true}:{note};}
+};
+const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+window.notesFixture.refresh=()=>client.invalidateQueries({queryKey:['notes']});
+window.notesFixture.forgetNote=()=>client.removeQueries({queryKey:['notes',1,'detail']});
+const rejectedKind=mode==='rejected-action'?'action':mode==='rejected-publication'?'publish':null;
+if(rejectedKind)note.version=2;
+const initialCapture=rejectedKind?{account:'notes-ui-synthetic|1',captureId:'rejected-previous-request',payload:{kind:rejectedKind,phase:'pending',sourceNoteId:101,failure:{definitive:true,status:409,stage:rejectedKind==='action'?'capture':'publish'},...(rejectedKind==='action'?{actionRequest:{capture_id:'rejected-previous-request',expected_version:1,board_name:'user_1',name:'A task'}}:{publicationRequest:{capture_id:'rejected-previous-request',expected_version:1,board_name:'group_7',include_instructions:false}})}}:null;
+function BoardCaptureApp(){const [tab,setTab]=useState('tasks'),[captureOpen,setCaptureOpen]=useState(false),[noteFocus,setNoteFocus]=useState(null);const focusNote=useCallback((id)=>{const noteId=Number(id);if(Number.isInteger(noteId)&&noteId>0)setNoteFocus({noteId});},[]),clearNoteFocus=useCallback(()=>setNoteFocus(null),[]);return <><div><button type="button" onClick={()=>setTab('tasks')}>Board tasks tab</button><button type="button" onClick={()=>setTab('notes')}>Board notes tab</button></div>{tab==='tasks'?<div><p>Tasks on the Committee board</p><button type="button" onClick={()=>setCaptureOpen(true)}>+ Create note</button></div>:<NoteCollection showPending focusNoteId={noteFocus?.noteId||null} onFocusConsumed={clearNoteFocus} />}{captureOpen&&<NoteDialog onClose={()=>setCaptureOpen(false)} onSaved={(saved)=>focusNote(saved.id)} onShowSavedNote={(saved)=>{focusNote(saved.id);setCaptureOpen(false);setTab('notes');}} />}</>;}
+function App(){const [open,setOpen]=useState(true);return <ConfigProvider config={{apiClient,boardName:'group_7',currentUser:{id:1},captureAccount:'notes-ui-synthetic|1'}}><QueryClientProvider client={client}><ToastProvider><ConfirmProvider><div className="pandat69-container">{mode==='board-capture'?<BoardCaptureApp/>:mode==='collection'?<NoteCollection/>:open?<NoteDialog noteId={['new','partial'].includes(mode)?null:101} initialCapture={initialCapture} onClose={()=>setOpen(false)}/>:<p>Dialog closed</p>}</div></ConfirmProvider></ToastProvider></QueryClientProvider></ConfigProvider>;}
+const owner=document.getElementById('root');
+createRoot(owner).render(<AppearanceProvider owner={owner}><App/></AppearanceProvider>);

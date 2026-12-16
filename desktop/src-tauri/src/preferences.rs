@@ -1,0 +1,377 @@
+//! Small, non-secret desktop presentation preferences.
+//!
+//! This deliberately lives outside the encrypted capture spool: it contains
+//! only versioned window presentation choices and is validated before the
+//! spool is opened. A malformed or unsafe preferences file therefore fails
+//! startup without attempting to repair, migrate, or otherwise touch captures.
+
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{CaptureError, Result};
+
+const PREFERENCES_FILE_NAME: &str = "preferences.json";
+const PREFERENCES_VERSION: u8 = 1;
+const MAX_PREFERENCES_BYTES: u64 = 4 * 1024;
+pub const EXPANDED_MIN_WIDTH: f64 = 352.0;
+pub const EXPANDED_MIN_HEIGHT: f64 = 252.0;
+pub const EXPANDED_MAX_WIDTH: f64 = 1_600.0;
+pub const EXPANDED_MAX_HEIGHT: f64 = 1_200.0;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Preferences {
+    version: u8,
+    pub always_on_top: bool,
+    pub start_hidden_when_autostarted: bool,
+    pub remember_expanded_size: bool,
+    pub expanded_width: f64,
+    pub expanded_height: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreferencesUpdate {
+    pub always_on_top: Option<bool>,
+    pub start_hidden_when_autostarted: Option<bool>,
+    pub remember_expanded_size: Option<bool>,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            version: PREFERENCES_VERSION,
+            always_on_top: true,
+            start_hidden_when_autostarted: false,
+            remember_expanded_size: true,
+            expanded_width: 380.0,
+            expanded_height: 420.0,
+        }
+    }
+}
+
+impl Preferences {
+    pub fn validate(&self) -> Result<()> {
+        if self.version != PREFERENCES_VERSION
+            || !valid_width(self.expanded_width)
+            || !valid_height(self.expanded_height)
+        {
+            return Err(CaptureError::StorageUnavailable);
+        }
+        Ok(())
+    }
+
+    pub fn apply_update(&mut self, update: PreferencesUpdate) {
+        if let Some(value) = update.always_on_top {
+            self.always_on_top = value;
+        }
+        if let Some(value) = update.start_hidden_when_autostarted {
+            self.start_hidden_when_autostarted = value;
+        }
+        if let Some(value) = update.remember_expanded_size {
+            self.remember_expanded_size = value;
+        }
+    }
+
+    pub fn set_expanded_size(&mut self, width: f64, height: f64) -> Result<()> {
+        if !valid_width(width) || !valid_height(height) {
+            return Err(CaptureError::StorageUnavailable);
+        }
+        self.expanded_width = width;
+        self.expanded_height = height;
+        Ok(())
+    }
+}
+
+/// Owns one validated document and its exact XDG-owned filename. It never
+/// exposes an arbitrary caller-provided path to the webview command surface.
+pub struct PreferencesStore {
+    path: PathBuf,
+    preferences: Preferences,
+}
+
+impl PreferencesStore {
+    pub fn open() -> Result<Self> {
+        let config_root = crate::path::capture_config_dir()?;
+        Self::open_at(config_root.join(PREFERENCES_FILE_NAME))
+    }
+
+    fn open_at(path: PathBuf) -> Result<Self> {
+        let parent = path.parent().ok_or(CaptureError::StorageUnavailable)?;
+        ensure_private_directory(parent)?;
+        let preferences = match read_preferences(&path)? {
+            Some(preferences) => preferences,
+            None => {
+                let preferences = Preferences::default();
+                write_preferences(&path, &preferences)?;
+                preferences
+            }
+        };
+        preferences.validate()?;
+        Ok(Self { path, preferences })
+    }
+
+    pub fn get(&self) -> Preferences {
+        self.preferences.clone()
+    }
+
+    pub fn update(&mut self, update: PreferencesUpdate) -> Result<Preferences> {
+        let mut next = self.preferences.clone();
+        next.apply_update(update);
+        next.validate()?;
+        write_preferences(&self.path, &next)?;
+        self.preferences = next.clone();
+        Ok(next)
+    }
+
+    pub fn remember_expanded_size(&mut self, width: f64, height: f64) -> Result<()> {
+        if !self.preferences.remember_expanded_size {
+            return Ok(());
+        }
+        let mut next = self.preferences.clone();
+        next.set_expanded_size(width, height)?;
+        write_preferences(&self.path, &next)?;
+        self.preferences = next;
+        Ok(())
+    }
+}
+
+fn valid_width(value: f64) -> bool {
+    value.is_finite() && (EXPANDED_MIN_WIDTH..=EXPANDED_MAX_WIDTH).contains(&value)
+}
+
+fn valid_height(value: f64) -> bool {
+    value.is_finite() && (EXPANDED_MIN_HEIGHT..=EXPANDED_MAX_HEIGHT).contains(&value)
+}
+
+fn read_preferences(path: &Path) -> Result<Option<Preferences>> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(CaptureError::StorageUnavailable),
+    };
+    if metadata.file_type().is_symlink()
+        || !metadata.is_file()
+        || metadata.len() > MAX_PREFERENCES_BYTES
+    {
+        return Err(CaptureError::StorageUnavailable);
+    }
+    verify_private_owner_and_mode(&metadata)?;
+
+    let mut file = open_private_readonly(path)?;
+    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(0));
+    file.read_to_end(&mut bytes)
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    let preferences: Preferences =
+        serde_json::from_slice(&bytes).map_err(|_| CaptureError::StorageUnavailable)?;
+    preferences.validate()?;
+    Ok(Some(preferences))
+}
+
+fn write_preferences(path: &Path, preferences: &Preferences) -> Result<()> {
+    preferences.validate()?;
+    let parent = path.parent().ok_or(CaptureError::StorageUnavailable)?;
+    ensure_private_directory(parent)?;
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+            return Err(CaptureError::StorageUnavailable);
+        }
+        Ok(metadata) => verify_private_owner_and_mode(&metadata)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(CaptureError::StorageUnavailable),
+    }
+
+    let bytes = serde_json::to_vec(preferences).map_err(|_| CaptureError::StorageUnavailable)?;
+    if bytes.len() > usize::try_from(MAX_PREFERENCES_BYTES).expect("constant fits usize") {
+        return Err(CaptureError::StorageUnavailable);
+    }
+    let temporary = parent.join(format!(".preferences-{}.tmp", uuid::Uuid::now_v7()));
+    let mut file = open_private_new_file(&temporary)?;
+    let result = (|| {
+        file.write_all(&bytes)
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        file.sync_all()
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        fs::rename(&temporary, path).map_err(|_| CaptureError::StorageUnavailable)?;
+        sync_directory(parent)
+    })();
+    drop(file);
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+fn ensure_private_directory(path: &Path) -> Result<()> {
+    reject_symlink_components(path)?;
+    fs::create_dir_all(path).map_err(|_| CaptureError::StorageUnavailable)?;
+    reject_symlink_components(path)?;
+    let metadata = fs::symlink_metadata(path).map_err(|_| CaptureError::StorageUnavailable)?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(CaptureError::StorageUnavailable);
+    }
+    verify_owner(&metadata)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        let metadata = fs::metadata(path).map_err(|_| CaptureError::StorageUnavailable)?;
+        verify_private_owner_and_mode(&metadata)?;
+    }
+    Ok(())
+}
+
+fn reject_symlink_components(path: &Path) -> Result<()> {
+    if !path.is_absolute() {
+        return Err(CaptureError::StorageUnavailable);
+    }
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        current.push(component.as_os_str());
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() || (current != path && !metadata.is_dir()) {
+                    return Err(CaptureError::StorageUnavailable);
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Err(_) => return Err(CaptureError::StorageUnavailable),
+        }
+    }
+    Ok(())
+}
+
+fn verify_private_owner_and_mode(metadata: &fs::Metadata) -> Result<()> {
+    verify_owner(metadata)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.mode() & 0o077 != 0 {
+            return Err(CaptureError::StorageUnavailable);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = metadata;
+    Ok(())
+}
+
+fn verify_owner(metadata: &fs::Metadata) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.uid() != rustix::process::getuid().as_raw() {
+            return Err(CaptureError::StorageUnavailable);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = metadata;
+    Ok(())
+}
+
+fn open_private_new_file(path: &Path) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(
+            i32::try_from(rustix::fs::OFlags::NOFOLLOW.bits()).expect("O_NOFOLLOW fits i32"),
+        );
+    }
+    options
+        .open(path)
+        .map_err(|_| CaptureError::StorageUnavailable)
+}
+
+fn open_private_readonly(path: &Path) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(
+            i32::try_from(rustix::fs::OFlags::NOFOLLOW.bits()).expect("O_NOFOLLOW fits i32"),
+        );
+    }
+    options
+        .open(path)
+        .map_err(|_| CaptureError::StorageUnavailable)
+}
+
+fn sync_directory(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    File::open(path)
+        .and_then(|directory| directory.sync_all())
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_versioned_and_bounded() {
+        let preferences = Preferences::default();
+        preferences.validate().expect("defaults are valid");
+        assert!(preferences.always_on_top);
+        assert!(!preferences.start_hidden_when_autostarted);
+        assert!(preferences.remember_expanded_size);
+    }
+
+    #[test]
+    fn writes_are_durable_and_reject_schema_drift() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("preferences.json");
+        let mut store = PreferencesStore::open_at(path.clone()).expect("create preferences");
+        store
+            .update(PreferencesUpdate {
+                always_on_top: Some(false),
+                ..Default::default()
+            })
+            .expect("update preferences");
+        assert!(
+            !PreferencesStore::open_at(path.clone())
+                .expect("reload preferences")
+                .get()
+                .always_on_top
+        );
+        fs::write(&path, br#"{"version":1,"alwaysOnTop":true,"startHiddenWhenAutostarted":true,"rememberExpandedSize":true,"expandedWidth":352,"expandedHeight":252,"unexpected":true}"#)
+            .expect("write corrupt fixture");
+        assert!(PreferencesStore::open_at(path).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_preferences_are_rejected() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().expect("tempdir");
+        let target = directory.path().join("target.json");
+        fs::write(&target, b"{}").expect("target");
+        let path = directory.path().join("preferences.json");
+        symlink(&target, &path).expect("symlink");
+        assert!(PreferencesStore::open_at(path).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_preference_directory_component_is_rejected() {
+        use std::os::unix::fs::symlink;
+
+        let directory = tempfile::tempdir().expect("tempdir");
+        let real = directory.path().join("real");
+        fs::create_dir(&real).expect("real directory");
+        let linked = directory.path().join("linked");
+        symlink(&real, &linked).expect("directory symlink");
+        assert!(PreferencesStore::open_at(linked.join("preferences.json")).is_err());
+    }
+}

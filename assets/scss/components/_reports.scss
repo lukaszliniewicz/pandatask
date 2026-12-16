@@ -1,0 +1,265 @@
+@use "sass:color";
+@use "../base/variables" as *;
+
+.pandat69-report-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--pandatask-space-4);
+	align-items: flex-end;
+	padding: var(--pandatask-space-4);
+	background-color: $medium-bg;
+	border-radius: var(--pandatask-radius-surface);
+	margin-bottom: var(--pandatask-space-5);
+}
+
+.pandat69-report-actions {
+	display: flex;
+	align-items: flex-end;
+	align-self: flex-end;
+}
+
+/* The Field component carries the label style; this wrapper only stacks. */
+.pandat69-report-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--pandatask-space-1);
+}
+
+.pandat69-report-custom-dates {
+	display: flex;
+	gap: var(--pandatask-space-4);
+	align-items: flex-end;
+}
+
+/* The generate button is a ui Button: no local padding or colour. Its
+   height stays the md control token. */
+.pandat69-generate-report-btn {
+	min-height: var(--pandatask-control-md);
+}
+
+.pandat69-report-results {
+	margin-top: 20px;
+}
+
+.pandat69-report-section {
+	background-color: var(--pandatask-color-surface);
+	border: 1px solid $border-color;
+	border-radius: $border-radius;
+	padding: 20px;
+	margin-bottom: 20px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+
+	h4 {
+		margin-top: 0;
+		margin-bottom: 0;
+		padding: 0;
+		border: 0;
+		font-size: var(--pandatask-text-md);
+		font-weight: var(--pandatask-weight-strong);
+		color: var(--pandatask-color-text);
+	}
+}
+
+// The toggle carries its own button reset, so no host or browser
+// button chrome can leak in whether or not a board container wraps it.
+.pandat69-report-section-toggle {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	min-height: var(--pandatask-control-sm);
+	margin: 0;
+	padding: 0 0 var(--pandatask-space-3);
+	border: 0;
+	border-bottom: 1px solid $border-color;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-text);
+	cursor: pointer;
+	font: inherit;
+	font-weight: var(--pandatask-weight-strong);
+	text-align: left;
+
+	&:hover {
+		background: transparent;
+		color: var(--pandatask-color-muted);
+	}
+
+	&:focus-visible {
+		background: transparent;
+		color: var(--pandatask-color-muted);
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+
+	.pandat69-icon {
+		flex: 0 0 auto;
+		transition: transform 0.16s ease;
+	}
+}
+
+// Inside the board container the shell button reset outranks the base
+// rule, so restate the surface properties at container specificity.
+.pandat69-container button.pandat69-report-section-toggle {
+	border-bottom: 1px solid $border-color;
+	background: transparent;
+	box-shadow: none;
+	color: var(--pandatask-color-text);
+
+	&:hover,
+	&:focus-visible {
+		background: transparent;
+		color: var(--pandatask-color-muted);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--pandatask-color-focus);
+		outline-offset: 2px;
+	}
+}
+
+.pandat69-report-section.is-collapsed {
+	padding-block: 15px;
+
+	.pandat69-report-section-toggle {
+		padding-bottom: 0;
+		border-bottom: 0;
+	}
+}
+
+.pandat69-report-section-content {
+	padding-top: 15px;
+}
+
+.pandat69-report-work-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 15px;
+	margin-bottom: 12px;
+
+	p {
+		max-width: 68ch;
+		margin: 0;
+		color: $secondary-color;
+		font-size: 12px;
+		line-height: 1.5;
+	}
+
+}
+
+
+.pandat69-report-list {
+	list-style: none;
+	padding-left: 0;
+	margin: 0;
+
+	li {
+		padding: 12px 15px;
+		margin-bottom: 8px;
+		line-height: 1.5;
+		background-color: var(--pandatask-color-surface);
+		border: 1px solid var(--pandatask-color-border);
+		border-radius: 4px;
+		transition: background-color 0.2s ease, border-color 0.2s ease;
+
+		&:nth-child(even) {
+			background-color: var(--pandatask-color-canvas);
+		}
+
+		&:hover {
+			background-color: var(--pandatask-color-canvas);
+			border-color: var(--pandatask-color-border);
+		}
+
+		&:last-child {
+			margin-bottom: 0;
+		}
+	}
+}
+
+.pandat69-report-item-title {
+	display: block;
+	font-weight: 600;
+	color: var(--pandatask-color-text);
+}
+
+.pandat69-report-item-meta {
+	display: block;
+	font-size: var(--pandatask-text-xs);
+	color: $secondary-color;
+	margin-top: 4px;
+
+	.pandat69-icon {
+		margin-right: 5px;
+		width: 14px;
+		height: 14px;
+		text-align: center;
+		vertical-align: middle;
+	}
+}
+
+/* Color coding for icons */
+.pandat69-report-section:nth-of-type(1) .pandat69-report-item-meta .pandat69-icon {
+	color: $success-color;
+} /* Added */
+.pandat69-report-section:nth-of-type(2) .pandat69-report-item-meta .pandat69-icon {
+	color: $info-color;
+} /* Completed */
+.pandat69-report-section:nth-of-type(3) .pandat69-report-item-meta .pandat69-icon {
+	color: $danger-color;
+} /* Missed */
+
+/* Style for the 'Tasks per person' list to be simpler */
+.pandat69-report-section:nth-of-type(4) .pandat69-report-list li {
+	padding: 8px 12px;
+	border: none;
+	border-radius: 0;
+	background-color: transparent;
+	border-bottom: 1px solid var(--pandatask-color-border);
+
+	&:hover {
+		background-color: var(--pandatask-color-canvas);
+	}
+
+	&:last-child {
+		border-bottom: none;
+	}
+}
+
+.pandat69-report-assigned {
+	font-size: 0.85em;
+	color: var(--pandatask-color-muted);
+	margin-top: 6px;
+	padding-top: 6px;
+	border-top: 1px dashed $border-color;
+
+	.pandat69-icon {
+		vertical-align: middle;
+		margin-right: 5px;
+		color: var(--pandatask-color-muted);
+		width: 14px;
+		height: 14px;
+	}
+}
+
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-report-controls,
+	.pandat69-report-custom-dates {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.pandat69-report-actions,
+	.pandat69-report-actions .pandat69-button {
+		width: 100%;
+	}
+
+	.pandat69-report-work-header {
+		align-items: stretch;
+		flex-direction: column;
+	}
+}

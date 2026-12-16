@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Widget fixture</title>
+<style>
+#app{width:var(--fixture-width,238px)!important;height:var(--fixture-height,44px)!important;margin:0}
+main{width:100%!important;height:100%!important}
+body{background:#17202b!important}
+.fixture-controls{position:fixed;left:450px;top:20px;font:14px/1.5 system-ui;color:#e8eef5;max-width:480px}
+.fixture-controls button{padding:8px;margin:5px;background:#33465a;color:#fff;border:1px solid #71869c;border-radius:6px}
+</style></head><body><div id="app"></div><aside class="fixture-controls"><h1>Component fixture</h1><p>Simulated native responses. No backend, microphone or vault access.</p><button data-mode="open-shortcut">Open note shortcut</button><button data-mode="selection-shortcut">Selection shortcut</button><button data-mode="normal">Normal responses</button><button data-mode="mic-error">Microphone unavailable</button><button data-mode="storage-error">Storage write fails</button><button data-mode="quit">Native quit request</button><p id="fixture-result" role="status">Waiting for an action.</p></aside><script type="module" src="./widget.ts"></script></body></html>

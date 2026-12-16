@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-prime-selection-source"
+description = "Enables the prime_selection_source command without any pre-configured scope."
+commands.allow = ["prime_selection_source"]
+
+[[permission]]
+identifier = "deny-prime-selection-source"
+description = "Denies the prime_selection_source command without any pre-configured scope."
+commands.deny = ["prime_selection_source"]

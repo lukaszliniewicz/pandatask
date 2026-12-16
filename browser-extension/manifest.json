@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "Pandatask Quick Capture",
+  "version": "0.8.1",
+  "description": "Keep tasks, notes, passages and images in Pandatask without leaving the page.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_title": "Capture to Pandatask",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/capture-16.png",
+      "32": "icons/capture-32.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "pandatask-quick-capture@example.invalid",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo",
+          "browsingActivity",
+          "websiteContent"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "icons": {
+    "16": "icons/capture-16.png",
+    "32": "icons/capture-32.png",
+    "48": "icons/capture-48.png",
+    "128": "icons/capture-128.png"
+  },
+  "minimum_chrome_version": "127",
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  }
+}

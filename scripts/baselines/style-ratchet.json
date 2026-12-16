@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "tool": "SCSS style ratchet",
+  "files": {
+    "assets/scss/base/_appearance.scss": {
+      "important": 1,
+      "rawColour": 1
+    },
+    "assets/scss/base/_base.scss": {
+      "important": 23,
+      "pxFontSize": 2,
+      "rawColour": 2,
+      "zIndex": 1
+    },
+    "assets/scss/base/_coexistence.scss": {
+      "important": 2
+    },
+    "assets/scss/base/_forms.scss": {
+      "important": 7
+    },
+    "assets/scss/components/_autocomplete.scss": {
+      "pxFontSize": 2
+    },
+    "assets/scss/components/_bug-tracker.scss": {
+      "important": 14,
+      "rawColour": 3,
+      "zIndex": 1
+    },
+    "assets/scss/components/_calendar.scss": {
+      "rawColour": 4,
+      "zIndex": 4
+    },
+    "assets/scss/components/_categories.scss": {
+      "pxFontSize": 3
+    },
+    "assets/scss/components/_checklist.scss": {
+      "pxFontSize": 4
+    },
+    "assets/scss/components/_comments.scss": {
+      "rawColour": 2
+    },
+    "assets/scss/components/_gantt.scss": {
+      "important": 3,
+      "zIndex": 8
+    },
+    "assets/scss/components/_group-work-logs.scss": {
+      "important": 1,
+      "pxFontSize": 6,
+      "rawColour": 1
+    },
+    "assets/scss/components/_modal.scss": {
+      "important": 3,
+      "pxFontSize": 3,
+      "rawColour": 3,
+      "zIndex": 3
+    },
+    "assets/scss/components/_notes.scss": {
+      "pxFontSize": 2
+    },
+    "assets/scss/components/_project-flow.scss": {
+      "pxFontSize": 17,
+      "rawColour": 16,
+      "zIndex": 2
+    },
+    "assets/scss/components/_projects.scss": {
+      "important": 41,
+      "pxFontSize": 40,
+      "rawColour": 6
+    },
+    "assets/scss/components/_reports.scss": {
+      "pxFontSize": 1,
+      "rawColour": 1
+    },
+    "assets/scss/components/_rich-content.scss": {
+      "important": 3,
+      "pxFontSize": 11,
+      "rawColour": 2
+    },
+    "assets/scss/components/_sidebar.scss": {
+      "important": 14,
+      "pxFontSize": 4,
+      "rawColour": 3
+    },
+    "assets/scss/components/_task-details.scss": {
+      "important": 2,
+      "pxFontSize": 15,
+      "rawColour": 1
+    },
+    "assets/scss/components/_task-list.scss": {
+      "important": 3,
+      "pxFontSize": 6,
+      "rawColour": 2
+    },
+    "assets/scss/components/_work-log.scss": {
+      "important": 1,
+      "pxFontSize": 29,
+      "rawColour": 2
+    },
+    "assets/scss/components/_work-reporting.scss": {
+      "important": 1,
+      "pxFontSize": 9
+    },
+    "assets/scss/components/_workflow.scss": {
+      "important": 1,
+      "pxFontSize": 5,
+      "zIndex": 1
+    },
+    "assets/scss/layouts/_header.scss": {
+      "rawColour": 1
+    },
+    "assets/scss/layouts/_host-integrations.scss": {
+      "important": 1
+    },
+    "assets/scss/layouts/_responsive.scss": {
+      "zIndex": 1
+    }
+  }
+}

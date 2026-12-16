@@ -1,0 +1,1457 @@
+{
+  "version": 1,
+  "resource": "pandatask",
+  "initial_scopes": [
+    "pandatask.read",
+    "pandatask.write"
+  ],
+  "scopes": [
+    "pandatask.admin",
+    "pandatask.files.read",
+    "pandatask.files.write",
+    "pandatask.notes.read",
+    "pandatask.notes.write",
+    "pandatask.read",
+    "pandatask.sharing.write",
+    "pandatask.task_notes.read",
+    "pandatask.task_notes.write",
+    "pandatask.write"
+  ],
+  "operations": {
+    "batch_execute": {
+      "base_scopes": [
+        "pandatask.admin",
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "batch_actions",
+      "profiles": [
+        "admin"
+      ]
+    },
+    "board_deadline_review": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "board_get_context": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "board_get_summary": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "board_get_workload": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "board_list": {
+      "base_scopes": [
+        "pandatask.admin",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "admin"
+      ]
+    },
+    "board_list_writable": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "category_create": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "category_delete": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "category_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "category_seed_defaults": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "category_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "comment_create": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "comment_delete": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "comment_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "comment_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "connection_check": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "daily_briefing": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "group_work_log": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "group_work_logs": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "group_work_report": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "inbox_capture": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "inbox_delegate_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "inbox_delegate_set": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.sharing.write",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "inbox_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "inbox_set_state": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "inbox_shared_with_me": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_action_create": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_asset_add": {
+      "base_scopes": [
+        "pandatask.files.write",
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_asset_get": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [
+        "pandatask.files.read"
+      ],
+      "resolver": "include_content",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_asset_remove": {
+      "base_scopes": [
+        "pandatask.files.write",
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_asset_update": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_capture": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "note_scope",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_delete": {
+      "base_scopes": [
+        "pandatask.files.write",
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_export": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_get": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_history": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_link": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_list": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_publish": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read",
+        "pandatask.sharing.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.files.read"
+      ],
+      "resolver": "publish_assets",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_restore": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_revision_restore": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_trash": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_unlink": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "note_update": {
+      "base_scopes": [
+        "pandatask.notes.read",
+        "pandatask.notes.write",
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_create": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_delete": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "project_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_plan": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_reference_add": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_reference_export": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_reference_import": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_reference_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_reference_remove": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_reference_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "project_workspace_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "report_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_archive_completed": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_bulk_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_checklist_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_checklist_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_complete": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_create": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_create_subtask": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_delete": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_follow_up_create": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.sharing.write",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_follow_up_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_get_history": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_list_potential_parents": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_list_visible": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_move": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.sharing.write",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_move_preview": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_private_note_get": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.task_notes.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_private_note_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.sharing.write",
+        "pandatask.task_notes.read",
+        "pandatask.task_notes.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_recurrence_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_reopen": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_set_archived": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_set_assignments": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.sharing.write",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_set_dependencies": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_set_schedule": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "full",
+        "admin"
+      ]
+    },
+    "task_set_status": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_status_archive": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_status_create": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_status_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_status_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_time_log": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_time_resolve": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [
+        "pandatask.sharing.write"
+      ],
+      "resolver": "assignments",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "task_work_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "user_search": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [
+        "pandatask.admin"
+      ],
+      "resolver": "board_or_admin",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_delete": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_log": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_log_sharing_get": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_log_sharing_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.sharing.write",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_report": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_type_archive": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_type_create": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_type_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_type_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_update": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_area_list": {
+      "base_scopes": [
+        "pandatask.read"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
+    "work_area_create": {
+      "base_scopes": [
+        "pandatask.admin",
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "admin"
+      ]
+    },
+    "work_area_update": {
+      "base_scopes": [
+        "pandatask.admin",
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "admin"
+      ]
+    },
+    "work_classify": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    }
+  },
+  "batch_actions": [
+    "create_category",
+    "create_comment",
+    "create_project",
+    "create_task",
+    "delete_category",
+    "delete_comment",
+    "delete_project",
+    "delete_task",
+    "update_comment",
+    "update_project",
+    "update_task"
+  ]
+}

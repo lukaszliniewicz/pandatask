@@ -1,0 +1,361 @@
+.pandat69-notes,
+.pandat69-note-detail,
+.pandat69-note-form {
+	color: var(--pandatask-primary);
+	min-width: 0;
+
+	/* Hand-rolled labels wrap their control in a column; Field labels keep
+	   the ui-field-label layout (marker inline with the label text), and
+	   the shared checkbox keeps its own row layout so the Unfiled filter
+	   lines up inline with the controls beside it. */
+	label:not(.pandat69-ui-field-label):not(.pandat69-ui-checkbox) {
+		display: flex;
+		flex-direction: column;
+		gap: var(--pandatask-space-1);
+		min-width: 0;
+	}
+
+	fieldset {
+		border: 0;
+		padding: 0;
+		margin: 0;
+		min-width: 0;
+	}
+}
+
+.pandat69-notes-header,
+.pandat69-note-actions,
+.pandat69-note-pagination {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-bottom: 18px;
+}
+
+.pandat69-note-actions {
+	justify-content: flex-start;
+}
+
+/* Filter rows: one wrapping row of Field-labelled controls, controls at the
+   md height from the ui components (no local height or font overrides). */
+.pandat69-note-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--pandatask-space-4);
+	margin-bottom: var(--pandatask-space-5);
+
+	> .pandat69-ui-field {
+		flex: 1 1 160px;
+		min-width: 0;
+	}
+
+	> .pandat69-ui-field:first-child {
+		flex: 2 1 240px;
+	}
+}
+
+.pandat69-note-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	align-items: end;
+	gap: 12px;
+	margin-bottom: 20px;
+}
+
+/* Note form fields follow the form layout gaps; the saving-to line stays on
+   the left of the footer, the primary action on the right. */
+.pandat69-note-form .pandat69-ui-field {
+	margin-bottom: var(--pandatask-space-4);
+}
+
+.pandat69-note-form .pandat69-form-actions {
+	justify-content: space-between;
+}
+
+.pandat69-note-organize .pandat69-note-actions {
+	justify-content: flex-end;
+}
+
+.pandat69-note-organize .pandat69-ui-field {
+	margin-bottom: var(--pandatask-space-4);
+}
+
+.pandat69-notes .pandat69-note-checkbox {
+	flex-direction: row;
+	align-items: center;
+	padding-block: 8px;
+}
+
+.pandat69-note-list,
+.pandat69-note-history,
+.pandat69-note-upload-list,
+.pandat69-note-reference-results {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.pandat69-note-list > li {
+	border-bottom: 1px solid var(--pandatask-border);
+}
+
+.pandat69-note-list .pandat69-note-list-button {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	padding: 18px 12px;
+	text-align: start;
+	background: transparent;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	border-radius: 6px;
+
+	&:hover {
+		background: var(--pandatask-surface-alt);
+	}
+
+	&[aria-current="true"] {
+		background: var(--pandatask-color-selection);
+		color: var(--pandatask-color-selection-text);
+	}
+}
+
+.pandat69-note-list-title {
+	font-size: 16px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.pandat69-note-list-excerpt,
+.pandat69-note-list small {
+	color: var(--pandatask-secondary);
+	overflow-wrap: anywhere;
+}
+
+.pandat69-note-organize {
+	border: 1px solid var(--pandatask-border);
+	border-radius: 8px;
+	padding: 12px;
+	margin-block: 18px;
+	background: var(--pandatask-surface);
+
+	summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+
+	&[open] > :not(summary) {
+		margin-top: 14px;
+	}
+}
+
+.pandat69-note-source-input,
+.pandat69-note-upload-list > li {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	justify-content: space-between;
+	margin-block: 8px;
+	overflow-wrap: anywhere;
+
+	> input,
+	> span {
+		min-width: 0;
+		flex: 1;
+	}
+}
+
+.pandat69-note-reference-results {
+	max-height: 200px;
+	overflow: auto;
+
+	.pandat69-note-reference-button {
+		width: 100%;
+		text-align: start;
+		padding: 8px;
+		border: 0;
+		background: transparent;
+		color: var(--pandatask-primary);
+		cursor: pointer;
+	}
+}
+
+.pandat69-note-image-input {
+	margin: 0 0 var(--pandatask-space-4);
+	color: var(--pandatask-secondary);
+}
+
+.pandat69-note-gallery {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+	gap: 12px;
+	margin-block: 20px;
+
+	figure {
+		margin: 0;
+		padding: 8px;
+		border: 1px solid var(--pandatask-border);
+		border-radius: 8px;
+	}
+
+	img {
+		display: block;
+		width: 100%;
+		height: auto;
+		max-height: 360px;
+		object-fit: contain;
+	}
+
+	figcaption {
+		display: flex;
+		justify-content: space-between;
+		gap: 10px;
+		padding-top: 8px;
+		font-size: 12px;
+		overflow-wrap: anywhere;
+	}
+}
+
+.pandat69-note-detail blockquote,
+.pandat69-note-past {
+	padding: 12px 16px;
+	margin: 20px 0;
+	border-inline-start: 3px solid var(--pandatask-border);
+	background: var(--pandatask-surface-alt);
+	overflow-wrap: anywhere;
+}
+
+.pandat69-note-plain-text {
+	white-space: pre-wrap;
+}
+
+/* The dialog resets heading and paragraph margins (V-05), so the detail view
+   sets its own rhythm instead of borrowing the host theme's. */
+.pandat69-note-detail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--pandatask-space-3);
+
+	> header {
+		display: flex;
+		flex-direction: column;
+		gap: var(--pandatask-space-1);
+
+		.pandat69-note-actions { margin-top: var(--pandatask-space-2); }
+	}
+
+	/* The flex gap already separates the sections. */
+	> .pandat69-note-organize { margin-block: 0; }
+}
+
+.pandat69-note-snapshot,
+.pandat69-note-past,
+.pandat69-note-detail {
+	min-width: 0;
+	max-width: 100%;
+
+	pre {
+		max-width: 100%;
+		overflow: auto;
+	}
+}
+
+.pandat69-note-recovery {
+	border: 1px solid var(--pandatask-border);
+	border-inline-start: 3px solid var(--pandatask-accent, var(--pandatask-primary));
+	border-radius: 8px;
+	padding: 12px 16px;
+	margin-block: 16px;
+	background: var(--pandatask-surface-alt);
+	overflow-wrap: anywhere;
+}
+
+.pandat69-note-draft-image {
+	flex: 1;
+	min-width: 0;
+
+	img {
+		display: block;
+		max-width: 100%;
+		max-height: 140px;
+		object-fit: contain;
+		margin-bottom: 8px;
+	}
+}
+
+.pandat69-note-alt-editor {
+	display: grid;
+	gap: 8px;
+	margin-top: 12px;
+
+	.pandat69-button {
+		justify-self: start;
+	}
+}
+
+.pandat69-note-gallery audio {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.pandat69-note-desktop-source dl {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 6px 12px;
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.pandat69-note-device-preview dd {
+	margin-inline-start: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Narrow containers: note filters, rows and forms stack in one column. */
+@container pandatask-board (max-width: 599px) {
+
+	.pandat69-note-filters > .pandat69-ui-field {
+		flex: 1 1 100%;
+	}
+
+	.pandat69-note-fields {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pandat69-note-filters :is(input, select),
+	.pandat69-note-fields :is(input, select, textarea) {
+		min-width: 0;
+		font-size: var(--pandatask-text-md, 1rem);
+	}
+
+	.pandat69-note-source-input,
+	.pandat69-note-upload-list > li {
+		flex-wrap: wrap;
+
+		> input,
+		> span {
+			flex: 1 1 150px;
+		}
+	}
+
+	.pandat69-note-desktop-source dl {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pandat69-note-gallery figcaption {
+		flex-wrap: wrap;
+	}
+
+	.pandat69-note-actions .pandat69-button {
+		min-height: var(--pandatask-control-touch, 44px);
+	}
+}
