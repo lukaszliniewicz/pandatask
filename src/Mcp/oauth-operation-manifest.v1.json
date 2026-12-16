@@ -39,7 +39,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -63,7 +62,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -75,7 +73,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -111,7 +108,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -124,7 +120,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -136,7 +131,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -149,7 +143,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -162,7 +155,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -175,6 +167,7 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
+        "core",
         "full",
         "admin"
       ]
@@ -198,6 +191,7 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
+        "core",
         "full",
         "admin"
       ]
@@ -245,7 +239,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -257,7 +250,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -269,7 +261,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -294,7 +285,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -308,7 +298,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -333,7 +322,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -345,7 +333,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -362,7 +349,6 @@
       ],
       "resolver": "assignments",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -377,7 +363,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -392,7 +377,6 @@
       ],
       "resolver": "include_content",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -407,7 +391,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -421,7 +404,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -452,7 +434,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -465,7 +446,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -491,7 +471,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -505,7 +484,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -535,7 +513,6 @@
       ],
       "resolver": "publish_assets",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -549,7 +526,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -563,7 +539,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -577,7 +552,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -591,7 +565,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -605,7 +578,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -620,7 +592,6 @@
       ],
       "resolver": "assignments",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -644,7 +615,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -656,7 +626,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -671,7 +640,6 @@
       ],
       "resolver": "assignments",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -684,7 +652,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -696,7 +663,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -709,7 +675,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -721,7 +686,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -734,7 +698,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -747,7 +710,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -762,7 +724,6 @@
       ],
       "resolver": "assignments",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -774,7 +735,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -786,7 +746,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -880,6 +839,7 @@
       ],
       "resolver": "assignments",
       "profiles": [
+        "core",
         "full",
         "admin"
       ]
@@ -905,7 +865,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -917,7 +876,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1041,7 +999,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1129,7 +1086,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1142,7 +1098,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1154,7 +1109,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1167,7 +1121,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1234,7 +1187,6 @@
       ],
       "resolver": "board_or_admin",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1247,7 +1199,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1296,7 +1247,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1310,7 +1260,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1335,7 +1284,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1348,7 +1296,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1373,7 +1320,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]
@@ -1435,7 +1381,6 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
-        "core",
         "full",
         "admin"
       ]

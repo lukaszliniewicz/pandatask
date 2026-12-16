@@ -118,6 +118,7 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 = Unreleased =
 * In public groups, the activity card says only that there is new activity in the group's tasks; private and hidden groups keep the task names. Existing cards in public groups are refreshed once.
 * A new AI connections setting chooses whether new OAuth connections ask for read and write tasks or everything the account may do. New installations start with read and write; existing installations keep everything they were granted.
+* MCP clients now see 36 tools by default in the core profile: everyday board, task, comment, checklist, private task note, time, work log, Inbox and note capture and read tools. The full member profile (106 tools) and administrator profile (110 tools) remain available: set PANDATASK_MCP_TOOL_PROFILE to full or admin in wp-config.php, then reconnect the client.
 
 = 1.9.9 =
 * Pandatask themes its boards and dialogs with its own colours on any theme. The board header offers System, Light and Dark.

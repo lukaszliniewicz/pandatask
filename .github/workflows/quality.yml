@@ -34,6 +34,8 @@ jobs:
           printf 'PANDATASK_WP_CLI=%s\n' "$cli_path" >> "$GITHUB_ENV"
       - run: npm ci
       - run: composer install --no-interaction --prefer-dist
+      # Before npm test: the appearance and project UI tests launch Chromium.
+      - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: npm test
       - run: npm run lint
@@ -45,7 +47,6 @@ jobs:
       - run: npm run check:contrast
       - run: npm run check:style-ratchet
       - run: npm run check:classes
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:notes-ui
       - run: npm run test:visual
       - run: npm run test:axe

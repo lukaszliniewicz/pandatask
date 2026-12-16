@@ -126,7 +126,7 @@ $assert_true       = static function ( bool $condition, string $message ) use ( 
 $catalog = new Catalog();
 $schemas = array();
 $definitions = array();
-foreach ( $catalog->tools( 'core' ) as $definition ) {
+foreach ( $catalog->tools( 'full' ) as $definition ) {
 	$schemas[ $definition['name'] ]     = $definition['inputSchema'];
 	$definitions[ $definition['name'] ] = $definition;
 }
@@ -157,7 +157,7 @@ foreach ( $catalog->tools( 'core' ) as $definition ) {
 	$assert_same( 18, count( $tool_names ), 'The note contract must cover the complete 18-tool surface.' );
 	foreach ( $tool_names as $name ) {
 		$assert_true( $tools->supports( $name ), 'NoteTools must support ' . $name . '.' );
-		$assert_true( isset( $schemas[ $name ] ), 'The core catalog must define ' . $name . '.' );
+		$assert_true( isset( $schemas[ $name ] ), 'The full catalog must define ' . $name . '.' );
 	}
 	$assert_true( ! $tools->supports( 'task_private_note_get' ), 'Task-private notes must remain outside NoteTools.' );
 

@@ -73,3 +73,21 @@ names, and host appearance names or files. In the exported tree that file
 is absent: the script prints one notice line and runs only the generic
 checks above. It then prints `iarf` / `IARF` occurrence counts per path as
 a report only, marking the allow-listed paths in `allowlist.txt`.
+
+## Updating the public repository
+
+The public repository keeps its own history: each update is one new
+commit on its `main`, never a rewrite or a force push.
+
+1. Export the private commit to a new, empty directory and run `--check`
+   on it.
+2. Run the exported workflows from a clean state: a fresh runner, or
+   locally every `run:` step of `quality.yml` and `standalone.yml` in the
+   workflows' own order, each job from a clean tree, with
+   `PLAYWRIGHT_BROWSERS_PATH` pointing at an empty directory so a step
+   that needs a browser before the workflow installs one fails here too.
+3. In a clone of the public repository, replace everything except
+   `.git` with the export (`rsync -a --delete --exclude=.git export/
+   clone/`), read `git status` and the diff, and commit as the
+   maintainer.
+4. Push `main` and watch the runs it starts.

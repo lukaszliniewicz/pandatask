@@ -130,7 +130,7 @@ verify( true === $adapter->run( request(), static fn() => true ), 'native AP wor
 try { $adapter->run( request( 'Bearer absent' ), static fn() => true ); verify( false, 'absent Bearer denied' ); }
 catch ( ConnectDenial $error ) { verify( 401 === $error->status, 'absent Bearer never acquires AP authority' ); }
 list( $response, $data ) = call_modern( new HttpEndpoint(), '', 'tools/list' );
-verify( 91 === count( $data['result']['tools'] ), 'native core catalog remains 91' );
+verify( 36 === count( $data['result']['tools'] ), 'native core catalog remains 36' );
 verify( ! isset( $data['result']['tools'][0]['securitySchemes'] ), 'absent companion does not advertise OAuth' );
 
 // The V1 bridge checks need an unpacked companion checkout named by
@@ -238,7 +238,7 @@ foreach ( array( '', '/cms' ) as $prefix ) {
     $provider->tokens['admin'] = context( $manifest->scopes(), 9 );
     $endpoint = new HttpEndpoint( $adapter );
     list( $response, $data ) = call_modern( $endpoint, 'Bearer read', 'tools/list' );
-    verify( 200 === $response->get_status() && 91 === count( $data['result']['tools'] ), 'OAuth core discovery session-free' );
+    verify( 200 === $response->get_status() && 36 === count( $data['result']['tools'] ), 'OAuth core discovery session-free' );
     foreach ( $data['result']['tools'] as $tool ) {
         verify( $tool['securitySchemes'] === $tool['_meta']['securitySchemes'] && 'oauth2' === $tool['securitySchemes'][0]['type'], 'top-level and meta OAuth mirror' );
         verify( $tool['securitySchemes'][0]['scopes'] === $manifest->definition( $tool['name'] )['base_scopes'], 'only base scopes advertised' );

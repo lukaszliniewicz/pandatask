@@ -23,7 +23,7 @@ try {
 		throw new RuntimeException( 'Ordinary fixture principal unexpectedly has editorial/admin authority.' );
 	}
 	foreach ( array( '', '0', '!!!', '<>' ) as $selector ) {
-		$scopes  = $manifest->required_scopes( 'user_search', array( 'board_name' => $selector ), 'core' );
+		$scopes  = $manifest->required_scopes( 'user_search', array( 'board_name' => $selector ), 'full' );
 		$request = new WP_REST_Request( 'GET', '/pandatask/v1/users' );
 		$request->set_param( 'board_name', $selector );
 		$response = rest_do_request( $request );
@@ -34,7 +34,7 @@ try {
 	}
 	foreach ( array( $owner->ID => 200, $other->ID => 403 ) as $board_owner => $expected_status ) {
 		$board   = 'user_' . $board_owner;
-		$scopes  = $manifest->required_scopes( 'user_search', array( 'board_name' => $board ), 'core' );
+		$scopes  = $manifest->required_scopes( 'user_search', array( 'board_name' => $board ), 'full' );
 		$request = new WP_REST_Request( 'GET', '/pandatask/v1/users' );
 		$request->set_param( 'board_name', $board );
 		$response = rest_do_request( $request );

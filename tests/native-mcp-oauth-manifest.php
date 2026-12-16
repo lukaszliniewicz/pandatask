@@ -44,7 +44,7 @@ oauth_manifest_assert( $scopes && ! array_diff( $manifest->initial_scopes(), $sc
 foreach ( array( 'pandatask.files.read', 'pandatask.files.write', 'pandatask.notes.read', 'pandatask.notes.write', 'pandatask.sharing.write', 'pandatask.task_notes.read', 'pandatask.task_notes.write' ) as $step_up_scope ) {
 	oauth_manifest_assert( ! in_array( $step_up_scope, $manifest->initial_scopes(), true ), 'Step-up scope ' . $step_up_scope . ' is not requested initially.' );
 }
-$counts   = array( 'core' => 91, 'full' => 106, 'admin' => 110 );
+$counts   = array( 'core' => 36, 'full' => 106, 'admin' => 110 );
 foreach ( $counts as $profile => $expected ) {
 	$tools = $catalog->tools( $profile );
 	oauth_manifest_assert( count( $tools ) === $expected, 'Unchanged profile count.' );
@@ -64,24 +64,24 @@ foreach ( $counts as $profile => $expected ) {
 
 foreach ( array( '', '0', '<>', '!!!' ) as $board ) {
 	oauth_manifest_assert(
-		in_array( 'pandatask.admin', $manifest->required_scopes( 'user_search', array( 'board_name' => $board ), 'core' ), true ),
+		in_array( 'pandatask.admin', $manifest->required_scopes( 'user_search', array( 'board_name' => $board ), 'full' ), true ),
 		'Empty, false or stripped board follows the actual directory admin branch.'
 	);
 }
 oauth_manifest_assert(
-	! in_array( 'pandatask.admin', $manifest->required_scopes( 'user_search', array( 'board_name' => 'group_10' ), 'core' ), true ),
+	! in_array( 'pandatask.admin', $manifest->required_scopes( 'user_search', array( 'board_name' => 'group_10' ), 'full' ), true ),
 	'Board-scoped user search permits a domain-only grant.'
 );
 oauth_manifest_assert(
-	! in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_asset_get', array(), 'core' ), true ),
+	! in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_asset_get', array(), 'full' ), true ),
 	'Asset metadata does not imply byte access.'
 );
 oauth_manifest_assert(
-	in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_asset_get', array( 'include_content' => true ), 'core' ), true ),
+	in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_asset_get', array( 'include_content' => true ), 'full' ), true ),
 	'Base64 byte access requires file-read scope.'
 );
 oauth_manifest_assert(
-	! in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_export', array(), 'core' ), true ),
+	! in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_export', array(), 'full' ), true ),
 	'Text export does not export asset bytes.'
 );
 oauth_manifest_assert(
@@ -93,15 +93,15 @@ oauth_manifest_assert(
 	'Board note capture requires explicit audience delegation.'
 );
 oauth_manifest_assert(
-	in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_publish', array(), 'core' ), true ),
+	in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_publish', array(), 'full' ), true ),
 	'Publication default includes existing asset bytes.'
 );
 oauth_manifest_assert(
-	! in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_publish', array( 'include_assets' => false ), 'core' ), true ),
+	! in_array( 'pandatask.files.read', $manifest->required_scopes( 'note_publish', array( 'include_assets' => false ), 'full' ), true ),
 	'Explicit text-only publication omits file-read scope.'
 );
-foreach ( array( 'task_time_resolve', 'project_plan' ) as $tool ) {
-	oauth_manifest_assert( in_array( 'pandatask.write', $manifest->required_scopes( $tool, array(), 'core' ), true ), 'Compound/misleading read callback still requires write delegation.' );
+foreach ( array( 'task_time_resolve' => 'core', 'project_plan' => 'full' ) as $tool => $tool_profile ) {
+	oauth_manifest_assert( in_array( 'pandatask.write', $manifest->required_scopes( $tool, array(), $tool_profile ), true ), 'Compound/misleading read callback still requires write delegation.' );
 }
 oauth_manifest_assert(
 	in_array( 'pandatask.sharing.write', $manifest->required_scopes( 'task_private_note_update', array(), 'core' ), true ),
@@ -122,13 +122,13 @@ oauth_manifest_assert(
 );
 foreach ( array( 'project_create', 'project_update' ) as $tool ) {
 	oauth_manifest_assert(
-		! in_array( 'pandatask.sharing.write', $manifest->required_scopes( $tool, array( 'name' => 'Synthetic project' ), 'core' ), true ),
+		! in_array( 'pandatask.sharing.write', $manifest->required_scopes( $tool, array( 'name' => 'Synthetic project' ), 'full' ), true ),
 		'Project text fields alone do not change assignments.'
 	);
 	foreach ( array( 'assigned_persons', 'supervisor_persons' ) as $field ) {
 		foreach ( array( array(), array( 12 ) ) as $people ) {
 			oauth_manifest_assert(
-				in_array( 'pandatask.sharing.write', $manifest->required_scopes( $tool, array( $field => $people ), 'core' ), true ),
+				in_array( 'pandatask.sharing.write', $manifest->required_scopes( $tool, array( $field => $people ), 'full' ), true ),
 				'Project assignment replacement or removal requires sharing delegation.'
 			);
 		}
@@ -136,15 +136,15 @@ foreach ( array( 'project_create', 'project_update' ) as $tool ) {
 }
 foreach ( array( array(), array( 'assigned_persons' => array(), 'supervisor_persons' => array() ) ) as $input ) {
 	oauth_manifest_assert(
-		in_array( 'pandatask.sharing.write', $manifest->required_scopes( 'task_follow_up_create', $input, 'core' ), true ),
+		in_array( 'pandatask.sharing.write', $manifest->required_scopes( 'task_follow_up_create', $input, 'full' ), true ),
 		'Follow-up creation can copy source participants and always requires sharing delegation.'
 	);
 }
 oauth_manifest_rejects( fn () => $manifest->required_scopes( 'missing', array(), 'core' ), 'Unknown operations fail.' );
 oauth_manifest_rejects( fn () => $manifest->required_scopes( 'board_list', array(), 'core' ), 'Profile restrictions remain.' );
 oauth_manifest_rejects( fn () => $manifest->required_scopes( 'note_capture', array( 'scope' => 'public' ), 'core' ), 'Unknown audience fails.' );
-oauth_manifest_rejects( fn () => $manifest->required_scopes( 'note_asset_get', array( 'include_content' => 'false' ), 'core' ), 'Unnormalized boolean fails.' );
-oauth_manifest_rejects( fn () => $manifest->required_scopes( 'user_search', array( 'board_name' => array() ), 'core' ), 'Unnormalized directory selector fails.' );
+oauth_manifest_rejects( fn () => $manifest->required_scopes( 'note_asset_get', array( 'include_content' => 'false' ), 'full' ), 'Unnormalized boolean fails.' );
+oauth_manifest_rejects( fn () => $manifest->required_scopes( 'user_search', array( 'board_name' => array() ), 'full' ), 'Unnormalized directory selector fails.' );
 oauth_manifest_rejects( fn () => $manifest->required_scopes( 'batch_execute', array( 'actions' => array( array( 'action' => 'get_note' ) ) ), 'admin' ), 'Unknown nested action cannot inherit admin scope.' );
 oauth_manifest_rejects( fn () => $manifest->required_scopes( 'batch_execute', array( 'actions' => array() ), 'admin' ), 'Empty batch fails.' );
 

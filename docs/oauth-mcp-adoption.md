@@ -29,7 +29,7 @@ consent nor group administration grants another user's private notes.
 The machine-readable contract is `src/Mcp/oauth-operation-manifest.v1.json`;
 `OAuthOperationManifest` resolves required scopes from catalog-validated
 input. The manifest covers all 110 tool names and exactly preserves the
-current core/full/admin profiles (91/106/110). Profiles control tool
+current core/full/admin profiles (36/106/110). Profiles control tool
 availability and are not user roles. Scope names have no implicit hierarchy.
 
 | Scope | Delegated ceiling |

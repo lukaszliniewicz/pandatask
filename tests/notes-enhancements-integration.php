@@ -172,13 +172,21 @@ try {
 	$credentials_to_remove[] = $other;
 	$board = 'user_' . $owner['user_id'];
 
-	$discovery = pandatask_notes_enhancements_rpc( $owner, 'tools/list', array() );
-	$tools = array_column( $discovery['tools'] ?? array(), null, 'name' );
+	$tools  = array();
+	$cursor = null;
+	do {
+		$params = null === $cursor ? array() : array( 'cursor' => $cursor );
+		$discovery = pandatask_notes_enhancements_rpc( $owner, 'tools/list', $params );
+		foreach ( (array) ( $discovery['tools'] ?? array() ) as $tool ) {
+			$tools[ (string) ( $tool['name'] ?? '' ) ] = $tool;
+		}
+		$cursor = $discovery['nextCursor'] ?? null;
+	} while ( null !== $cursor );
 	$actual = array_values( array_filter( array_keys( $tools ), static fn( string $name ): bool => str_starts_with( $name, 'note_' ) ) );
 	$expected = array( 'note_capture', 'note_asset_add', 'note_asset_get', 'note_asset_remove', 'note_list', 'note_get', 'note_update', 'note_link', 'note_unlink', 'note_publish', 'note_history', 'note_revision_restore', 'note_trash', 'note_restore', 'note_action_create', 'note_asset_update', 'note_export', 'note_delete' );
 	sort( $actual );
 	sort( $expected );
-	pandatask_notes_enhancements_assert( $actual === $expected && ! isset( $discovery['nextCursor'] ), 'Fresh native discovery did not advertise all eighteen Notes tools.' );
+	pandatask_notes_enhancements_assert( $actual === $expected, 'Fresh native discovery did not advertise all eighteen Notes tools.' );
 	foreach ( array( 'note_capture', 'note_update' ) as $tool ) {
 		$source_schema = $tools[ $tool ]['inputSchema']['properties']['sources']['items'] ?? array();
 		foreach ( array( 'kind', 'namespace', 'url', 'external_id', 'title', 'excerpt', 'source_version', 'locator', 'captured_at' ) as $field ) {

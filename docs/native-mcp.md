@@ -84,19 +84,60 @@ define( 'PANDATASK_MCP_DRY_RUN', true );       // Default: previews only.
 
 Set `PANDATASK_MCP_DRY_RUN` to boolean `false` to enable authorized writes. The tool argument `dry_run: true` still previews an individual write. A client cannot override a globally enabled guard with `dry_run: false`. Configuration belongs to the WordPress server; retired adapter environment variables no longer apply.
 
-The current source catalog declares 91, 106, and 110 tools for `core`, `full`
-and `admin`, respectively. Each profile contains all 18 first-class Note tools
-and the five work-log sharing/read tools. These are source declarations, not
-proof of an installed plugin's live discovery or a long-lived client's cached
-tool list. After installing a changed package, reconnect or restart each
-affected client through its owning host, then make fresh authenticated HTTP
-discovery requests. The endpoint's current discovery and a connector's cached
-schema are separate states. Profiles control discovery rather than permissions.
-Names, schemas, annotations and profile membership are declared in the canonical
-`src/Mcp/catalog.json`; native discovery checks validate those declarations
-against the PHP handlers. Reads return `{ok:true,data}`. Writes return compact
-receipts by default; `response_mode: "full"` returns complete data. Failures use
-`{ok:false,error}` and `isError: true`.
+The source catalog declares 36 tools for `core`, 106 for `full` and 110 for
+`admin`. These are source declarations, not proof of an installed plugin's live
+discovery or a long-lived client's cached tool list. Profiles control discovery
+rather than permissions; existing board, task and note permissions still apply.
+A client cannot choose a profile in a request. The WordPress operator sets
+`PANDATASK_MCP_TOOL_PROFILE` in `wp-config.php` before WordPress loads (`core`
+is the default), then the client reconnects or restarts and performs fresh
+discovery.
+
+`core` covers everyday member work: `connection_check`, `board_list_writable`,
+`board_get_context`, `daily_briefing`, `task_list`, `task_list_visible`,
+`task_get`, `task_private_note_get`, `task_private_note_update`,
+`task_checklist_get`, `task_checklist_update`, `task_create`,
+`task_create_subtask`, `task_update`, `task_set_status`, `task_complete`,
+`task_reopen`, `task_move_preview`, `task_move`, `comment_list`,
+`comment_create`, `task_time_log`, `task_time_resolve`, `task_work_get`,
+`work_log`, `work_list`, `work_get`, `work_update`, `work_report`,
+`work_type_list`, `work_area_list`, `inbox_list`, `inbox_capture`, `note_capture`,
+`note_list` and `note_get`.
+
+`full` contains `core` plus the other member tools (106 total):
+`board_get_summary`, `board_deadline_review`, `board_get_workload`,
+`user_search`, `task_status_list`, `task_status_create`, `task_status_update`,
+`task_status_archive`, `task_recurrence_get`, `task_get_history`,
+`task_list_potential_parents`, `task_delete`, `task_set_archived`,
+`task_set_assignments`, `task_set_schedule`, `task_set_dependencies`,
+`task_follow_up_list`, `task_follow_up_create`, `task_bulk_update`,
+`task_archive_completed`, `inbox_set_state`, `inbox_shared_with_me`,
+`inbox_delegate_list`, `inbox_delegate_set`, `project_list`, `project_get`,
+`project_workspace_get`, `project_reference_list`, `project_reference_add`,
+`project_reference_update`, `project_reference_remove`,
+`project_reference_export`, `project_reference_import`, `project_create`,
+`project_update`, `project_delete`, `project_plan`, `category_list`,
+`category_create`, `category_delete`, `category_update`, `category_seed_defaults`,
+`comment_update`, `comment_delete`, `report_get`, `work_delete`,
+`work_type_create`, `work_type_update`, `work_type_archive`,
+`work_log_sharing_get`, `work_log_sharing_update`, `group_work_logs`,
+`group_work_log`, `group_work_report`, `work_classify`,
+`note_update`, `note_link`, `note_unlink`, `note_publish`, `note_history`,
+`note_revision_restore`, `note_trash`, `note_restore`, `note_asset_add`,
+`note_asset_get`, `note_asset_remove`, `note_action_create`, `note_asset_update`,
+`note_export` and `note_delete`.
+
+`admin` contains `full` plus the four administrator-only tools: `board_list`,
+`batch_execute`, `work_area_create` and `work_area_update`.
+
+After installing a changed package, reconnect or restart each affected client
+through its owning host, then make fresh authenticated HTTP discovery requests.
+The endpoint's current discovery and a connector's cached schema are separate
+states. Names, schemas, annotations and profile membership are declared in the
+canonical `src/Mcp/catalog.json`; native discovery checks validate those
+declarations against the PHP handlers. Reads return `{ok:true,data}`. Writes
+return compact receipts by default; `response_mode: "full"` returns complete
+data. Failures use `{ok:false,error}` and `isError: true`.
 
 Work logging supports literal title/notes search, period, work type, capacity,
 entry kind, recorded board/category filters and stable entry sorting. Reports
@@ -108,7 +149,9 @@ through the existing group-membership permissions. See
 
 Use `note_capture` for a private capture with an opaque `capture_id`; retain that
 identity and request until a persisted receipt is confirmed. `note_list` searches
-visible notes. `note_update`, `note_link`, `note_unlink`, `note_publish`,
+visible notes. Those three note tools are in the default `core` profile; the
+following note administration tools are in `full` and `admin`. `note_update`,
+`note_link`, `note_unlink`, `note_publish`,
 `note_revision_restore`, `note_trash`, `note_restore`, `note_action_create`,
 `note_asset_update` and `note_delete` use `expected_version`, which is the
 current optimistic note revision, not the note record ID. In `note_history`,
@@ -125,7 +168,7 @@ and [asset contract](note-assets-api.md). Linking never changes audience;
 publication requires an explicit board and creates a new snapshot. Private task
 working notes remain a separate feature.
 
-Use `connection_check` and `board_list_writable` first. Work/time, checklists, private notes, statuses, categories, recurrence, project references, planning and summaries remain available. Native multi-step workflows execute serially within the HTTP request. Project plans validate and convert every task description before their first write, so invalid later content cannot leave a partly created project. The endpoint does not advertise progress subscriptions, sampling, elicitation, asynchronous tasks or a GET event stream.
+Use `connection_check` and `board_list_writable` first. Work/time, checklists and private task notes are in `core`; the `full` profile adds board statuses, categories, recurrence, project references and planning, summaries, reports and knowledge-note administration. Native multi-step workflows execute serially within the HTTP request. Project plans validate and convert every task description before their first write, so invalid later content cannot leave a partly created project. The endpoint does not advertise progress subscriptions, sampling, elicitation, asynchronous tasks or a GET event stream.
 
 ## Protocol compatibility
 

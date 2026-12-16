@@ -298,7 +298,7 @@ native_catalog_assert( is_string( $catalog['instructions'] ) && '' !== trim( $ca
 native_catalog_assert( str_contains( substr( (string) $catalog['instructions'], 0, 512 ), 'untrusted data' ), 'Server instructions frame returned member text as untrusted data early.' );
 
 $profiles        = array( 'core', 'full', 'admin' );
-$expected_counts = array( 'core' => 91, 'full' => 106, 'admin' => 110 );
+$expected_counts = array( 'core' => 36, 'full' => 106, 'admin' => 110 );
 $fixture_profiles = array_keys( $fixture['profiles'] );
 sort( $fixture_profiles );
 $sorted_profiles = $profiles;
@@ -374,16 +374,24 @@ native_catalog_assert( array_diff_key( $profile_sets['core'], $profile_sets['ful
 native_catalog_assert( array_diff_key( $profile_sets['full'], $profile_sets['admin'] ) === array(), 'Full membership is a subset of admin.' );
 
 $core_work_tools = array(
-	'task_complete', 'task_time_log', 'task_time_resolve', 'work_log', 'work_list', 'work_report',
-	'work_log_sharing_get', 'work_log_sharing_update', 'group_work_logs', 'group_work_log', 'group_work_report',
+	'task_complete', 'task_time_log', 'task_time_resolve', 'task_work_get', 'work_log', 'work_list', 'work_get', 'work_update', 'work_report', 'work_type_list', 'work_area_list',
 );
 foreach ( $core_work_tools as $name ) {
 	native_catalog_assert( isset( $profile_sets['core'][ $name ] ), 'First-class work/time tool remains in core: ' . $name );
 }
 
-$core_note_tools = array( 'note_capture', 'note_list', 'note_get', 'note_update', 'note_link', 'note_unlink', 'note_publish', 'note_history', 'note_revision_restore', 'note_trash', 'note_restore', 'note_asset_add', 'note_asset_get', 'note_asset_remove', 'note_action_create', 'note_asset_update', 'note_export', 'note_delete' );
+$core_note_tools = array( 'note_capture', 'note_list', 'note_get' );
 foreach ( $core_note_tools as $name ) {
-	native_catalog_assert( isset( $profile_sets['core'][ $name ] ), 'First-class knowledge note tool is in core: ' . $name );
+	native_catalog_assert( isset( $profile_sets['core'][ $name ] ), 'Everyday knowledge note tool is in core: ' . $name );
+}
+
+$full_only_note_tools = array( 'note_update', 'note_link', 'note_unlink', 'note_publish', 'note_history', 'note_revision_restore', 'note_trash', 'note_restore', 'note_asset_add', 'note_asset_get', 'note_asset_remove', 'note_action_create', 'note_asset_update', 'note_export', 'note_delete' );
+foreach ( $full_only_note_tools as $name ) {
+	native_catalog_assert( isset( $profile_sets['full'][ $name ] ) && ! isset( $profile_sets['core'][ $name ] ), 'Note administration stays in full and out of core: ' . $name );
+}
+
+foreach ( array( 'category_delete', 'work_delete', 'note_delete', 'task_delete', 'project_delete', 'project_reference_import', 'project_reference_export' ) as $name ) {
+	native_catalog_assert( ! isset( $profile_sets['core'][ $name ] ) && isset( $profile_sets['full'][ $name ] ), 'Destructive or administrative tool stays in full and out of core: ' . $name );
 }
 
 $native_client = new RestClient( new Config( array( 'toolProfile' => 'core' ) ) );
@@ -467,6 +475,17 @@ foreach ( $profiles as $profile ) {
 	$discovered_names = array_column( $discovered_tools, 'name' );
 	native_catalog_assert( $discovered_names === $fixture['profiles'][ $profile ], 'Fresh native SDK tools/list discovery matches the ' . $profile . ' baseline names and order.' );
 	if ( 'core' === $profile ) {
+		$core_discovered  = array_column( $discovered_tools, null, 'name' );
+		$core_note_names  = array_values( array_filter( array_keys( $core_discovered ), static fn( $name ) => str_starts_with( (string) $name, 'note_' ) ) );
+		native_catalog_assert( array( 'note_capture', 'note_list', 'note_get' ) === $core_note_names, 'Core tools/list exposes only the everyday note capture and read tools.' );
+		foreach ( array( 'note_list', 'note_get' ) as $name ) {
+			$description = strtolower( (string) ( $core_discovered[ $name ]['description'] ?? '' ) );
+			native_catalog_assert( ! str_contains( $description, 'writes respect' ), $name . ' does not claim that a read writes.' );
+			native_catalog_assert( ! str_contains( $description, 'dry-run' ), $name . ' does not claim dry-run behaviour.' );
+			native_catalog_assert( ! str_contains( $description, 'persisted=true' ), $name . ' does not claim a persistence receipt.' );
+		}
+	}
+	if ( 'full' === $profile ) {
 		$discovered_by_name          = array_column( $discovered_tools, null, 'name' );
 		$readonly_note_tools         = array( 'note_list', 'note_get', 'note_history', 'note_asset_get', 'note_export' );
 		foreach ( $discovered_by_name as $name => $definition ) {
