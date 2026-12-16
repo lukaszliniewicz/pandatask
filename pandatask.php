@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Pandatask
  * Description:       Adds a shortcode [task_board board_name="unique_board_id"] to display a task management board.
- * Version:           1.9.9
+ * Version:           1.9.10
  * Requires PHP:      8.2
  * Requires at least: 6.6
  * Author:            Lukasz Liniewicz
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'PANDAT69_VERSION' ) ) {
-	define( 'PANDAT69_VERSION', '1.9.9' );
+	define( 'PANDAT69_VERSION', '1.9.10' );
 }
 
 if ( ! defined( 'PANDAT69_PLUGIN_DIR' ) ) {
