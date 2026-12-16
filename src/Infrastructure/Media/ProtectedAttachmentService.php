@@ -3,12 +3,14 @@
 namespace Pandatask\Infrastructure\Media;
 
 use Pandatask\Application\Security\BoardAccessPolicy;
+use Pandatask\Application\Security\GroupBoardAccess;
 use Pandatask\Application\Security\TaskAccessPolicy;
 use Pandatask\Infrastructure\Persistence\TaskRepository;
 use WP_Error;
 use WP_REST_Request;
 
 require_once __DIR__ . '/ProtectedStorage.php';
+require_once dirname( __DIR__, 2 ) . '/Application/Security/GroupBoardAccess.php';
 
 final class ProtectedAttachmentService {
     const OPTION_PREFIX = 'pandatask_protected_attachment_';
@@ -765,10 +767,23 @@ final class ProtectedAttachmentService {
     private static function viewerCanAccess( $task, $viewer_id ) {
         if ( $viewer_id <= 0 || ! $task ) return false;
         if ( user_can( $viewer_id, 'manage_options' ) ) return true;
-        if ( ! empty( $task->assigned_user_ids ) && in_array( $viewer_id, array_map( 'intval', $task->assigned_user_ids ), true ) ) return true;
-        if ( ! empty( $task->supervisor_user_ids ) && in_array( $viewer_id, array_map( 'intval', $task->supervisor_user_ids ), true ) ) return true;
-        if ( (int) ( $task->creator_id ?? 0 ) === $viewer_id ) return true;
-        return true === ( new BoardAccessPolicy() )->canReadBoard( (string) $task->board_name, $viewer_id );
+		$board_name = (string) ( $task->board_name ?? '' );
+
+		$board_policy = new BoardAccessPolicy();
+		$participant  = ( ! empty( $task->assigned_user_ids ) && in_array( $viewer_id, array_map( 'intval', $task->assigned_user_ids ), true ) )
+			|| ( ! empty( $task->supervisor_user_ids ) && in_array( $viewer_id, array_map( 'intval', $task->supervisor_user_ids ), true ) )
+			|| (int) ( $task->creator_id ?? 0 ) === $viewer_id;
+
+		if ( GroupBoardAccess::group_id_from_board( $board_name ) > 0 ) {
+			if ( true === $board_policy->canReadBoard( $board_name, $viewer_id ) ) {
+				return true;
+			}
+			// A former member loses the participant shortcut while the group
+			// exists; on a deleted group's board the shortcut survives (D24).
+			return $participant && GroupBoardAccess::group_is_deleted( $board_name );
+		}
+
+		return $participant || true === $board_policy->canReadBoard( $board_name, $viewer_id );
     }
 
     private static function signedUrl( $task_id, $viewer_id, $registry ) {

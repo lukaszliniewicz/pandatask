@@ -43,6 +43,13 @@ namespace {
 			return $values;
 		}
 	}
+	if ( ! function_exists( 'groups_get_groups' ) ) {
+		function groups_get_groups( $args = array() ) {
+			$user_id = (int) ( $args['user_id'] ?? 0 );
+			$groups  = ( 7 === $user_id || 0 === $user_id ) ? array( (object) array( 'id' => 10, 'name' => 'Group 10' ) ) : array();
+			return array( 'groups' => $groups, 'total' => count( $groups ) );
+		}
+	}
 	if ( ! function_exists( 'cache_users' ) ) {
 		function cache_users( $user_ids ) {
 			$GLOBALS['calendar_deadline_cached_users'][] = array_values( $user_ids );
@@ -383,7 +390,10 @@ namespace {
 			$board_service,
 			new \stdClass(),
 			new \stdClass(),
-			new class() { public function canManageBoard() { return false; } },
+			new class() {
+				public function canManageBoard() { return false; }
+				public function canReadBoard( $board_name, $user_id = null ) { unset( $board_name, $user_id ); return true; }
+			},
 			new class() {
 				public function canUpdateLoadedTask() { return false; }
 				public function canDeleteLoadedTask() { return false; }
@@ -399,22 +409,22 @@ namespace {
 	$calendar_result = $spy_service->getCalendarTasksForUser( 7, '2026-10-01', '2026-10-10' );
 	$assert_same( array(), $calendar_result, 'The argument-capture fixture returns an empty task collection.' );
 	$assert_same(
-		array( 7, '', 'deadline', 'ASC', 'pending_in-progress', 0, null, false, false, 0, 0, null, array( 'from' => '2026-10-01', 'to' => '2026-10-10' ) ),
+		array( 7, '', 'deadline', 'ASC', 'pending_in-progress', 0, null, false, false, 0, 0, null, array( 'from' => '2026-10-01', 'to' => '2026-10-10' ), null, null, array( 'group_10' ) ),
 		$spy_repository->calls[0] ?? null,
-		'Calendar reads must use the established across-board argument set plus the validated range.'
+		'Calendar reads must use the established across-board argument set plus the validated range and readable group scope.'
 	);
 
 	$spy_repository->calls = array();
 	$GLOBALS['calendar_deadline_transients'] = array();
 	$legacy_spy_service = $make_service( $spy_repository );
 	$legacy_spy_service->getTasksForUserAcrossBoards( 7, '', 'deadline', 'ASC', 'pending_in-progress', 0, null, false, false, 0, 0, null );
-	$assert_same( 12, count( $spy_repository->calls[0] ?? array() ), 'The null/default service path must call the repository with the original argument count.' );
+	$assert_same( 16, count( $spy_repository->calls[0] ?? array() ), 'The null/default service path must pass explicit optional slots and the readable group scope.' );
 	$legacy_call_count = count( $spy_repository->calls );
 	$legacy_spy_service->getTasksForUserAcrossBoards( 7, '', 'deadline', 'ASC', 'pending_in-progress', 0, null, false, false, 0, 0, null, null );
 	$assert_same( $legacy_call_count, count( $spy_repository->calls ), 'An explicit null range must share the original service cache entry.' );
 	$GLOBALS['calendar_deadline_transients'] = array();
 	$legacy_spy_service->getTasksForUserAcrossBoards( 7, '', 'deadline', 'ASC', 'pending_in-progress', 0, null, false, false, 0, 0, null, null );
-	$assert_same( 12, count( $spy_repository->calls[1] ?? array() ), 'An explicit null range must retain the original service-to-repository argument count on a cache miss.' );
+	$assert_same( 16, count( $spy_repository->calls[1] ?? array() ), 'An explicit null range must retain the service-to-repository argument count on a cache miss.' );
 
 	$spy_repository->calls = array();
 	$GLOBALS['calendar_deadline_transients'] = array();

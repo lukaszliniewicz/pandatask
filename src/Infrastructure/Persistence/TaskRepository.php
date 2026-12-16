@@ -2,6 +2,9 @@
 
 namespace Pandatask\Infrastructure\Persistence;
 
+require_once __DIR__ . '/../../Application/Security/GroupBoardAccess.php';
+
+use Pandatask\Application\Security\GroupBoardAccess;
 use Pandatask\Domain\Task\TaskGraph;
 
 final class TaskRepository {
@@ -764,9 +767,10 @@ final class TaskRepository {
 	 * @param mixed $deadline_range Optional half-open deadline range.
 	 * @param mixed $cursor Optional decoded cursor paging shape.
 	 * @param mixed $overlap_range Optional from/to date overlap range.
+	 * @param mixed $readable_group_boards Readable group board names, or null when unrestricted.
 	 * @return array
 	 */
-	public function findForUserAcrossBoards( $user_id, $search = '', $sort_by = 'name', $sort_order = 'ASC', $status_filter = '', $archived = 0, $project_filter = null, $private_only = false, $include_templates = true, $limit = 0, $offset = 0, $assignee_id = null, $deadline_range = null, $cursor = null, $overlap_range = null ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve this existing public repository API.
+	public function findForUserAcrossBoards( $user_id, $search = '', $sort_by = 'name', $sort_order = 'ASC', $status_filter = '', $archived = 0, $project_filter = null, $private_only = false, $include_templates = true, $limit = 0, $offset = 0, $assignee_id = null, $deadline_range = null, $cursor = null, $overlap_range = null, $readable_group_boards = null ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve this existing public repository API.
 		$normalized_deadline_range = null;
 		if ( null !== $deadline_range ) {
 			$normalized_deadline_range = self::normalize_deadline_range( $deadline_range );
@@ -808,6 +812,31 @@ final class TaskRepository {
         // Inbox is a separate personal workflow surface. Items remain normal tasks,
         // but do not duplicate themselves in the ordinary actionable Tasks view.
         $sql .= ' AND t.inbox_state IS NULL';
+
+		if ( null !== $readable_group_boards ) {
+			$readable_group_boards = array_values(
+				array_unique(
+					array_filter(
+						array_map( 'sanitize_key', (array) $readable_group_boards ),
+						static function ( $board_name ) {
+							return 1 === preg_match( '/^group_[0-9]+$/', (string) $board_name );
+						}
+					)
+				)
+			);
+
+			$group_allowed = "SUBSTR(LOWER(t.board_name), 1, 6) <> 'group_'";
+			$deleted_group = GroupBoardAccess::deleted_group_board_sql( 't.board_name' );
+			if ( '' !== $deleted_group ) {
+				$group_allowed = "({$group_allowed} OR {$deleted_group})";
+			}
+			if ( ! empty( $readable_group_boards ) ) {
+				$group_allowed .= ' OR t.board_name IN (' . implode( ', ', array_fill( 0, count( $readable_group_boards ), '%s' ) ) . ')';
+				$sql           .= $wpdb->prepare( ' AND (' . $group_allowed . ')', ...$readable_group_boards ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Predicate is built from fixed SQL and bound board names.
+			} else {
+				$sql .= ' AND (' . $group_allowed . ')';
+			}
+		}
 
         if ( null !== $assignee_id ) {
             $sql .= $wpdb->prepare(
@@ -900,6 +929,74 @@ final class TaskRepository {
 
         return $results;
     }
+
+	/**
+	 * Open active tasks assigned to one person on a board, capped for a notice.
+	 *
+	 * @param string $board_name Board name.
+	 * @param int    $user_id    Assignee user ID.
+	 * @param int    $limit      Maximum rows.
+	 * @return array<int,object>
+	 */
+	public function findOpenAssignedTasksOnBoard( $board_name, $user_id, $limit = 20 ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing camelCase repository API.
+		global $wpdb;
+		$prefix            = DatabaseContext::getDbPrefix();
+		$tasks_table       = $prefix . 'tasks';
+		$assignments_table = $prefix . 'assignments';
+		$limit             = max( 1, min( 100, (int) $limit ) );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom-table lookup with a bounded read and bound values.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT t.id, t.name
+				 FROM {$tasks_table} t
+				 INNER JOIN {$assignments_table} a ON a.task_id = t.id
+				 WHERE t.board_name = %s
+				   AND a.user_id = %d
+				   AND (a.role = 'assignee' OR a.role IS NULL)
+				   AND t.status <> 'done'
+				   AND t.archived = 0
+				 GROUP BY t.id, t.name
+				 ORDER BY t.name ASC, t.id ASC
+				 LIMIT %d",
+				(string) $board_name,
+				(int) $user_id,
+				$limit
+			)
+		);
+		// phpcs:enable
+		return array_values( array_filter( (array) $rows, 'is_object' ) );
+	}
+
+	/**
+	 * Count all open active tasks assigned to one person on a board.
+	 *
+	 * @param string $board_name Board name.
+	 * @param int    $user_id    Assignee user ID.
+	 * @return int
+	 */
+	public function countOpenAssignedTasksOnBoard( $board_name, $user_id ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the existing camelCase repository API.
+		global $wpdb;
+		$prefix            = DatabaseContext::getDbPrefix();
+		$tasks_table       = $prefix . 'tasks';
+		$assignments_table = $prefix . 'assignments';
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom-table count with bound values.
+		$count = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(DISTINCT t.id)
+				 FROM {$tasks_table} t
+				 INNER JOIN {$assignments_table} a ON a.task_id = t.id
+				 WHERE t.board_name = %s
+				   AND a.user_id = %d
+				   AND (a.role = 'assignee' OR a.role IS NULL)
+				   AND t.status <> 'done'
+				   AND t.archived = 0",
+				(string) $board_name,
+				(int) $user_id
+			)
+		);
+		// phpcs:enable
+		return $count;
+	}
 
 	/**
 	 * Normalize and strictly validate a calendar deadline window.
@@ -1014,11 +1111,19 @@ final class TaskRepository {
 
         if ( null !== $readable_board_names ) {
             $readable_board_names = array_values( array_unique( array_filter( array_map( 'sanitize_key', (array) $readable_board_names ) ) ) );
-            $visibility_clauses = array(
-                't.creator_id = %d',
-                "EXISTS (SELECT 1 FROM {$assignments_table} visibility_assignment WHERE visibility_assignment.task_id = t.id AND visibility_assignment.user_id = %d)",
-            );
-            $visibility_params = array( $user_id, $user_id );
+			// Direct participation shortcuts apply to group boards only while
+			// the board is readable, except tasks on a deleted group's board
+			// where the shortcut survives (D24, P04-05).
+			$participation_board = "SUBSTR(LOWER(t.board_name), 1, 6) <> 'group_'";
+			$deleted_group       = GroupBoardAccess::deleted_group_board_sql( 't.board_name' );
+			if ( '' !== $deleted_group ) {
+				$participation_board = "({$participation_board} OR {$deleted_group})";
+			}
+			$visibility_clauses = array(
+				"((t.creator_id = %d OR EXISTS (SELECT 1 FROM {$assignments_table} visibility_assignment WHERE visibility_assignment.task_id = t.id AND visibility_assignment.user_id = %d)) AND {$participation_board})",
+			);
+
+			$visibility_params = array( $user_id, $user_id );
 
             if ( ! empty( $readable_board_names ) ) {
                 $visibility_clauses[] = 't.board_name IN (' . implode( ', ', array_fill( 0, count( $readable_board_names ), '%s' ) ) . ')';

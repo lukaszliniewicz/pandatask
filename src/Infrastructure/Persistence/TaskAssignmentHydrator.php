@@ -44,15 +44,23 @@ final class TaskAssignmentHydrator {
 		$hydrated_users = array();
 
 		foreach ( $tasks as $task ) {
-			$task->category_name                                    = $task->category_name ?? null;
-			$task_assignments                                       = $assignments_by_task[ (int) $task->id ] ?? array();
+			$board_name = (string) ( $task->board_name ?? '' );
+			$group_id   = preg_match( '/^group_(\d+)$/i', $board_name, $matches ) ? (int) $matches[1] : 0;
+
+			$task->category_name = $task->category_name ?? null;
+
+			$task_assignments = $assignments_by_task[ (int) $task->id ] ?? array();
+
 			list( $task->assigned_users, $task->assigned_user_ids ) = $this->hydrate_users(
 				$task_assignments['assignee'] ?? array(),
-				$hydrated_users
+				$hydrated_users,
+				$group_id
 			);
+
 			list( $task->supervisor_users, $task->supervisor_user_ids ) = $this->hydrate_users(
 				$task_assignments['supervisor'] ?? array(),
-				$hydrated_users
+				$hydrated_users,
+				$group_id
 			);
 		}
 	}
@@ -60,18 +68,21 @@ final class TaskAssignmentHydrator {
 	/**
 	 * Resolve distinct user IDs, omitting users WordPress cannot find.
 	 *
-	 * @param array<int,int>    $user_ids       User IDs in assignment order.
-	 * @param array<int,object> $hydrated_users Users resolved in this collection.
+	 * @param array<int,int>       $user_ids       User IDs in assignment order.
+	 * @param array<string,object> $hydrated_users Users resolved in this collection, keyed by group and user.
+	 * @param int                  $group_id       Group board ID, or 0 for another board.
 	 * @return array{0: array<int,object>, 1: array<int,string>} Users and string IDs.
 	 */
-	private function hydrate_users( array $user_ids, array &$hydrated_users ): array {
+	private function hydrate_users( array $user_ids, array &$hydrated_users, int $group_id = 0 ): array {
 		$raw_user_ids   = array_values( array_unique( array_filter( array_map( 'absint', $user_ids ) ) ) );
 		$users          = array();
 		$final_user_ids = array();
 
 		foreach ( $raw_user_ids as $user_id ) {
-			if ( isset( $hydrated_users[ $user_id ] ) ) {
-				$users[]          = $hydrated_users[ $user_id ];
+			$cache_key = $group_id . ':' . $user_id;
+
+			if ( isset( $hydrated_users[ $cache_key ] ) ) {
+				$users[]          = $hydrated_users[ $cache_key ];
 				$final_user_ids[] = (string) $user_id;
 				continue;
 			}
@@ -82,20 +93,26 @@ final class TaskAssignmentHydrator {
 				continue;
 			}
 
-			$hydrated_user              = (object) array(
-				'id'     => (string) $user_id,
-				'name'   => $user_data->display_name,
-				'avatar' => get_avatar_url(
+			$left_group = $group_id > 0
+				&& function_exists( 'groups_is_user_member' )
+				&& ! groups_is_user_member( $user_id, $group_id );
+
+			$hydrated_user = (object) array(
+				'id'         => (string) $user_id,
+				'name'       => $user_data->display_name,
+				'avatar'     => get_avatar_url(
 					$user_id,
 					array(
 						'size'    => 24,
 						'default' => 'mystery',
 					)
 				),
+				'left_group' => $left_group,
 			);
-			$hydrated_users[ $user_id ] = $hydrated_user;
-			$users[]                    = $hydrated_user;
-			$final_user_ids[]           = (string) $user_id;
+
+			$hydrated_users[ $cache_key ] = $hydrated_user;
+			$users[]                      = $hydrated_user;
+			$final_user_ids[]             = (string) $user_id;
 		}
 
 		return array( $users, $final_user_ids );

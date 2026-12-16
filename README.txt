@@ -63,6 +63,7 @@ When BuddyPress is active, boards can be attached to BuddyPress groups (with per
 *   WordPress 6.6 or higher (tested up to 7.0)
 *   PHP 8.2 or higher
 *   BuddyPress (optional – required for group boards, profile tab, and BP notifications)
+*   Single-site installation; on a multisite network, activate Pandatask per site (each site keeps its own data, and account deletion and uninstall cover the current site only)
 
 == Installation ==
 
@@ -100,6 +101,10 @@ Custom task-state and category colors are preserved. Authored Mermaid diagrams r
 
 Yes. When BuddyPress is active with the Groups component, the plugin adds configurable Tasks and Bug Tracker tabs to groups, a My Tasks tab to user profiles, and BuddyPress notifications.
 
+= Does Pandatask work on WordPress multisite? =
+
+Pandatask works on single sites and can be activated per site on a multisite network; network activation is refused. Each site keeps its own boards, tasks, notes, settings and data, and account deletion and uninstall cover the current site only.
+
 = Is there a REST API? =
 
 Yes. All operations are available via the `pandatask/v1` REST API, including a batch endpoint for executing multiple actions in one request. See `API_REFERENCE.md` for details.
@@ -119,6 +124,8 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 * In public groups, the activity card says only that there is new activity in the group's tasks; private and hidden groups keep the task names. Existing cards in public groups are refreshed once.
 * A new AI connections setting chooses whether new OAuth connections ask for read and write tasks or everything the account may do. New installations start with read and write; existing installations keep everything they were granted.
 * MCP clients now see 36 tools by default in the core profile: everyday board, task, comment, checklist, private task note, time, work log, Inbox and note capture and read tools. The full member profile (106 tools) and administrator profile (110 tools) remain available: set PANDATASK_MCP_TOOL_PROFILE to full or admin in wp-config.php, then reconnect the client.
+* Members who leave, are removed from or are banned from a group lose access to that group's tasks. Their history and authorship stay, and group admins are told about open tasks still assigned to them.
+* Pandatask is single-site: network activation is refused with a message to activate it per site. Each site keeps its own data, and account deletion and uninstall cover the current site only.
 
 = 1.9.9 =
 * Pandatask themes its boards and dialogs with its own colours on any theme. The board header offers System, Light and Dark.

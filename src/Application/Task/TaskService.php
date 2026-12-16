@@ -5,6 +5,7 @@ namespace Pandatask\Application\Task;
 use Pandatask\Application\Board\BoardService;
 use Pandatask\Application\Comment\CommentService;
 use Pandatask\Application\Security\BoardAccessPolicy;
+use Pandatask\Application\Security\GroupBoardAccess;
 use Pandatask\Application\Security\TaskAccessPolicy;
 use Pandatask\Domain\Task\TaskChecklist;
 use Pandatask\Infrastructure\Persistence\DatabaseContext;
@@ -12,6 +13,8 @@ use Pandatask\Infrastructure\Media\ProtectedAttachmentService;
 use Pandatask\Infrastructure\Notifications\TaskBoardUrlResolver;
 use Pandatask\Infrastructure\Persistence\TaskRepository;
 use WP_Error;
+
+require_once __DIR__ . '/../Security/GroupBoardAccess.php';
 
 /**
  * Coordinates task reads and viewer-specific projections.
@@ -364,8 +367,9 @@ final class TaskService implements TaskAuthorizationReader {
 			}
 		}
 
-		$version    = DatabaseContext::getUserCacheVersion( $user_id );
-		$cache_args = func_get_args();
+		$version         = DatabaseContext::getUserCacheVersion( $user_id );
+		$membership_hash = GroupBoardAccess::membership_set_hash( $user_id );
+		$cache_args      = func_get_args();
 		if ( count( $cache_args ) > 12 && null !== $normalized_deadline_range ) {
 			$cache_args[12] = $normalized_deadline_range;
 		}
@@ -375,28 +379,23 @@ final class TaskService implements TaskAuthorizationReader {
 		}
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Preserve the existing argument-keyed transient format.
 		$args_key      = md5( serialize( $cache_args ) );
-        $transient_key = "pandat69_user_tasks_{$user_id}_{$version}_{$args_key}";
-        $cached_tasks  = get_transient( $transient_key );
+		$transient_key = "pandat69_user_tasks_{$user_id}_{$version}_{$membership_hash}_{$args_key}";
+		$cached_tasks  = get_transient( $transient_key );
 
-        if ( false !== $cached_tasks ) {
-            return $this->decorateWorkspaceTasksForViewer( $cached_tasks );
-        }
-
-		$repository_args = array( $user_id, $search, $sort_by, $sort_order, $status_filter, $archived, $project_filter, $private_only, $include_templates, $limit, $offset, $assignee_id );
-		if ( null !== $normalized_deadline_range || null !== $cursor || null !== $overlap_range ) {
-			$repository_args[] = $normalized_deadline_range;
-			if ( null !== $cursor || null !== $overlap_range ) {
-				$repository_args[] = $cursor;
-				if ( null !== $overlap_range ) {
-					$repository_args[] = $overlap_range;
-				}
-			}
+		if ( false !== $cached_tasks ) {
+			return $this->decorateWorkspaceTasksForViewer( $cached_tasks );
 		}
-		$tasks = $this->repository->findForUserAcrossBoards( ...$repository_args );
-        set_transient( $transient_key, $tasks, HOUR_IN_SECONDS );
 
-        return $this->decorateWorkspaceTasksForViewer( $tasks );
-    }
+		$readable_group_boards = GroupBoardAccess::user_can_read_all_group_boards( $user_id )
+			? null
+			: GroupBoardAccess::readable_group_board_names( $user_id );
+
+		$repository_args = array( $user_id, $search, $sort_by, $sort_order, $status_filter, $archived, $project_filter, $private_only, $include_templates, $limit, $offset, $assignee_id, $normalized_deadline_range, $cursor, $overlap_range, $readable_group_boards );
+		$tasks           = $this->repository->findForUserAcrossBoards( ...$repository_args );
+		set_transient( $transient_key, $tasks, HOUR_IN_SECONDS );
+
+		return $this->decorateWorkspaceTasksForViewer( $tasks );
+	}
 
 	/**
 	 * Fetch the current user's tasks in a half-open calendar deadline window.
@@ -529,10 +528,18 @@ final class TaskService implements TaskAuthorizationReader {
             foreach ( (array) $this->board_service->getAllBoardNames() as $board ) {
                 $board_name = sanitize_key( is_object( $board ) ? ( $board->id ?? '' ) : $board );
 
-                if ( '' !== $board_name && true === $this->board_access_policy->canReadBoard( $board_name, $user_id ) ) {
-                    $readable_board_names[] = $board_name;
-                }
+				if ( '' === $board_name || GroupBoardAccess::group_id_from_board( $board_name ) > 0 ) {
+					continue;
+				}
+
+				if ( true === $this->board_access_policy->canReadBoard( $board_name, $user_id ) ) {
+					$readable_board_names[] = $board_name;
+				}
             }
+
+			foreach ( GroupBoardAccess::readable_group_board_names( $user_id ) as $group_board ) {
+				$readable_board_names[] = $group_board;
+			}
 
             $readable_board_names = array_values( array_unique( $readable_board_names ) );
         }
@@ -605,8 +612,9 @@ final class TaskService implements TaskAuthorizationReader {
         if ( method_exists( $this->repository, 'refreshDependencies' ) ) {
             $this->repository->refreshDependencies( array( $task ) );
         }
-        $this->decoratePredecessorsForViewer( array( $task ), get_current_user_id() );
-        $this->decorateChecklistForViewer( $task, true );
+		$this->decoratePredecessorsForViewer( array( $task ), get_current_user_id() );
+		$this->decorateGroupMembershipForViewer( $task );
+		$this->decorateChecklistForViewer( $task, true );
         $task->board_display_name = $this->board_service->getBoardDisplayName( $task->board_name );
         $task->frontend_url = TaskBoardUrlResolver::resolve( $task->board_name ?? '', (int) ( $task->id ?? 0 ) );
         $task->comments = $this->comment_service->getComments( $task->id, $task );
@@ -633,6 +641,7 @@ final class TaskService implements TaskAuthorizationReader {
 
             $task->board_display_name = $display_names[ $task->board_name ];
             $task->frontend_url = TaskBoardUrlResolver::resolve( $task->board_name ?? '', (int) ( $task->id ?? 0 ) );
+			$this->decorateGroupMembershipForViewer( $task );
             $this->decorateChecklistForViewer( $task, false );
 			$this->decorateTaskEditabilityForViewer( $task, get_current_user_id(), $board_manage_cache );
         }
@@ -690,6 +699,43 @@ final class TaskService implements TaskAuthorizationReader {
 
 		$task->can_edit   = true === $policy->canUpdateLoadedTask( $task, $viewer_id, $board_manage_cache[ $board_name ] );
 		$task->can_delete = true === $policy->canDeleteLoadedTask( $task, $viewer_id, $board_manage_cache[ $board_name ] );
+	}
+
+	/**
+	 * Mark assigned and supervising users who are no longer group members.
+	 *
+	 * Derived at read time from current membership on cloned user
+	 * projections, so cached task rows refresh and people who left before
+	 * this release are covered too (D24, P04-05).
+	 *
+	 * @param object $task Task response clone.
+	 * @return void
+	 */
+	private function decorateGroupMembershipForViewer( $task ) {
+		$board_name = (string) ( $task->board_name ?? '' );
+		$group_id   = preg_match( '/^group_(\d+)$/i', $board_name, $matches ) ? (int) $matches[1] : 0;
+		foreach ( array( 'assigned_users', 'supervisor_users' ) as $property ) {
+			if ( ! isset( $task->{$property} ) || ! is_array( $task->{$property} ) ) {
+				continue;
+			}
+			$users = array();
+			foreach ( $task->{$property} as $user ) {
+				if ( ! is_object( $user ) ) {
+					$users[] = $user;
+					continue;
+				}
+				$copy = clone $user;
+
+				$user_id = (int) ( $copy->id ?? 0 );
+
+				$copy->left_group = $group_id > 0
+					&& $user_id > 0
+					&& function_exists( 'groups_is_user_member' )
+					&& ! groups_is_user_member( $user_id, $group_id );
+				$users[]          = $copy;
+			}
+			$task->{$property} = $users;
+		}
 	}
 
     private function decorateStatusDefinitionForViewer( $task ) {

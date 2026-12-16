@@ -1,6 +1,7 @@
 <?php
 namespace Pandatask\Infrastructure\Notifications;
 
+use Pandatask\Application\Security\TaskAccessPolicy;
 use Pandatask\Application\Task\TaskDescriptionService;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -65,6 +66,21 @@ class BuddyPressNotifier {
 
         // Get the relevant action - use component_action_name if available, otherwise fallback to $action
         $notification_action = !empty($component_action_name) ? $component_action_name : $action;
+
+		// Existing task notifications are redacted once their owner loses read access.
+		if ( self::is_task_notification_action( $notification_action ) ) {
+			$owner_id = self::notification_owner_id( $notification_id );
+			if ( $owner_id < 0 || ( $owner_id > 0 && ! self::notification_owner_can_read_task( $item_id, $owner_id ) ) ) {
+				$redacted_text = __( 'This task notification is no longer available.', 'pandatask' );
+				if ( 'string' === $format ) {
+					return esc_html( $redacted_text );
+				}
+				return array(
+					'text' => $redacted_text,
+					'link' => '',
+				);
+			}
+		}
 
         // Handle different notification types
         switch ($notification_action) {
@@ -288,6 +304,57 @@ class BuddyPressNotifier {
 
 				break;
 
+			case 'group_member_open_tasks':
+				$group_id  = (int) $item_id;
+				$member_id = (int) $secondary_item_id;
+				$notice    = null;
+				if ( $notification_id > 0 && function_exists( 'bp_notifications_get_meta' ) ) {
+					$encoded = bp_notifications_get_meta( $notification_id, 'pandat69_group_member_open_tasks', true );
+					if ( is_string( $encoded ) && '' !== $encoded ) {
+						$decoded = json_decode( $encoded, true );
+						if ( is_array( $decoded ) ) {
+							$notice = $decoded;
+						}
+					}
+				}
+				if ( ! is_array( $notice ) ) {
+					$notice = ( new \Pandatask\Application\Notification\GroupMemberTaskNoticeService() )->build_notice( $group_id, $member_id );
+				}
+				if ( ! is_array( $notice ) ) {
+					return $action;
+				}
+
+				$member_name = (string) ( $notice['member_name'] ?? __( 'A member', 'pandatask' ) );
+				$group_name  = (string) ( $notice['group_name'] ?? __( 'the group', 'pandatask' ) );
+				$total       = max( 1, (int) ( $notice['total'] ?? 1 ) );
+				$remaining   = max( 0, (int) ( $notice['remaining'] ?? 0 ) );
+				$task_names  = array();
+				foreach ( (array) ( $notice['tasks'] ?? array() ) as $task ) {
+					$task_name = (string) ( $task['name'] ?? '' );
+					if ( '' !== $task_name ) {
+						$task_names[] = $task_name;
+					}
+				}
+				$task_text = implode( ', ', $task_names );
+
+				/* translators: 1: Member display name, 2: Group name, 3: Number of open tasks, 4: Task names. */
+				$title_format = _n(
+					'%1$s is no longer a member of %2$s and still has %3$d open task assigned: %4$s',
+					'%1$s is no longer a member of %2$s and still has %3$d open tasks assigned: %4$s',
+					$total,
+					'pandatask'
+				);
+				$title        = sprintf( $title_format, $member_name, $group_name, $total, $task_text );
+				if ( $remaining > 0 ) {
+					/* translators: %d: Number of open tasks not listed. */
+					$title .= ' ' . sprintf( __( 'and %d more', 'pandatask' ), $remaining );
+				}
+
+				$link = ! empty( $notice['board_url'] )
+					? (string) $notice['board_url']
+					: self::get_task_board_url( 'group_' . $group_id, 0 );
+				break;
+
             default:
                 return $action;
         }
@@ -313,6 +380,95 @@ class BuddyPressNotifier {
             );
         }
     }
+
+	/**
+	 * Notification actions whose item_id is a task ID.
+	 *
+	 * @param string $action Notification action.
+	 * @return bool
+	 */
+	private static function is_task_notification_action( $action ) {
+		return in_array(
+			(string) $action,
+			array(
+				'task_assignment',
+				'task_comment',
+				'task_mention',
+				'task_description_mention',
+				'task_deadline',
+				'task_supervision',
+				'task_assignment_and_supervision',
+			),
+			true
+		);
+	}
+
+	/**
+	 * Resolve the notification owner ID.
+	 *
+	 * Returns 0 when no owner context is available (legacy isolated harnesses),
+	 * and -1 when BuddyPress record lookup is available but the record is missing.
+	 *
+	 * @param int $notification_id Notification ID.
+	 * @return int
+	 */
+	private static function notification_owner_id( $notification_id ) {
+		$notification_id = (int) $notification_id;
+		if ( $notification_id <= 0 ) {
+			if ( function_exists( 'bp_displayed_user_id' ) && bp_displayed_user_id() ) {
+				return (int) bp_displayed_user_id();
+			}
+			if ( function_exists( 'get_current_user_id' ) ) {
+				return (int) get_current_user_id();
+			}
+			return 0;
+		}
+
+		$notification_class = '\\BP_Notifications_Notification';
+		if ( class_exists( $notification_class ) ) {
+			try {
+				$rows = call_user_func(
+					array( $notification_class, 'get' ),
+					array(
+						'id'       => $notification_id,
+						// BuddyPress defaults is_new to true, which would miss read notifications.
+						'is_new'   => 'both',
+						'per_page' => 1,
+					)
+				);
+			} catch ( \Throwable $error ) {
+				unset( $error );
+				return -1;
+			}
+
+			foreach ( (array) $rows as $row ) {
+				if ( isset( $row->user_id ) ) {
+					return (int) $row->user_id;
+				}
+			}
+			return -1;
+		}
+
+		if ( function_exists( 'bp_displayed_user_id' ) && bp_displayed_user_id() ) {
+			return (int) bp_displayed_user_id();
+		}
+		if ( function_exists( 'get_current_user_id' ) ) {
+			return (int) get_current_user_id();
+		}
+		return 0;
+	}
+
+	/**
+	 * Whether a notification owner may still read the task.
+	 *
+	 * @param int $task_id Task ID.
+	 * @param int $owner_id Notification owner user ID.
+	 * @return bool
+	 */
+	private static function notification_owner_can_read_task( $task_id, $owner_id ) {
+		$policy = new TaskAccessPolicy();
+		return true === $policy->canReadTask( (int) $task_id, (int) $owner_id );
+	}
 
     /**
      * Process notification parameters and mark as read if needed
@@ -440,6 +596,36 @@ class BuddyPressNotifier {
 
         return $notification_id;
     }
+
+	/**
+	 * Notify a group administrator that a departing member still has open assigned tasks.
+	 *
+	 * @param int                 $admin_user_id Administrator user ID.
+	 * @param array<string,mixed> $notice Notice payload from GroupMemberTaskNoticeService.
+	 * @return bool|int False on failure, notification ID on success.
+	 */
+	public static function add_group_member_open_tasks_notification( $admin_user_id, array $notice ) {
+		if ( ! self::is_bp_notifications_active() ) {
+			return false;
+		}
+
+		$notification_id = bp_notifications_add_notification(
+			array(
+				'user_id'           => (int) $admin_user_id,
+				'item_id'           => (int) ( $notice['group_id'] ?? 0 ),
+				'secondary_item_id' => (int) ( $notice['member_id'] ?? 0 ),
+				'component_name'    => 'pandatask',
+				'component_action'  => 'group_member_open_tasks',
+				'date_notified'     => bp_core_current_time(),
+				'is_new'            => 1,
+			)
+		);
+		if ( $notification_id && function_exists( 'bp_notifications_update_meta' ) ) {
+			bp_notifications_update_meta( $notification_id, 'pandat69_group_member_open_tasks', wp_json_encode( $notice ) );
+		}
+
+		return $notification_id;
+	}
 
     /**
      * Helper function to get a URL for the task board

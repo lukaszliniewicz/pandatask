@@ -5,6 +5,7 @@ namespace Pandatask\Application\Task;
 use DateTimeImmutable;
 use Exception;
 use Throwable;
+use Pandatask\Application\Security\TaskAccessPolicy;
 use Pandatask\Infrastructure\Notifications\EmailNotifier;
 use Pandatask\Infrastructure\Persistence\DatabaseContext;
 use Pandatask\Infrastructure\Persistence\TaskChangeBufferRepository;
@@ -24,11 +25,27 @@ final class TaskHistoryBufferService {
 
     private $task_repository;
 
-    public function __construct( $repository = null, $history_service = null, $task_repository = null ) {
-        $this->repository = $repository ?: new TaskChangeBufferRepository();
-        $this->history_service = $history_service ?: new HistoryService();
-        $this->task_repository = $task_repository ?: new TaskRepository();
-    }
+	/**
+	 * Task read policy used to filter update notification recipients.
+	 *
+	 * @var TaskAccessPolicy|null
+	 */
+	private $task_access_policy;
+
+	/**
+	 * Construct the buffer service.
+	 *
+	 * @param object|null           $repository         Buffer repository.
+	 * @param object|null           $history_service    History service.
+	 * @param object|null           $task_repository    Task repository.
+	 * @param TaskAccessPolicy|null $task_access_policy Task read policy.
+	 */
+	public function __construct( $repository = null, $history_service = null, $task_repository = null, $task_access_policy = null ) {
+		$this->repository         = null !== $repository ? $repository : new TaskChangeBufferRepository();
+		$this->history_service    = null !== $history_service ? $history_service : new HistoryService();
+		$this->task_repository    = null !== $task_repository ? $task_repository : new TaskRepository();
+		$this->task_access_policy = $task_access_policy;
+	}
 
     /**
      * Must be called inside the same database transaction as the task change.
@@ -357,9 +374,20 @@ final class TaskHistoryBufferService {
 		$creator_id     = (int) ( $task->creator_id ?? 0 );
 		$recipients     = array_merge( $assignee_ids, $supervisor_ids, $creator_id > 0 ? array( $creator_id ) : array() );
 		$recipients     = array_values( array_unique( array_diff( $recipients, array( (int) $actor_id ) ) ) );
+		if ( ! empty( $recipients ) ) {
+			$task_access_policy = null !== $this->task_access_policy ? $this->task_access_policy : new TaskAccessPolicy();
+			$recipients         = array_values(
+				array_filter(
+					$recipients,
+					static function ( $recipient_id ) use ( $task, $task_access_policy ) {
+						return true === $task_access_policy->canReadTask( (int) $task->id, (int) $recipient_id );
+					}
+				)
+			);
+		}
 
-        if ( ! empty( $recipients ) ) {
-            EmailNotifier::send_aggregated_update_notification( $task->id, $recipients, $actor_id, $log_changes, $comment, $task );
-        }
+		if ( ! empty( $recipients ) ) {
+			EmailNotifier::send_aggregated_update_notification( $task->id, $recipients, $actor_id, $log_changes, $comment, $task );
+		}
     }
 }

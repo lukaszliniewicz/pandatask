@@ -8,6 +8,15 @@
  */
 
 namespace Pandatask\Infrastructure\Persistence {
+	final class DatabaseContext {
+		public static $invalidated_users = array();
+
+		public static function invalidateUserCache( $user_id ) {
+			self::$invalidated_users[] = (int) $user_id;
+			return true;
+		}
+	}
+
 	final class WorkLogShareRepository {
 		public static $deleted_for_user_group = array();
 
@@ -271,6 +280,8 @@ namespace {
 
 	final class MoveBoardsProjector {
 		public function register() {}
+
+		public function scrub_departed_member_activity( $group_id, $user_id ) { unset( $group_id, $user_id ); }
 	}
 
 	$root = dirname( __DIR__ );
@@ -602,8 +613,6 @@ namespace {
 	// per-group display-name caches.
 	// ---------------------------------------------------------------------
 	$GLOBALS['mb_actions'] = array();
-	$registrar             = new \Pandatask\Integration\BuddyPress\BuddyPressRegistrar( $board_service, new MoveBoardsProjector() );
-	$registrar->registerCacheHooks();
 	$dispatch = static function ( $hook ) {
 		$args = array_slice( func_get_args(), 1 );
 		foreach ( $GLOBALS['mb_actions'] as $action ) {
@@ -619,13 +628,24 @@ namespace {
 	$group_key    = 'pandat69_board_display_name_group_12';
 	$group_key_v2 = 'pandat69_board_display_name_group_v2_12';
 
-	foreach ( array( 'groups_leave_group', 'groups_remove_member', 'groups_ban_member' ) as $hook ) {
+	$departure_events = array(
+		array( 'groups_leave_group', array( 12, 7, new stdClass() ) ),
+		array( 'groups_member_after_remove', array( (object) array( 'group_id' => 12, 'user_id' => 7 ) ) ),
+		array( 'group_member_banned', array( 7, 12 ) ),
+	);
+	foreach ( $departure_events as $departure_event ) {
+		$GLOBALS['mb_actions'] = array();
+		$registrar = new \Pandatask\Integration\BuddyPress\BuddyPressRegistrar( $board_service, new MoveBoardsProjector(), new class() { public function notify_admins( $group_id, $user_id ) { unset( $group_id, $user_id ); } } );
+		$registrar->registerCacheHooks();
 		$GLOBALS['mb_transients'][ $writable_key ] = array( 'stale' );
 		$GLOBALS['mb_transients'][ 'pandat69_writable_boards_7' ] = array( 'stale' );
-		$dispatch( $hook, 12, 7 );
-		$assert( false === get_transient( $writable_key ), "{$hook} must drop the writable-boards cache." );
-		$assert( false === get_transient( 'pandat69_writable_boards_7' ), "{$hook} must drop the legacy writable-boards cache." );
+		$dispatch( $departure_event[0], ...$departure_event[1] );
+		$assert( false === get_transient( $writable_key ), "{$departure_event[0]} must drop the writable-boards cache." );
+		$assert( false === get_transient( 'pandat69_writable_boards_7' ), "{$departure_event[0]} must drop the legacy writable-boards cache." );
 	}
+	$GLOBALS['mb_actions'] = array();
+	$registrar = new \Pandatask\Integration\BuddyPress\BuddyPressRegistrar( $board_service, new MoveBoardsProjector(), new class() { public function notify_admins( $group_id, $user_id ) { unset( $group_id, $user_id ); } } );
+	$registrar->registerCacheHooks();
 
 	$GLOBALS['mb_transients'][ $group_key ] = 'Old name';
 	$GLOBALS['mb_transients'][ $group_key_v2 ] = 'Old name';

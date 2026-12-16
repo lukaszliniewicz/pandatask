@@ -632,7 +632,7 @@ try {
 	// Ctrl+Z with focus on a toast's own Undo runs that toast, not the
 	// newest; and while an Undo is still running, further presses wait.
 	await page.evaluate(() => {
-		Object.assign(window, { probeA: false, probeB: false, probeE: false, probeF: false });
+		Object.assign(window, { probeA: false, probeB: false, probeE: false, probeF: false, probeFDone: false });
 		const { toast } = window.feedbackFixture;
 		toast('Probe A.', { onUndo: () => { window.probeA = true; } });
 		toast('Probe B.', { onUndo: () => { window.probeB = true; } });
@@ -644,14 +644,20 @@ try {
 	await page.evaluate(() => {
 		const { toast } = window.feedbackFixture;
 		toast('Probe E.', { onUndo: () => { window.probeE = true; } });
-		toast('Probe F.', { onUndo: () => { window.probeF = true; return new Promise((resolve) => setTimeout(resolve, 800)); } });
+		toast('Probe F.', { onUndo: () => {
+			window.probeF = true;
+			return new Promise((resolve) => setTimeout(() => { window.probeFDone = true; resolve(); }, 800));
+		} });
 	});
 	await page.getByRole('button', { name: 'Show probe toast' }).focus();
 	await page.keyboard.press(UNDO_KEY);
 	await page.keyboard.press(UNDO_KEY);
+	// Wait for the signals rather than fixed times: a slow runner may take
+	// longer than 200 ms to start the first Undo.
+	await page.waitForFunction(() => window.probeF === true, null, { timeout: 5000 });
+	assert.equal(await page.evaluate(() => window.probeE), false, 'A second press while an Undo is running does not start the next one.');
+	await page.waitForFunction(() => window.probeFDone === true, null, { timeout: 5000 });
 	await page.waitForTimeout(200);
-	assert.deepEqual(await page.evaluate(() => [window.probeF, window.probeE]), [true, false], 'A second press while an Undo is running does not start the next one.');
-	await page.waitForTimeout(900);
 	await page.keyboard.press(UNDO_KEY);
 	await page.waitForFunction(() => window.probeE === true, null, { timeout: 5000 });
 	await page.evaluate(() => { window.probeUndone = false; });

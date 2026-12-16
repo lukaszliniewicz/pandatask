@@ -9,6 +9,15 @@
  * Run with: php tests/notification-reliability.php
  */
 
+namespace Pandatask\Application\Security {
+	final class TaskAccessPolicy {
+		public function canReadTask( $task_id, $user_id = null ) {
+			unset( $task_id, $user_id );
+			return true;
+		}
+	}
+}
+
 namespace Pandatask\Application\Task {
 	final class TaskService {
 		public function getTask( $task_id ) {
@@ -208,7 +217,11 @@ namespace {
 		return count( $GLOBALS['pandatask_reliability_bp_notifications'] );
 	}
 
-	class BP_Notifications_Notification {}
+	class BP_Notifications_Notification {
+		public static function get( $args = array() ) {
+			return array( (object) array( 'id' => (int) ( $args['id'] ?? 0 ), 'user_id' => 20 ) );
+		}
+	}
 
 	require_once dirname( __DIR__ ) . '/src/Application/Task/TaskDescriptionService.php';
 	require_once dirname( __DIR__ ) . '/src/Application/Task/TaskRecurrenceMutationCoordinator.php';

@@ -14,6 +14,7 @@ import { __, sprintf } from '@wordpress/i18n';
 const MetadataItem = ({ label, children, valueClassName = '' }) => <div className="pandat69-meta-box"><dt>{label}</dt><dd className={`val ${valueClassName}`}>{children}</dd></div>;
 const People = ({ users = [] }) => users.map(user => <span className="pandat69-detail-person" key={user.id}>
     {user.avatar && <img src={user.avatar} alt="" width="24" height="24" loading="lazy" decoding="async" />}{user.name}
+    {user.left_group && <span className="pandat69-person-left">{__( 'Left the group', 'pandatask' )}</span>}
 </span>);
 const TaskDetailMetadata = ({ task, onEdit }) => {
     const canEdit = (task.can_edit ?? task.can_edit_checklist) === true;

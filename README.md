@@ -28,6 +28,11 @@ notifications (see below)
    Each `board_name` is a separate board; replace it with a unique
    identifier of lowercase letters, numbers and underscores.
 
+Pandatask is single-site: network activation is refused. On a WordPress
+multisite network, activate it per site instead. Each site keeps its own
+boards, tasks, notes, settings and data, and account deletion and uninstall
+cover the current site only.
+
 ## Boards
 
 | Board type | Identifier | Who can use it |

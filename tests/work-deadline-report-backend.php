@@ -7,6 +7,15 @@
  * Run with: php tests/work-deadline-report-backend.php
  */
 
+namespace Pandatask\Application\Security {
+    final class TaskAccessPolicy {
+        public function canReadTask( $task_id, $user_id = null ) {
+            unset( $task_id, $user_id );
+            return true;
+        }
+    }
+}
+
 namespace Pandatask\Infrastructure\Persistence {
     final class DatabaseContext {
         public static function getDbPrefix() {

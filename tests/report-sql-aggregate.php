@@ -33,6 +33,9 @@ namespace {
     if ( ! function_exists( 'absint' ) ) {
         function absint( $value ) { return abs( (int) $value ); }
     }
+    if ( ! function_exists( 'sanitize_key' ) ) {
+        function sanitize_key( $value ) { return strtolower( preg_replace( '/[^a-z0-9_\-]/', '', (string) $value ) ); }
+    }
     if ( ! function_exists( 'wp_list_pluck' ) ) {
         function wp_list_pluck( $list, $field ) {
             $result = array();

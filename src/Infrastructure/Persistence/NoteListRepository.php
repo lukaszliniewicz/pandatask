@@ -7,7 +7,10 @@
 
 namespace Pandatask\Infrastructure\Persistence;
 
+use Pandatask\Application\Security\GroupBoardAccess;
 use WP_Error;
+
+require_once __DIR__ . '/../../Application/Security/GroupBoardAccess.php';
 
 /** Builds fixed-table predicates without hydrating notes or reference targets. */
 final class NoteListRepository {
@@ -162,7 +165,15 @@ final class NoteListRepository {
 		$board  = $this->in_boards( $alias . '.board_name', $boards, $args );
 		$args[] = $actor;
 		$args[] = $actor;
-		return "({$alias}.creator_id = %d OR EXISTS (SELECT 1 FROM {$this->prefix}assignments a WHERE a.task_id = {$alias}.id AND a.user_id = %d) OR {$board} OR ({$alias}.inbox_state IS NOT NULL AND {$alias}.inbox_state <> '' AND {$alias}.board_name REGEXP '^user_[0-9]+$' AND EXISTS (SELECT 1 FROM {$wpdb->users} u WHERE u.ID = CAST(SUBSTRING({$alias}.board_name,6) AS UNSIGNED) AND (u.ID = %d OR EXISTS (SELECT 1 FROM {$this->prefix}inbox_delegates d WHERE d.owner_user_id = u.ID AND d.user_id = %d AND d.role = 'triager')))))";
+		// Direct participation shortcuts apply to group boards only while
+		// the board is readable, except tasks on a deleted group's board
+		// where the shortcut survives (D24, P04-05).
+		$participation_board = "SUBSTR(LOWER({$alias}.board_name), 1, 6) <> 'group_'";
+		$deleted_group       = GroupBoardAccess::deleted_group_board_sql( $alias . '.board_name' );
+		if ( '' !== $deleted_group ) {
+			$participation_board = "({$participation_board} OR {$deleted_group})";
+		}
+		return "((({$alias}.creator_id = %d OR EXISTS (SELECT 1 FROM {$this->prefix}assignments a WHERE a.task_id = {$alias}.id AND a.user_id = %d)) AND {$participation_board}) OR {$board} OR ({$alias}.inbox_state IS NOT NULL AND {$alias}.inbox_state <> '' AND {$alias}.board_name REGEXP '^user_[0-9]+$' AND EXISTS (SELECT 1 FROM {$wpdb->users} u WHERE u.ID = CAST(SUBSTRING({$alias}.board_name,6) AS UNSIGNED) AND (u.ID = %d OR EXISTS (SELECT 1 FROM {$this->prefix}inbox_delegates d WHERE d.owner_user_id = u.ID AND d.user_id = %d AND d.role = 'triager')))))";
 	}
 
 	/**

@@ -301,7 +301,7 @@ assert_same( true, $public_policy->consumeAnonymousSubmissionBudget(), 'An expir
 
 $task = (object) array(
     'id'                  => 41,
-    'board_name'          => 'group_12',
+    'board_name'          => 'user_3',
     'creator_id'          => 3,
     'assigned_user_ids'   => array( '4' ),
     'supervisor_user_ids' => array( '5' ),

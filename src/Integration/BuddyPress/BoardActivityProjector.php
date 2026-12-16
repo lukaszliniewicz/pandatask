@@ -18,6 +18,8 @@ final class BoardActivityProjector {
 	private const MIGRATION_BATCH_SIZE      = 100;
 	private const PUBLIC_REFRESH_OPTION     = 'pandat69_board_activity_public_refresh_v1';
 	private const PUBLIC_REFRESH_HOOK       = 'pandatask_refresh_public_board_activity';
+	private const AUTHOR_SCRUB_OPTION       = 'pandat69_board_activity_author_scrub_v1';
+	private const AUTHOR_SCRUB_HOOK         = 'pandatask_scrub_board_activity_authors';
 
     private $event_repository;
 
@@ -34,6 +36,8 @@ final class BoardActivityProjector {
 		add_action( 'groups_group_after_save', array( $this, 'onGroupSaved' ) );
 		add_action( 'init', array( $this, 'schedulePublicRefresh' ) );
 		add_action( self::PUBLIC_REFRESH_HOOK, array( $this, 'refreshPublicGroupActivities' ) );
+		add_action( 'init', array( $this, 'schedule_author_scrub' ) );
+		add_action( self::AUTHOR_SCRUB_HOOK, array( $this, 'scrub_activity_authors' ) );
 		add_action( 'init', array( $this, 'scheduleMigration' ) );
 		add_action( self::MIGRATION_HOOK, array( $this, 'runScheduledMigration' ) );
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
@@ -242,6 +246,59 @@ final class BoardActivityProjector {
 		update_option( self::PUBLIC_REFRESH_OPTION, '1', false );
 
 		return $refreshed;
+	}
+
+	/**
+	 * Queue the one-off removal of member actors from existing board activity cards.
+	 *
+	 * @return void
+	 */
+	public function schedule_author_scrub() {
+		if ( ! BuddyPressSupport::isGroupsActive() || '1' === (string) get_option( self::AUTHOR_SCRUB_OPTION, '0' ) ) {
+			return;
+		}
+		if ( function_exists( 'wp_next_scheduled' ) && wp_next_scheduled( self::AUTHOR_SCRUB_HOOK ) ) {
+			return;
+		}
+		if ( function_exists( 'wp_schedule_single_event' ) ) {
+			wp_schedule_single_event( time(), self::AUTHOR_SCRUB_HOOK );
+		}
+	}
+
+	/**
+	 * Reassign existing board cards whose owner is no longer a member.
+	 * Legacy pandatask_task rows record what a person did and keep their author.
+	 *
+	 * Cards whose owner is still a confirmed, unbanned member of the card's
+	 * group are left untouched. Reassigned cards use the group's creator when
+	 * still an admin, else the lowest-id admin, else the lowest-id member.
+	 *
+	 * @return int Rows reassigned.
+	 */
+	public function scrub_activity_authors() {
+		if ( ! function_exists( 'buddypress' ) ) {
+			return 0;
+		}
+		$bp = buddypress();
+		if ( empty( $bp->activity->table_name ) ) {
+			return 0;
+		}
+
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- BuddyPress names its own table; every value is prepared.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, user_id, item_id FROM {$bp->activity->table_name}
+				 WHERE component = 'groups'
+				   AND type = %s",
+				self::ACTIVITY_TYPE
+			)
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$reassigned = $this->reassign_inactive_activity_owners( (array) $rows );
+		update_option( self::AUTHOR_SCRUB_OPTION, '1', false );
+		return $reassigned;
 	}
 
 	/**
@@ -530,7 +587,7 @@ final class BoardActivityProjector {
         if ( $activity_id <= 0 ) {
             $activity_id = (int) bp_activity_add(
                 array(
-                    'user_id'           => $actor_id > 0 ? $actor_id : get_current_user_id(),
+					'user_id'           => $actor_id > 0 ? $actor_id : get_current_user_id(),
                     'action'            => $action,
                     'content'           => $content,
                     'component'         => 'groups',
@@ -560,6 +617,8 @@ final class BoardActivityProjector {
                 return 0;
             }
 
+			$previous_user_id = (int) $activity->user_id;
+
             $activity->action = $action;
             $activity->content = $content;
             $activity->component = 'groups';
@@ -574,7 +633,7 @@ final class BoardActivityProjector {
                 }
             }
             $activity->save();
-            $this->clearActivityCaches( $activity );
+			$this->clearActivityCaches( $activity, $previous_user_id );
 
             if ( function_exists( 'bp_activity_update_meta' ) ) {
                 bp_activity_update_meta( $activity_id, self::LAST_EVENT_META, $now );
@@ -594,6 +653,210 @@ final class BoardActivityProjector {
 
         return $activity_id;
     }
+
+	/**
+	 * Reassign a departed member's group activity card to a current group owner.
+	 *
+	 * The group's creator is preferred when still an admin, otherwise the
+	 * lowest-id admin, otherwise the lowest-id member. If the group has no
+	 * remaining members the card is left as it is.
+	 *
+	 * @param int $group_id Group ID.
+	 * @param int $user_id  Departed member ID.
+	 * @return void
+	 */
+	public function scrub_departed_member_activity( $group_id, $user_id ) {
+		$group_id = (int) $group_id;
+		$user_id  = (int) $user_id;
+		if ( $group_id < 1 || $user_id < 1 || ! function_exists( 'buddypress' ) || ! class_exists( '\\BP_Activity_Activity' ) ) {
+			return;
+		}
+
+		$bp = buddypress();
+		if ( empty( $bp->activity->table_name ) ) {
+			return;
+		}
+
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- BuddyPress names its own table; all values are prepared.
+		$activity_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT id FROM {$bp->activity->table_name}
+				 WHERE component = 'groups'
+				   AND type = %s
+				   AND item_id = %d
+				   AND user_id = %d",
+				self::ACTIVITY_TYPE,
+				$group_id,
+				$user_id
+			)
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		if ( empty( $activity_ids ) ) {
+			return;
+		}
+
+		$replacement_id = $this->group_card_replacement_owner_id( $group_id );
+		if ( $replacement_id <= 0 ) {
+			return;
+		}
+
+		foreach ( (array) $activity_ids as $activity_id ) {
+			$activity = new \BP_Activity_Activity( (int) $activity_id );
+			if ( empty( $activity->id ) || (int) $activity->user_id !== $user_id ) {
+				continue;
+			}
+			$previous_user_id  = (int) $activity->user_id;
+			$activity->user_id = $replacement_id;
+			$activity->save();
+			$this->clearActivityCaches( $activity, $previous_user_id );
+		}
+	}
+
+	/**
+	 * Reassign the selected activity rows when their owner is no longer a member.
+	 *
+	 * @param array<int,object> $rows Activity rows with id, user_id and item_id.
+	 * @return int Rows reassigned.
+	 */
+	private function reassign_inactive_activity_owners( $rows ) {
+		if ( empty( $rows ) || ! class_exists( '\\BP_Activity_Activity' ) ) {
+			return 0;
+		}
+
+		$to_reassign = array();
+		foreach ( $rows as $row ) {
+			$owner_id = (int) ( $row->user_id ?? 0 );
+			$group_id = (int) ( $row->item_id ?? 0 );
+			if ( $this->activity_owner_is_group_member( $owner_id, $group_id ) ) {
+				continue;
+			}
+			$to_reassign[] = $row;
+		}
+
+		$reassigned = 0;
+		$candidates = array();
+		foreach ( $to_reassign as $row ) {
+			$activity_id = (int) ( $row->id ?? 0 );
+			$old_owner   = (int) ( $row->user_id ?? 0 );
+			$group_id    = (int) ( $row->item_id ?? 0 );
+			if ( $activity_id <= 0 || $group_id <= 0 ) {
+				continue;
+			}
+			if ( ! array_key_exists( $group_id, $candidates ) ) {
+				$candidates[ $group_id ] = $this->group_card_replacement_owner_id( $group_id );
+			}
+			$new_owner = (int) $candidates[ $group_id ];
+			if ( $new_owner <= 0 || $new_owner === $old_owner ) {
+				continue;
+			}
+
+			$activity = new \BP_Activity_Activity( $activity_id );
+			if ( empty( $activity->id ) || (int) $activity->user_id !== $old_owner ) {
+				continue;
+			}
+			$activity->user_id = $new_owner;
+			$activity->save();
+			$this->clearActivityCaches( $activity, $old_owner );
+			++$reassigned;
+		}
+
+		return $reassigned;
+	}
+
+	/**
+	 * Whether the user is currently a confirmed, unbanned member of the group.
+	 *
+	 * @param int $user_id  User ID.
+	 * @param int $group_id Group ID.
+	 * @return bool
+	 */
+	private function activity_owner_is_group_member( $user_id, $group_id ) {
+		if ( $user_id <= 0 || $group_id <= 0 ) {
+			return false;
+		}
+		if ( ! function_exists( 'groups_is_user_member' ) ) {
+			return false;
+		}
+
+		return (bool) groups_is_user_member( (int) $user_id, (int) $group_id );
+	}
+
+	/**
+	 * Choose the replacement owner for a group's activity card.
+	 *
+	 * @param int $group_id Group ID.
+	 * @return int Replacement user ID, or 0 when no current member exists.
+	 */
+	private function group_card_replacement_owner_id( $group_id ) {
+		$group_id = (int) $group_id;
+		if ( $group_id <= 0 || ! function_exists( 'buddypress' ) ) {
+			return 0;
+		}
+
+		$bp = buddypress();
+		if ( empty( $bp->groups->table_name ) || empty( $bp->groups->table_name_members ) ) {
+			return 0;
+		}
+
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- BuddyPress names its own tables; all values are prepared.
+		$creator_id = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT creator_id FROM {$bp->groups->table_name} WHERE id = %d",
+				$group_id
+			)
+		);
+		if ( $creator_id <= 0 ) {
+			return 0;
+		}
+
+		$admin_ids = array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT user_id FROM {$bp->groups->table_name_members}
+					 WHERE group_id = %d
+					   AND is_confirmed = 1
+					   AND is_banned = 0
+					   AND is_admin = 1
+					 ORDER BY user_id ASC",
+					$group_id
+				)
+			)
+		);
+		$admin_ids = array_values( array_filter( $admin_ids ) );
+		sort( $admin_ids, SORT_NUMERIC );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		if ( in_array( $creator_id, $admin_ids, true ) ) {
+			return $creator_id;
+		}
+		if ( ! empty( $admin_ids ) ) {
+			return (int) $admin_ids[0];
+		}
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- BuddyPress names its own tables; all values are prepared.
+		$member_ids = array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT user_id FROM {$bp->groups->table_name_members}
+					 WHERE group_id = %d
+					   AND is_confirmed = 1
+					   AND is_banned = 0
+					 ORDER BY user_id ASC",
+					$group_id
+				)
+			)
+		);
+		$member_ids = array_values( array_filter( $member_ids ) );
+		sort( $member_ids, SORT_NUMERIC );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		return empty( $member_ids ) ? 0 : (int) $member_ids[0];
+	}
 
     private function eventTypeForChange( $before, $after, array $changes ) {
         $old_status = (string) ( $before->status ?? '' );
@@ -874,7 +1137,14 @@ final class BoardActivityProjector {
         }
     }
 
-    private function clearActivityCaches( $activity ) {
+	/**
+	 * Clear cached activity rows after a projection or author change.
+	 *
+	 * @param object $activity         Activity object.
+	 * @param int    $previous_user_id Previous owner user ID.
+	 * @return void
+	 */
+	private function clearActivityCaches( $activity, $previous_user_id = 0 ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- CamelCase name preserved for this class API.
         if ( empty( $activity->id ) ) {
             return;
         }
@@ -884,6 +1154,10 @@ final class BoardActivityProjector {
         if ( ! empty( $activity->user_id ) ) {
             wp_cache_delete( 'bp_activity_user_' . (int) $activity->user_id, 'bp_activity' );
         }
+		$previous_user_id = (int) $previous_user_id;
+		if ( $previous_user_id > 0 && $previous_user_id !== (int) $activity->user_id ) {
+			wp_cache_delete( 'bp_activity_user_' . $previous_user_id, 'bp_activity' );
+		}
         if ( ! empty( $activity->item_id ) ) {
             wp_cache_delete( 'bp_activity_group_' . (int) $activity->item_id, 'bp_activity' );
         }

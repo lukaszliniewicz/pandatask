@@ -170,7 +170,11 @@ const KanbanCard = ({ task, statusColor, onAction, showBoardLabel = false }) => 
                             <img 
                                 key={u.id} 
                                 src={u.avatar} 
-                                title={u.name} 
+                                title={u.left_group ? sprintf(
+                                    /* translators: %s: assignee name. */
+                                    __( '%s (left the group)', 'pandatask' ),
+                                    u.name
+                                ) : u.name} 
                                 className="pandat69-meta-user-avatar" 
                                 loading="lazy"
                                 decoding="async"

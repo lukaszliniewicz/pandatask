@@ -255,7 +255,7 @@ try {
 	uninst_assert( isset( $GLOBALS['uninst_options']['_transient_timeout_other_plugin'] ), 'Uninstall deleted another plugin transient.' );
 	uninst_assert( ! isset( $GLOBALS['uninst_options']['pandatask_oauth_initial_scopes'] ), 'Uninstall with the option on left the OAuth scope setting.' );
 
-	foreach ( array( 'pandat69_daily_task_start_check', 'pandat69_check_recurring_tasks', 'pandat69_check_deadlines', 'pandatask_process_buffered_changes', 'pandatask_recover_change_buffers', 'pandatask_cleanup_idempotency_locks', 'pandatask_capture_maintenance', 'pandatask_capture_erase_user', 'pandatask_task_retirement_continue', 'pandatask_migrate_board_activity', 'pandatask_refresh_public_board_activity', 'pandatask_collect_note_orphans' ) as $hook ) {
+	foreach ( array( 'pandat69_daily_task_start_check', 'pandat69_check_recurring_tasks', 'pandat69_check_deadlines', 'pandatask_process_buffered_changes', 'pandatask_recover_change_buffers', 'pandatask_cleanup_idempotency_locks', 'pandatask_capture_maintenance', 'pandatask_capture_erase_user', 'pandatask_task_retirement_continue', 'pandatask_migrate_board_activity', 'pandatask_refresh_public_board_activity', 'pandatask_scrub_board_activity_authors', 'pandatask_collect_note_orphans' ) as $hook ) {
 		uninst_assert( in_array( $hook, $GLOBALS['uninst_cleared_hooks'], true ), 'Uninstall did not clear scheduled hook: ' . $hook );
 		uninst_assert( in_array( $hook, $GLOBALS['uninst_unscheduled_hooks'], true ), 'Uninstall did not unschedule every argument variant of hook: ' . $hook );
 	}

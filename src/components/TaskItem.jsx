@@ -118,9 +118,10 @@ const TaskItem = ({ task, onAction, supportedActions }) => {
                             <strong>{__( 'Assigned to:', 'pandatask' )}</strong>{' '}
                             <span className="pandat69-meta-user-list">
                                 {task.assigned_users.map(user => (
-                                    <span key={user.id} className="pandat69-meta-user" title={user.name}>
+                                    <span key={user.id} className="pandat69-meta-user" title={user.left_group ? `${user.name} (${__( 'Left the group', 'pandatask' )})` : user.name}>
                                         <img src={user.avatar} className="pandat69-meta-user-avatar" alt={user.name} width="20" height="20" loading="lazy" decoding="async" />
                                         {user.name}
+                                        {user.left_group && <span className="pandat69-person-left">{__( 'Left the group', 'pandatask' )}</span>}
                                     </span>
                                 ))}
                             </span>

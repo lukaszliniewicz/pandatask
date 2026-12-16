@@ -6,6 +6,8 @@ use Pandatask\Application\Task\TaskAuthorizationReadService;
 use Pandatask\Application\Task\TaskAuthorizationReader;
 use WP_Error;
 
+require_once __DIR__ . '/GroupBoardAccess.php';
+
 final class TaskAccessPolicy {
 
 	/**
@@ -38,17 +40,9 @@ final class TaskAccessPolicy {
             return new WP_Error( 'rest_task_not_found', __( 'Task not found.', 'pandatask' ), array( 'status' => 404 ) );
         }
 
-        if ( $this->containsUserId( $task->assigned_user_ids ?? array(), $user_id ) ) {
-            return true;
-        }
-
-        if ( $this->containsUserId( $task->supervisor_user_ids ?? array(), $user_id ) ) {
-            return true;
-        }
-
-        if ( $this->isTaskCreator( $task, $user_id ) ) {
-            return true;
-        }
+		if ( $this->isTaskParticipant( $task, $user_id ) && $this->participantShortcutReachesBoard( $task, $user_id ) ) {
+			return true;
+		}
 
         if ( $this->canTriageInboxTask( $task, $user_id ) ) {
             return true;
@@ -98,7 +92,11 @@ final class TaskAccessPolicy {
 			return new WP_Error( 'rest_task_not_found', __( 'Task not found.', 'pandatask' ), array( 'status' => 404 ) );
 		}
 
-		if ( user_can( $user_id, 'manage_options' ) || $this->isTaskParticipant( $task, $user_id ) || $this->canTriageInboxTask( $task, $user_id ) ) {
+		if (
+			user_can( $user_id, 'manage_options' )
+			|| ( $this->isTaskParticipant( $task, $user_id ) && $this->participantShortcutReachesBoard( $task, $user_id ) )
+			|| $this->canTriageInboxTask( $task, $user_id )
+		) {
 			return true;
 		}
 
@@ -147,8 +145,10 @@ final class TaskAccessPolicy {
 
 		if (
 			user_can( $user_id, 'manage_options' )
-			|| $this->isTaskCreator( $task, $user_id )
-			|| $this->containsUserId( $task->supervisor_user_ids ?? array(), $user_id )
+			|| (
+				( $this->isTaskCreator( $task, $user_id ) || $this->containsUserId( $task->supervisor_user_ids ?? array(), $user_id ) )
+				&& $this->participantShortcutReachesBoard( $task, $user_id )
+			)
 		) {
 			return true;
 		}
@@ -193,13 +193,15 @@ final class TaskAccessPolicy {
             return new WP_Error( 'rest_task_not_found', __( 'Task not found.', 'pandatask' ), array( 'status' => 404 ) );
         }
 
-        if (
-            user_can( $user_id, 'manage_options' )
-            || $this->isTaskCreator( $task, $user_id )
-            || $this->containsUserId( $task->supervisor_user_ids ?? array(), $user_id )
-        ) {
-            return true;
-        }
+		if (
+			user_can( $user_id, 'manage_options' )
+			|| (
+				( $this->isTaskCreator( $task, $user_id ) || $this->containsUserId( $task->supervisor_user_ids ?? array(), $user_id ) )
+				&& $this->participantShortcutReachesBoard( $task, $user_id )
+			)
+		) {
+			return true;
+		}
 
         return $this->board_access_policy->canManageBoard( $task->board_name, $user_id );
     }
@@ -236,6 +238,28 @@ final class TaskAccessPolicy {
             || $this->containsUserId( $task->supervisor_user_ids ?? array(), $user_id )
             || $this->isTaskCreator( $task, $user_id );
     }
+
+	/**
+	 * Assignee, supervisor and creator shortcuts apply on a group board
+	 * only while the board policy can still reach that board for the user
+	 * (D24, P04-05). Personal and standard boards are unchanged.
+	 *
+	 * @param object $task Task authorization record.
+	 * @param int    $user_id User ID.
+	 * @return bool
+	 */
+	private function participantShortcutReachesBoard( $task, $user_id ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Preserve the established camelCase policy API.
+		$board_name = (string) ( $task->board_name ?? '' );
+		if ( 0 === GroupBoardAccess::group_id_from_board( $board_name ) ) {
+			return true;
+		}
+
+		if ( GroupBoardAccess::group_is_deleted( $board_name ) ) {
+			return true;
+		}
+
+		return true === $this->board_access_policy->canReadBoard( $board_name, $user_id );
+	}
 
     private function canTriageInboxTask( $task, $user_id ) {
         if ( $user_id <= 0 || empty( $task->inbox_state ) ) {

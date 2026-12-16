@@ -70,6 +70,11 @@ if ( ! function_exists( 'user_can' ) ) {
         return ! empty( $GLOBALS['pandatask_test_caps'][ (int) $user_id ][ $capability ] );
     }
 }
+if ( ! function_exists( 'groups_get_groups' ) ) {
+    function groups_get_groups( $args = array() ) {
+        return array( 'groups' => array( (object) array( 'id' => 10, 'name' => 'Group 10' ) ), 'total' => 1 );
+    }
+}
 if ( ! class_exists( 'WP_Error' ) ) {
     class WP_Error {
         private $code;

@@ -90,8 +90,22 @@ final class Plugin {
 		echo '<div class="notice notice-error"><p>' . esc_html__( 'Pandatask needs WordPress 6.6 or newer. Please update WordPress to use Pandatask.', 'pandatask' ) . '</p></div>';
 	}
 
-    public static function activate() {
-        DatabaseLifecycle::activate();
+	/**
+	 * Activate the plugin for the current site.
+	 *
+	 * @param bool $network_wide Whether WordPress requested network-wide activation.
+	 * @return void
+	 */
+	public static function activate( $network_wide = false ) {
+		if ( is_multisite() && $network_wide ) {
+			wp_die(
+				esc_html__( 'Pandatask works on single sites and can be activated per site on a multisite network.', 'pandatask' ),
+				esc_html__( 'Pandatask cannot be activated network-wide', 'pandatask' ),
+				array( 'response' => 403 )
+			);
+		}
+
+		DatabaseLifecycle::activate();
 
         $frontend_registrar = new FrontendRegistrar();
         $frontend_registrar->addRewriteRules();
@@ -114,6 +128,7 @@ final class Plugin {
         wp_clear_scheduled_hook( 'pandatask_cleanup_idempotency_locks' );
 		wp_clear_scheduled_hook( 'pandatask_migrate_board_activity' );
 		wp_clear_scheduled_hook( 'pandatask_refresh_public_board_activity' );
+		wp_clear_scheduled_hook( 'pandatask_scrub_board_activity_authors' );
 		wp_clear_scheduled_hook( 'pandatask_collect_note_orphans' );
 
         DeadlineNotificationHandler::deactivate();

@@ -172,6 +172,11 @@ namespace {
             $this->manage_calls[ $board_name ] = ( $this->manage_calls[ $board_name ] ?? 0 ) + 1;
             return 'group_manage' === $board_name;
         }
+
+        public function canReadBoard( $board_name, $viewer_id = null ) {
+            unset( $board_name, $viewer_id );
+            return true;
+        }
     }
 
     final class TaskBoardUrlTestTaskReader {

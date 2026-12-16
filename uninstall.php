@@ -128,6 +128,7 @@ foreach (
 		'pandatask_task_retirement_continue',
 		'pandatask_migrate_board_activity',
 		'pandatask_refresh_public_board_activity',
+		'pandatask_scrub_board_activity_authors',
 		'pandatask_collect_note_orphans',
 	) as $pandatask_hook
 ) {

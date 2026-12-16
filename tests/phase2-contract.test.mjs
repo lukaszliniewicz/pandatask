@@ -161,9 +161,13 @@ test('BuddyPress exposes a private, member-controlled group work-log surface', (
 	assert.doesNotMatch(shortcode, /data-pandatask-board-root[^]*render_group_work_logs_shortcode/);
 	assert.match(assets, /#\/groups\/\[\^\/\]\+\/work-logs/);
 	assert.match(assets, /bp_is_current_action\(\s*'work-logs'\s*\)/);
-	assert.match(registrar, /groups_leave_group/);
-	assert.match(registrar, /groups_remove_member/);
-	assert.match(registrar, /groups_ban_member/);
+	// Departures use BuddyPress's post-change hooks (Q-27): the share goes only
+	// after a leave, removal or ban has actually happened.
+	assert.match(registrar, /add_action\(\s*'groups_leave_group'/);
+	assert.match(registrar, /add_action\(\s*'groups_member_after_remove'/);
+	assert.match(registrar, /add_action\(\s*'group_member_banned'/);
+	assert.doesNotMatch(registrar, /add_action\(\s*'groups_remove_member'/);
+	assert.doesNotMatch(registrar, /add_action\(\s*'groups_ban_member'/);
 	assert.match(registrar, /groups_delete_group/);
 	assert.match(registrar, /WorkLogShareRepository::deleteForUserGroup\(\s*\$user_id\s*,\s*\$group_id\s*\)/);
 	assert.match(registrar, /WorkLogShareRepository::deleteForGroup\(\s*\$group_id\s*\)/);

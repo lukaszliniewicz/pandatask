@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
 	getDateSettings,
 	resetDateFormat,
@@ -265,7 +266,8 @@ test( 'work log range labels use en-GB day and month formats', () => {
 } );
 
 test( 'no locale formatting calls remain in src outside dateFormat.mjs', () => {
-	const srcRoot = new URL( '../src', import.meta.url ).pathname;
+	// fileURLToPath decodes the path; URL.pathname keeps a space as %20.
+	const srcRoot = fileURLToPath( new URL( '../src', import.meta.url ) );
 	const pattern = /\.toLocaleDateString\(|\.toLocaleTimeString\(|\.toLocaleString\(/;
 	const offenders = [];
 	const walk = ( directory ) => {

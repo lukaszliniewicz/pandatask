@@ -3,6 +3,7 @@ namespace Pandatask\Infrastructure\Notifications;
 
 use DateTimeImmutable;
 use Exception;
+use Pandatask\Application\Security\TaskAccessPolicy;
 use Pandatask\Application\Task\TaskDescriptionService;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -232,6 +233,9 @@ class EmailNotifier {
         if (!$task || !$task->deadline) {
             return false;
         }
+		if ( ! self::can_notify_task_reader( $task_id, $user_id ) ) {
+			return false;
+		}
 
         $user = get_userdata($user_id);
         if (!$user || !$user->user_email) {
@@ -319,7 +323,18 @@ class EmailNotifier {
         }
 
         // Remove duplicates
-        $notification_recipients = array_unique($notification_recipients);
+		$notification_recipients = array_unique( $notification_recipients );
+
+		// Former group members and other non-readers must not receive comment notifications.
+		$task_access_policy      = new TaskAccessPolicy();
+		$notification_recipients = array_values(
+			array_filter(
+				array_map( 'intval', $notification_recipients ),
+				static function ( $recipient_id ) use ( $task_id, $task_access_policy ) {
+					return true === $task_access_policy->canReadTask( (int) $task_id, (int) $recipient_id );
+				}
+			)
+		);
 
         // If no recipients, exit
         if (empty($notification_recipients)) {
@@ -481,6 +496,9 @@ class EmailNotifier {
         if (!$task || !$task->deadline) {
             return false;
         }
+		if ( ! self::can_notify_task_reader( $task_id, $user_id ) ) {
+			return false;
+		}
 
         $user = get_userdata($user_id);
         if (!$user || !$user->user_email) {
@@ -583,6 +601,19 @@ class EmailNotifier {
         if (empty($recipient_user_ids) || empty($log_changes)) {
             return;
         }
+
+		$task_access_policy = new TaskAccessPolicy();
+		$recipient_user_ids = array_values(
+			array_filter(
+				array_unique( array_map( 'intval', (array) $recipient_user_ids ) ),
+				static function ( $recipient_id ) use ( $task_id, $task_access_policy ) {
+					return true === $task_access_policy->canReadTask( (int) $task_id, (int) $recipient_id );
+				}
+			)
+		);
+		if ( empty( $recipient_user_ids ) ) {
+			return;
+		}
 
         $actor = get_userdata($actor_id);
         $actor_name = ($actor) ? $actor->display_name : __('A user', 'pandatask');
@@ -697,6 +728,98 @@ class EmailNotifier {
             self::send_email($user->user_email, $subject, $text_message, $html_message);
         }
     }
+
+	/**
+	 * Notify a group administrator that a departing member still has open assigned tasks.
+	 *
+	 * @param int                 $admin_user_id Administrator user ID.
+	 * @param array<string,mixed> $notice Notice payload from GroupMemberTaskNoticeService.
+	 * @return bool Whether the email was sent.
+	 */
+	public static function send_group_member_open_tasks_notification( $admin_user_id, array $notice ) {
+		$user = get_userdata( (int) $admin_user_id );
+		if ( ! $user || empty( $user->user_email ) ) {
+			return false;
+		}
+
+		$member_name = (string) ( $notice['member_name'] ?? __( 'A member', 'pandatask' ) );
+		$group_name  = (string) ( $notice['group_name'] ?? __( 'the group', 'pandatask' ) );
+		$tasks       = (array) ( $notice['tasks'] ?? array() );
+		$remaining   = max( 0, (int) ( $notice['remaining'] ?? 0 ) );
+		$board_url   = (string) ( $notice['board_url'] ?? '' );
+		$site_name   = get_bloginfo( 'name' );
+
+		/* translators: %s: Member display name. */
+		$subject = sprintf( __( 'Open tasks still assigned to %s', 'pandatask' ), $member_name );
+		/* translators: 1: Member display name, 2: Group name. */
+		$intro = sprintf( __( '%1$s is no longer a member of %2$s. These open tasks are still assigned to them:', 'pandatask' ), $member_name, $group_name );
+
+		$task_lines = array();
+		$html_items = '';
+		foreach ( $tasks as $task ) {
+			$task_name = (string) ( $task['name'] ?? '' );
+			$task_url  = (string) ( $task['url'] ?? '' );
+			if ( '' !== $task_url ) {
+				/* translators: 1: Task name, 2: Task URL. */
+				$task_lines[] = sprintf( __( '- %1$s: %2$s', 'pandatask' ), $task_name, $task_url );
+				$html_items  .= '<li><a href="' . esc_url( $task_url ) . '">' . esc_html( $task_name ) . '</a></li>';
+			} else {
+				$task_lines[] = '- ' . $task_name;
+				$html_items  .= '<li>' . esc_html( $task_name ) . '</li>';
+			}
+		}
+
+		$more_text = '';
+		if ( $remaining > 0 ) {
+			if ( 1 === $remaining ) {
+				$more_text = __( 'One more open task is not listed.', 'pandatask' );
+			} else {
+				/* translators: %d: Number of remaining open tasks. */
+				$more_text = sprintf( __( '%d more open tasks are not listed.', 'pandatask' ), $remaining );
+			}
+		}
+
+		/* translators: %s: Administrator display name. */
+		$greeting = sprintf( __( 'Hello %s,', 'pandatask' ), $user->display_name );
+		$regards  = __( 'Regards,', 'pandatask' );
+
+		$text_parts = array( $greeting, '', $intro, '' );
+		if ( '' !== $html_items ) {
+			$text_parts = array_merge( $text_parts, $task_lines );
+		}
+		if ( '' !== $more_text ) {
+			$text_parts[] = $more_text;
+		}
+		if ( '' !== $board_url ) {
+			$text_parts[] = '';
+			/* translators: %s: Group tasks URL. */
+			$text_parts[] = sprintf( __( 'Open the group\'s tasks: %s', 'pandatask' ), $board_url );
+		}
+		$text_parts[] = '';
+		$text_parts[] = $regards;
+		$text_parts[] = $site_name;
+
+		$html_message = '<p>' . esc_html( $greeting ) . '</p>' .
+						'<p>' . esc_html( $intro ) . '</p>' .
+						( '' !== $html_items ? '<ul>' . $html_items . '</ul>' : '' ) .
+						( '' !== $more_text ? '<p>' . esc_html( $more_text ) . '</p>' : '' ) .
+						( '' !== $board_url ? '<p><a href="' . esc_url( $board_url ) . '">' . esc_html__( 'Open the group\'s tasks', 'pandatask' ) . '</a></p>' : '' ) .
+						'<p>' . esc_html( $regards ) . '<br>' . esc_html( $site_name ) . '</p>';
+
+		return self::send_email( $user->user_email, $subject, implode( "\n", $text_parts ), $html_message );
+	}
+
+	/**
+	 * Whether a task notification recipient may still read the task.
+	 *
+	 * @param int $task_id Task ID.
+	 * @param int $user_id Recipient user ID.
+	 * @return bool
+	 */
+	private static function can_notify_task_reader( $task_id, $user_id ) {
+		$policy = new TaskAccessPolicy();
+		return true === $policy->canReadTask( (int) $task_id, (int) $user_id );
+	}
 
     private static function get_task($task_id) {
         $task_service = new \Pandatask\Application\Task\TaskService();

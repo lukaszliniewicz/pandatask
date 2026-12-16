@@ -168,8 +168,8 @@ msgstr ""
 
 #: src/filterModel.mjs:69
 #: src/filterModel.mjs:70
-#: src/Integration/BuddyPress/BoardActivityProjector.php:799
-#: src/Integration/BuddyPress/BoardActivityProjector.php:842
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1062
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1105
 #: src/components/FilterBar.jsx:93
 #: src/components/projects/ProjectFlowView.jsx:574
 msgid "Open tasks"
@@ -341,7 +341,7 @@ msgstr ""
 
 #. translators: %d: number of open tasks.
 #: src/projectHierarchyModel.mjs:35
-#: src/Integration/BuddyPress/BoardActivityProjector.php:808
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1071
 #, js-format,php-format
 msgid "%d open task"
 msgid_plural "%d open tasks"
@@ -736,8 +736,8 @@ msgstr ""
 
 #: src/workLogExplorerModel.mjs:50
 #: src/Bootstrap/FrontendRegistrar.php:110
-#: src/Integration/BuddyPress/BoardActivityProjector.php:797
-#: src/Integration/BuddyPress/BoardActivityProjector.php:820
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1060
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1083
 #: src/Integration/BuddyPress/GroupTasksExtension.php:27
 #: src/Integration/BuddyPress/GroupTasksExtension.php:81
 #: src/Integration/BuddyPress/GroupTasksExtension.php:109
@@ -1098,7 +1098,7 @@ msgstr ""
 
 #: src/Admin/AdminPage.php:388
 #: src/Admin/AdminPage.php:406
-#: src/Infrastructure/Notifications/EmailNotifier.php:423
+#: src/Infrastructure/Notifications/EmailNotifier.php:438
 msgid "Name"
 msgstr ""
 
@@ -1119,10 +1119,10 @@ msgid "Level"
 msgstr ""
 
 #: src/Admin/AdminPage.php:406
-#: src/Infrastructure/Notifications/EmailNotifier.php:106
-#: src/Infrastructure/Notifications/EmailNotifier.php:273
-#: src/Infrastructure/Notifications/EmailNotifier.php:425
-#: src/Infrastructure/Notifications/EmailNotifier.php:559
+#: src/Infrastructure/Notifications/EmailNotifier.php:107
+#: src/Infrastructure/Notifications/EmailNotifier.php:277
+#: src/Infrastructure/Notifications/EmailNotifier.php:440
+#: src/Infrastructure/Notifications/EmailNotifier.php:577
 #: src/components/task-detail/taskDetailFormatters.jsx:11
 #: src/components/task-form/TaskGeneralFields.jsx:132
 msgid "Status"
@@ -1191,7 +1191,7 @@ msgstr ""
 
 #: src/Admin/AdminPage.php:535
 #: src/components/AttachmentControl.jsx:246
-#: src/components/task-detail/TaskDetailMetadata.jsx:39
+#: src/components/task-detail/TaskDetailMetadata.jsx:40
 msgid "None"
 msgstr ""
 
@@ -1295,6 +1295,18 @@ msgstr ""
 
 #: src/Application/Note/NoteWriter.php:634
 msgid "The note is busy. Retry shortly."
+msgstr ""
+
+#: src/Application/Notification/GroupMemberTaskNoticeService.php:123
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:327
+#: src/Infrastructure/Notifications/EmailNotifier.php:745
+msgid "A member"
+msgstr ""
+
+#: src/Application/Notification/GroupMemberTaskNoticeService.php:127
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:328
+#: src/Infrastructure/Notifications/EmailNotifier.php:746
+msgid "the group"
 msgstr ""
 
 #: src/Application/Project/ProjectFlowLayoutService.php:137
@@ -1488,14 +1500,14 @@ msgstr ""
 
 #: src/Application/Security/InboxAccessPolicy.php:54
 #: src/Application/Security/NoteAccessPolicy.php:171
-#: src/Application/Security/TaskAccessPolicy.php:276
+#: src/Application/Security/TaskAccessPolicy.php:300
 #: src/Application/Security/WorkEntryAccessPolicy.php:20
 #: src/Application/Security/WorkLogShareAccessPolicy.php:22
 #: src/Application/Security/WorkLogShareAccessPolicy.php:30
 #: src/Application/Security/WorkLogShareAccessPolicy.php:62
 #: src/Application/Work/WorkEntryService.php:810
 #: src/Http/Rest/V1/PermissionChecker.php:35
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:287
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:289
 msgid "You must be logged in."
 msgstr ""
 
@@ -1535,18 +1547,18 @@ msgstr ""
 msgid "Unable to verify this submission. Please try again later."
 msgstr ""
 
-#: src/Application/Security/TaskAccessPolicy.php:38
-#: src/Application/Security/TaskAccessPolicy.php:70
-#: src/Application/Security/TaskAccessPolicy.php:98
-#: src/Application/Security/TaskAccessPolicy.php:118
-#: src/Application/Security/TaskAccessPolicy.php:145
+#: src/Application/Security/TaskAccessPolicy.php:40
+#: src/Application/Security/TaskAccessPolicy.php:64
+#: src/Application/Security/TaskAccessPolicy.php:92
+#: src/Application/Security/TaskAccessPolicy.php:116
+#: src/Application/Security/TaskAccessPolicy.php:143
 #: src/Application/Security/TaskAccessPolicy.php:193
-#: src/Application/Security/TaskAccessPolicy.php:220
+#: src/Application/Security/TaskAccessPolicy.php:222
 #: src/Application/Task/TaskChecklistService.php:312
 #: src/Application/Task/TaskMoveService.php:111
 #: src/Application/Task/TaskMoveService.php:172
-#: src/Application/Task/TaskService.php:81
-#: src/Application/Task/TaskService.php:195
+#: src/Application/Task/TaskService.php:84
+#: src/Application/Task/TaskService.php:198
 #: src/Http/Rest/V1/TaskLifecycleRouteHandler.php:53
 #: src/Http/Rest/V1/TaskRouteHandler.php:459
 #: src/Http/Rest/V1/TaskRouteHandler.php:596
@@ -1653,11 +1665,11 @@ msgid "Preserved working note"
 msgstr ""
 
 #: src/Application/Task/TaskCalendarExportService.php:52
-#: src/Infrastructure/Notifications/EmailNotifier.php:104
-#: src/Infrastructure/Notifications/EmailNotifier.php:212
-#: src/Infrastructure/Notifications/EmailNotifier.php:271
-#: src/Infrastructure/Notifications/EmailNotifier.php:404
-#: src/Infrastructure/Notifications/EmailNotifier.php:557
+#: src/Infrastructure/Notifications/EmailNotifier.php:105
+#: src/Infrastructure/Notifications/EmailNotifier.php:213
+#: src/Infrastructure/Notifications/EmailNotifier.php:275
+#: src/Infrastructure/Notifications/EmailNotifier.php:419
+#: src/Infrastructure/Notifications/EmailNotifier.php:575
 #: src/components/gantt/GanttTimeline.jsx:49
 #: src/components/notes/NoteReferencePicker.jsx:70
 #: src/components/work/WorkAllocationRow.jsx:46
@@ -1716,7 +1728,7 @@ msgid "The checklist history could not be recorded."
 msgstr ""
 
 #: src/Application/Task/TaskChecklistService.php:295
-#: src/Application/Task/TaskService.php:183
+#: src/Application/Task/TaskService.php:186
 msgid "Task id must be a positive integer."
 msgstr ""
 
@@ -1725,7 +1737,7 @@ msgid "You do not have permission to access this checklist."
 msgstr ""
 
 #: src/Application/Task/TaskChecklistService.php:316
-#: src/Application/Task/TaskService.php:206
+#: src/Application/Task/TaskService.php:209
 msgid "The stored task checklist is invalid."
 msgstr ""
 
@@ -2103,11 +2115,11 @@ msgstr ""
 msgid "The recurring series could not be read."
 msgstr ""
 
-#: src/Application/Task/TaskService.php:85
+#: src/Application/Task/TaskService.php:88
 msgid "A reopened task must use an active non-done status on its board."
 msgstr ""
 
-#: src/Application/Task/TaskService.php:88
+#: src/Application/Task/TaskService.php:91
 msgid "Explain why the completed task is being reopened."
 msgstr ""
 
@@ -3619,211 +3631,231 @@ msgstr ""
 msgid "Invalid note asset range."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:48
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:50
 msgid "Pandatask protected file storage sits inside the web root, so protected task attachments and note images are refused. Set PANDATASK_PROTECTED_MEDIA_DIR in wp-config.php to a private directory outside the web root."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:70
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:72
 msgid "Media Library attachment ID of the public copy."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:113
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:128
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:115
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:130
 msgid "The task attachment source file is missing."
 msgstr ""
 
 #. translators: %s: maximum attachment size.
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:136
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:138
 #, php-format
 msgid "The task attachment exceeds the protected-storage limit of %s."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:153
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:155
 msgid "Protected storage is unavailable."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:156
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:167
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:185
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:822
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:158
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:169
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:187
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:837
 msgid "Protected storage permissions could not be secured."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:162
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:164
 msgid "The task attachment could not be copied into protected storage."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:293
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:295
 msgid "Attachment ID must be a positive integer."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:306
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:416
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:933
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:308
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:418
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:948
 msgid "Protected task attachment was not found."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:328
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:330
 msgid "Only the person who uploaded this file, or someone who can delete it from the Media Library, can remove its public copy."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:445
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:447
 msgid "The public copy is still in use."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:460
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:462
 msgid "The public copy could not be removed."
 msgstr ""
 
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:811
-#: src/Infrastructure/Media/ProtectedAttachmentService.php:814
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:826
+#: src/Infrastructure/Media/ProtectedAttachmentService.php:829
 msgid "Protected storage is not set up yet; ask your site administrator."
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:78
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:110
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:131
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:176
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:229
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:263
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:74
+msgid "This task notification is no longer available."
+msgstr ""
+
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:94
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:126
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:147
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:192
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:245
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:279
 msgid "Someone"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:85
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:101
 #, php-format
 msgid "%1$s assigned you to task \"%2$s\": %3$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:93
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:109
 #, php-format
 msgid "%1$s assigned you to task: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:115
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:131
 #, php-format
 msgid "%1$s commented on task: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:151
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:167
 #, php-format
 msgid "%1$s mentioned you on task \"%2$s\": %3$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:159
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:175
 #, php-format
 msgid "%1$s mentioned you in a comment on task: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:181
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:197
 #, php-format
 msgid "%1$s mentioned you in the description of task \"%2$s\": %3$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:189
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:205
 #, php-format
 msgid "%1$s mentioned you in the description of task: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:209
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:225
 #, php-format
 msgid "Deadline approaching for task: %1$s (%2$d day remaining)"
 msgid_plural "Deadline approaching for task: %1$s (%2$d days remaining)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:236
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:252
 #, php-format
 msgid "%1$s assigned you as supervisor to task \"%2$s\": %3$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:244
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:260
 #, php-format
 msgid "%1$s assigned you as supervisor to task: %2$s"
 msgstr ""
 
 #. translators: 1: Assigner's display name, 2: Task name, 3: Description excerpt.
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:269
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:285
 #, php-format
 msgid "%1$s assigned you to task \"%2$s\" and made you its supervisor: %3$s"
 msgstr ""
 
 #. translators: 1: Assigner's display name, 2: Task name.
-#: src/Infrastructure/Notifications/BuddyPressNotifier.php:278
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:294
 #, php-format
 msgid "%1$s assigned you to task \"%2$s\" and made you its supervisor"
 msgstr ""
 
+#. translators: 1: Member display name, 2: Group name, 3: Number of open tasks, 4: Task names.
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:341
+#, php-format
+msgid "%1$s is no longer a member of %2$s and still has %3$d open task assigned: %4$s"
+msgid_plural "%1$s is no longer a member of %2$s and still has %3$d open tasks assigned: %4$s"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: Number of open tasks not listed.
+#: src/Infrastructure/Notifications/BuddyPressNotifier.php:350
+#, php-format
+msgid "and %d more"
+msgstr ""
+
 #. translators: %s: Site name.
-#: src/Infrastructure/Notifications/EmailNotifier.php:38
+#: src/Infrastructure/Notifications/EmailNotifier.php:39
 #, php-format
 msgid "You have been assigned as supervisor for a task on %s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:39
+#: src/Infrastructure/Notifications/EmailNotifier.php:40
 msgid "You have been assigned as supervisor for the following task:"
 msgstr ""
 
 #. translators: %s: Site name.
-#: src/Infrastructure/Notifications/EmailNotifier.php:42
+#: src/Infrastructure/Notifications/EmailNotifier.php:43
 #, php-format
 msgid "You have been assigned to and made supervisor of a task on %s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:43
+#: src/Infrastructure/Notifications/EmailNotifier.php:44
 msgid "You have been assigned to and made supervisor of the following task:"
 msgstr ""
 
 #. translators: %s: Site name.
-#: src/Infrastructure/Notifications/EmailNotifier.php:46
+#: src/Infrastructure/Notifications/EmailNotifier.php:47
 #, php-format
 msgid "You have been assigned to a task on %s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:47
+#: src/Infrastructure/Notifications/EmailNotifier.php:48
 msgid "You have been assigned to the following task:"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:52
-#: src/Infrastructure/Notifications/EmailNotifier.php:161
-#: src/Infrastructure/Notifications/EmailNotifier.php:243
-#: src/Infrastructure/Notifications/EmailNotifier.php:500
-#: src/Infrastructure/Notifications/EmailNotifier.php:591
+#: src/Infrastructure/Notifications/EmailNotifier.php:53
+#: src/Infrastructure/Notifications/EmailNotifier.php:162
+#: src/Infrastructure/Notifications/EmailNotifier.php:247
+#: src/Infrastructure/Notifications/EmailNotifier.php:518
+#: src/Infrastructure/Notifications/EmailNotifier.php:622
 msgid "See task"
 msgstr ""
 
 #. translators: %s: User display name.
 #. translators: %s: User display name
-#: src/Infrastructure/Notifications/EmailNotifier.php:65
-#: src/Infrastructure/Notifications/EmailNotifier.php:185
-#: src/Infrastructure/Notifications/EmailNotifier.php:250
-#: src/Infrastructure/Notifications/EmailNotifier.php:375
-#: src/Infrastructure/Notifications/EmailNotifier.php:507
-#: src/Infrastructure/Notifications/EmailNotifier.php:693
+#. translators: %s: Administrator display name.
+#: src/Infrastructure/Notifications/EmailNotifier.php:66
+#: src/Infrastructure/Notifications/EmailNotifier.php:186
+#: src/Infrastructure/Notifications/EmailNotifier.php:254
+#: src/Infrastructure/Notifications/EmailNotifier.php:390
+#: src/Infrastructure/Notifications/EmailNotifier.php:525
+#: src/Infrastructure/Notifications/EmailNotifier.php:724
+#: src/Infrastructure/Notifications/EmailNotifier.php:783
 #, php-format
 msgid "Hello %s,"
 msgstr ""
 
 #. translators: %s: Task name.
 #. translators: %s: Task name
-#: src/Infrastructure/Notifications/EmailNotifier.php:68
-#: src/Infrastructure/Notifications/EmailNotifier.php:188
-#: src/Infrastructure/Notifications/EmailNotifier.php:379
-#: src/Infrastructure/Notifications/EmailNotifier.php:524
+#: src/Infrastructure/Notifications/EmailNotifier.php:69
+#: src/Infrastructure/Notifications/EmailNotifier.php:189
+#: src/Infrastructure/Notifications/EmailNotifier.php:394
+#: src/Infrastructure/Notifications/EmailNotifier.php:542
 #, php-format
 msgid "Task: %s"
 msgstr ""
 
 #. translators: %s: The plain text content of the description
-#: src/Infrastructure/Notifications/EmailNotifier.php:71
-#: src/Infrastructure/Notifications/EmailNotifier.php:159
+#: src/Infrastructure/Notifications/EmailNotifier.php:72
+#: src/Infrastructure/Notifications/EmailNotifier.php:160
 #, php-format
 msgid "Description: %s"
 msgstr ""
 
 #. translators: %s: Task status (e.g., "Pending", "In progress").
 #. translators: %s: Task status
-#: src/Infrastructure/Notifications/EmailNotifier.php:74
-#: src/Infrastructure/Notifications/EmailNotifier.php:528
+#: src/Infrastructure/Notifications/EmailNotifier.php:75
+#: src/Infrastructure/Notifications/EmailNotifier.php:546
 #, php-format
 msgid "Status: %s"
 msgstr ""
@@ -3831,8 +3863,8 @@ msgstr ""
 #. translators: %s: Task priority number (1-10).
 #. translators: %s: Task priority
 #. translators: %s: priority level.
-#: src/Infrastructure/Notifications/EmailNotifier.php:76
-#: src/Infrastructure/Notifications/EmailNotifier.php:530
+#: src/Infrastructure/Notifications/EmailNotifier.php:77
+#: src/Infrastructure/Notifications/EmailNotifier.php:548
 #: src/components/TaskMetaLabels.jsx:19
 #, php-format,js-format
 msgid "Priority: %s"
@@ -3840,181 +3872,182 @@ msgstr ""
 
 #. translators: %s: Task deadline string (e.g., "YYYY-MM-DD" or "No deadline").
 #. translators: %s: Task deadline date
-#: src/Infrastructure/Notifications/EmailNotifier.php:78
-#: src/Infrastructure/Notifications/EmailNotifier.php:526
+#: src/Infrastructure/Notifications/EmailNotifier.php:79
+#: src/Infrastructure/Notifications/EmailNotifier.php:544
 #, php-format
 msgid "Deadline: %s"
 msgstr ""
 
 #. translators: %s: Task deadline string (e.g., "YYYY-MM-DD" or "No deadline").
-#: src/Infrastructure/Notifications/EmailNotifier.php:78
-#: src/Infrastructure/Notifications/EmailNotifier.php:108
+#: src/Infrastructure/Notifications/EmailNotifier.php:79
+#: src/Infrastructure/Notifications/EmailNotifier.php:109
 #: src/components/projects/ProjectIndex.jsx:55
 msgid "No deadline"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:79
-#: src/Infrastructure/Notifications/EmailNotifier.php:532
+#: src/Infrastructure/Notifications/EmailNotifier.php:80
+#: src/Infrastructure/Notifications/EmailNotifier.php:550
 msgid "Please login to view the task details and update its status as needed."
 msgstr ""
 
 #. translators: %1$s: Button text, %2$s: URL.
 #. translators: 1: work area label, 2: work area name.
-#: src/Infrastructure/Notifications/EmailNotifier.php:83
-#: src/Infrastructure/Notifications/EmailNotifier.php:194
-#: src/Infrastructure/Notifications/EmailNotifier.php:256
-#: src/Infrastructure/Notifications/EmailNotifier.php:386
-#: src/Infrastructure/Notifications/EmailNotifier.php:536
-#: src/Infrastructure/Notifications/EmailNotifier.php:669
+#: src/Infrastructure/Notifications/EmailNotifier.php:84
+#: src/Infrastructure/Notifications/EmailNotifier.php:195
+#: src/Infrastructure/Notifications/EmailNotifier.php:260
+#: src/Infrastructure/Notifications/EmailNotifier.php:401
+#: src/Infrastructure/Notifications/EmailNotifier.php:554
+#: src/Infrastructure/Notifications/EmailNotifier.php:700
 #: src/components/work/WorkEntryTimeline.jsx:122
 #, php-format,js-format
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:85
-#: src/Infrastructure/Notifications/EmailNotifier.php:196
-#: src/Infrastructure/Notifications/EmailNotifier.php:257
-#: src/Infrastructure/Notifications/EmailNotifier.php:388
-#: src/Infrastructure/Notifications/EmailNotifier.php:538
-#: src/Infrastructure/Notifications/EmailNotifier.php:670
+#: src/Infrastructure/Notifications/EmailNotifier.php:86
+#: src/Infrastructure/Notifications/EmailNotifier.php:197
+#: src/Infrastructure/Notifications/EmailNotifier.php:261
+#: src/Infrastructure/Notifications/EmailNotifier.php:403
+#: src/Infrastructure/Notifications/EmailNotifier.php:556
+#: src/Infrastructure/Notifications/EmailNotifier.php:701
+#: src/Infrastructure/Notifications/EmailNotifier.php:784
 msgid "Regards,"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:105
-#: src/Infrastructure/Notifications/EmailNotifier.php:160
-#: src/Infrastructure/Notifications/EmailNotifier.php:424
+#: src/Infrastructure/Notifications/EmailNotifier.php:106
+#: src/Infrastructure/Notifications/EmailNotifier.php:161
+#: src/Infrastructure/Notifications/EmailNotifier.php:439
 #: src/components/ProjectForm.jsx:107
 #: src/components/task-detail/TaskDetailDescription.jsx:30
 #: src/components/task-detail/taskDetailFormatters.jsx:10
 #: src/components/task-form/TaskGeneralFields.jsx:103
 #: src/components/TaskFollowUpDialog.jsx:52
-#: src/components/TaskItem.jsx:133
+#: src/components/TaskItem.jsx:134
 msgid "Description"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:107
-#: src/Infrastructure/Notifications/EmailNotifier.php:427
-#: src/Infrastructure/Notifications/EmailNotifier.php:560
+#: src/Infrastructure/Notifications/EmailNotifier.php:108
+#: src/Infrastructure/Notifications/EmailNotifier.php:442
+#: src/Infrastructure/Notifications/EmailNotifier.php:578
 #: src/components/task-detail/taskDetailFormatters.jsx:13
-#: src/components/task-detail/TaskDetailMetadata.jsx:40
+#: src/components/task-detail/TaskDetailMetadata.jsx:41
 #: src/components/task-form/TaskGeneralFields.jsx:147
 msgid "Priority"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:108
-#: src/Infrastructure/Notifications/EmailNotifier.php:272
-#: src/Infrastructure/Notifications/EmailNotifier.php:426
-#: src/Infrastructure/Notifications/EmailNotifier.php:558
+#: src/Infrastructure/Notifications/EmailNotifier.php:109
+#: src/Infrastructure/Notifications/EmailNotifier.php:276
+#: src/Infrastructure/Notifications/EmailNotifier.php:441
+#: src/Infrastructure/Notifications/EmailNotifier.php:576
 #: src/components/CompactTaskItem.jsx:102
 #: src/components/KanbanCard.jsx:135
 #: src/components/ProjectForm.jsx:115
 #: src/components/task-detail/taskDetailFormatters.jsx:12
-#: src/components/task-detail/TaskDetailMetadata.jsx:41
 #: src/components/task-detail/TaskDetailMetadata.jsx:42
+#: src/components/task-detail/TaskDetailMetadata.jsx:43
 #: src/components/TaskReportView.jsx:285
 msgid "Deadline"
 msgstr ""
 
 #. translators: Fallback name if the user who commented cannot be found.
-#: src/Infrastructure/Notifications/EmailNotifier.php:144
-#: src/Infrastructure/Notifications/EmailNotifier.php:337
-#: src/Infrastructure/Notifications/EmailNotifier.php:588
+#: src/Infrastructure/Notifications/EmailNotifier.php:145
+#: src/Infrastructure/Notifications/EmailNotifier.php:352
+#: src/Infrastructure/Notifications/EmailNotifier.php:619
 msgid "A user"
 msgstr ""
 
 #. translators: %s: Name of the user who mentioned them
-#: src/Infrastructure/Notifications/EmailNotifier.php:157
+#: src/Infrastructure/Notifications/EmailNotifier.php:158
 #, php-format
 msgid "%s mentioned you in a task description:"
 msgstr ""
 
 #. translators: %s: Name of the user who mentioned them
-#: src/Infrastructure/Notifications/EmailNotifier.php:164
+#: src/Infrastructure/Notifications/EmailNotifier.php:165
 #, php-format
 msgid "%s mentioned you in a comment on a task:"
 msgstr ""
 
 #. translators: %s: The plain text content of the comment
 #. translators: %s: The plain text content of the comment.
-#: src/Infrastructure/Notifications/EmailNotifier.php:166
-#: src/Infrastructure/Notifications/EmailNotifier.php:381
+#: src/Infrastructure/Notifications/EmailNotifier.php:167
+#: src/Infrastructure/Notifications/EmailNotifier.php:396
 #, php-format
 msgid "Comment: %s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:167
-#: src/Infrastructure/Notifications/EmailNotifier.php:405
+#: src/Infrastructure/Notifications/EmailNotifier.php:168
+#: src/Infrastructure/Notifications/EmailNotifier.php:420
 msgid "Comment"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:168
-#: src/Infrastructure/Notifications/EmailNotifier.php:350
+#: src/Infrastructure/Notifications/EmailNotifier.php:169
+#: src/Infrastructure/Notifications/EmailNotifier.php:365
 msgid "See comment"
 msgstr ""
 
 #. translators: %s: Task name
-#: src/Infrastructure/Notifications/EmailNotifier.php:181
+#: src/Infrastructure/Notifications/EmailNotifier.php:182
 #, php-format
 msgid "You were mentioned in task: %s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:190
-#: src/Infrastructure/Notifications/EmailNotifier.php:382
+#: src/Infrastructure/Notifications/EmailNotifier.php:191
+#: src/Infrastructure/Notifications/EmailNotifier.php:397
 msgid "Please login to view the task and respond if needed."
 msgstr ""
 
 #. translators: %s: Task name
-#: src/Infrastructure/Notifications/EmailNotifier.php:246
+#: src/Infrastructure/Notifications/EmailNotifier.php:250
 #, php-format
 msgid "Task deadline missed: %s"
 msgstr ""
 
 #. translators: %1$s: Task name, %2$s: Deadline date
-#: src/Infrastructure/Notifications/EmailNotifier.php:252
+#: src/Infrastructure/Notifications/EmailNotifier.php:256
 #, php-format
 msgid "This is a notification that the deadline for task \"%1$s\" was on %2$s and has been missed."
 msgstr ""
 
 #. translators: %s: Task status
-#: src/Infrastructure/Notifications/EmailNotifier.php:254
+#: src/Infrastructure/Notifications/EmailNotifier.php:258
 #, php-format
 msgid "Current status: %s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:255
+#: src/Infrastructure/Notifications/EmailNotifier.php:259
 msgid "Please review the task and take appropriate action."
 msgstr ""
 
 #. translators: %s: Task name.
-#: src/Infrastructure/Notifications/EmailNotifier.php:371
+#: src/Infrastructure/Notifications/EmailNotifier.php:386
 #, php-format
 msgid "New comment on task: %s"
 msgstr ""
 
 #. translators: %s: Name of the user who added the comment.
-#: src/Infrastructure/Notifications/EmailNotifier.php:377
+#: src/Infrastructure/Notifications/EmailNotifier.php:392
 #, php-format
 msgid "%s has commented on a task you are assigned to:"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:428
+#: src/Infrastructure/Notifications/EmailNotifier.php:443
 #: src/components/task-detail/taskDetailFormatters.jsx:14
-#: src/components/task-detail/TaskDetailMetadata.jsx:44
+#: src/components/task-detail/TaskDetailMetadata.jsx:45
 #: src/components/task-form/TaskScheduleFields.jsx:115
 msgid "Start date"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:429
+#: src/Infrastructure/Notifications/EmailNotifier.php:444
 #: src/components/notes/NoteCollection.jsx:201
 #: src/components/notes/NoteForm.jsx:471
 #: src/components/task-detail/taskDetailFormatters.jsx:15
-#: src/components/task-detail/TaskDetailMetadata.jsx:45
+#: src/components/task-detail/TaskDetailMetadata.jsx:46
 #: src/components/task-form/TaskGeneralFields.jsx:181
 #: src/components/TaskMoveDialog.jsx:246
 msgid "Category"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:430
+#: src/Infrastructure/Notifications/EmailNotifier.php:445
 #: src/components/notes/NoteReferencePicker.jsx:69
 #: src/components/task-detail/taskDetailFormatters.jsx:16
 #: src/components/task-form/TaskGeneralFields.jsx:170
@@ -4023,38 +4056,38 @@ msgstr ""
 msgid "Project"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:431
+#: src/Infrastructure/Notifications/EmailNotifier.php:446
 #: src/components/task-detail/taskDetailFormatters.jsx:17
 msgid "Parent task"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:432
+#: src/Infrastructure/Notifications/EmailNotifier.php:447
 msgid "Deadline notification"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:433
+#: src/Infrastructure/Notifications/EmailNotifier.php:448
 msgid "Days to notify before deadline"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:434
-#: src/Infrastructure/Notifications/EmailNotifier.php:435
+#: src/Infrastructure/Notifications/EmailNotifier.php:449
+#: src/Infrastructure/Notifications/EmailNotifier.php:450
 #: src/components/task-detail/taskDetailFormatters.jsx:18
 msgid "Assignee"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:436
-#: src/Infrastructure/Notifications/EmailNotifier.php:437
+#: src/Infrastructure/Notifications/EmailNotifier.php:451
+#: src/Infrastructure/Notifications/EmailNotifier.php:452
 msgid "Supervisor"
 msgstr ""
 
 #. translators: %s: Site name
-#: src/Infrastructure/Notifications/EmailNotifier.php:503
+#: src/Infrastructure/Notifications/EmailNotifier.php:521
 #, php-format
 msgid "Deadline approaching for task on %s"
 msgstr ""
 
 #. translators: %1$s: Task name, %2$d: Number of days.
-#: src/Infrastructure/Notifications/EmailNotifier.php:511
+#: src/Infrastructure/Notifications/EmailNotifier.php:529
 #, php-format
 msgid "The deadline for task \"%1$s\" is approaching (%2$d day remaining)."
 msgid_plural "The deadline for task \"%1$s\" is approaching (%2$d days remaining)."
@@ -4062,14 +4095,14 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: Task name
-#: src/Infrastructure/Notifications/EmailNotifier.php:594
+#: src/Infrastructure/Notifications/EmailNotifier.php:625
 #, php-format
 msgid "Task updated: %s"
 msgstr ""
 
 #. translators: %d: Number of checklist items checked.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:608
+#: src/Infrastructure/Notifications/EmailNotifier.php:639
 #: src/components/task-detail/taskDetailFormatters.jsx:91
 #, php-format,js-format
 msgid "checked %d item"
@@ -4079,7 +4112,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items unchecked.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:612
+#: src/Infrastructure/Notifications/EmailNotifier.php:643
 #: src/components/task-detail/taskDetailFormatters.jsx:95
 #, php-format,js-format
 msgid "unchecked %d item"
@@ -4089,7 +4122,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items added.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:616
+#: src/Infrastructure/Notifications/EmailNotifier.php:647
 #: src/components/task-detail/taskDetailFormatters.jsx:99
 #, php-format,js-format
 msgid "added %d item"
@@ -4099,7 +4132,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items removed.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:620
+#: src/Infrastructure/Notifications/EmailNotifier.php:651
 #: src/components/task-detail/taskDetailFormatters.jsx:103
 #, php-format,js-format
 msgid "removed %d item"
@@ -4109,7 +4142,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items edited.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:624
+#: src/Infrastructure/Notifications/EmailNotifier.php:655
 #: src/components/task-detail/taskDetailFormatters.jsx:107
 #, php-format,js-format
 msgid "edited %d item"
@@ -4118,52 +4151,90 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: Net effect of a burst of checklist saves, for example "checked 7 items, unchecked 3".
-#: src/Infrastructure/Notifications/EmailNotifier.php:628
+#: src/Infrastructure/Notifications/EmailNotifier.php:659
 #, php-format
 msgid "Checklist was updated: %s."
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:630
+#: src/Infrastructure/Notifications/EmailNotifier.php:661
 msgid "Checklist was updated."
 msgstr ""
 
 #. translators: %1$s: Field label (e.g., Assignee), %2$s: Name(s) of users added.
-#: src/Infrastructure/Notifications/EmailNotifier.php:635
+#: src/Infrastructure/Notifications/EmailNotifier.php:666
 #, php-format
 msgid "%1$s Added: %2$s"
 msgstr ""
 
 #. translators: %1$s: Field label (e.g., Assignee), %2$s: Name(s) of users removed.
-#: src/Infrastructure/Notifications/EmailNotifier.php:639
+#: src/Infrastructure/Notifications/EmailNotifier.php:670
 #, php-format
 msgid "%1$s Removed: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:641
-#: src/Infrastructure/Notifications/EmailNotifier.php:642
+#: src/Infrastructure/Notifications/EmailNotifier.php:672
+#: src/Infrastructure/Notifications/EmailNotifier.php:673
 msgid "not set"
 msgstr ""
 
 #. translators: %1$s: Field label, %2$s: Old value, %3$s: New value.
-#: src/Infrastructure/Notifications/EmailNotifier.php:648
+#: src/Infrastructure/Notifications/EmailNotifier.php:679
 #, php-format
 msgid "%1$s was changed from \"%2$s\" to \"%3$s\"."
 msgstr ""
 
 #. translators: %s: Comment text
-#: src/Infrastructure/Notifications/EmailNotifier.php:662
-#: src/Infrastructure/Notifications/EmailNotifier.php:663
+#: src/Infrastructure/Notifications/EmailNotifier.php:693
+#: src/Infrastructure/Notifications/EmailNotifier.php:694
 msgid "Comment:"
 msgstr ""
 
 #. translators: %1$s: Actor name, %2$s: Task name
-#: src/Infrastructure/Notifications/EmailNotifier.php:667
+#: src/Infrastructure/Notifications/EmailNotifier.php:698
 #, php-format
 msgid "%1$s has updated the following details for task \"%2$s\":"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:668
+#: src/Infrastructure/Notifications/EmailNotifier.php:699
 msgid "Please review the changes."
+msgstr ""
+
+#. translators: %s: Member display name.
+#: src/Infrastructure/Notifications/EmailNotifier.php:753
+#, php-format
+msgid "Open tasks still assigned to %s"
+msgstr ""
+
+#. translators: 1: Member display name, 2: Group name.
+#: src/Infrastructure/Notifications/EmailNotifier.php:755
+#, php-format
+msgid "%1$s is no longer a member of %2$s. These open tasks are still assigned to them:"
+msgstr ""
+
+#. translators: 1: Task name, 2: Task URL.
+#: src/Infrastructure/Notifications/EmailNotifier.php:764
+#, php-format
+msgid "- %1$s: %2$s"
+msgstr ""
+
+#: src/Infrastructure/Notifications/EmailNotifier.php:775
+msgid "One more open task is not listed."
+msgstr ""
+
+#. translators: %d: Number of remaining open tasks.
+#: src/Infrastructure/Notifications/EmailNotifier.php:778
+#, php-format
+msgid "%d more open tasks are not listed."
+msgstr ""
+
+#. translators: %s: Group tasks URL.
+#: src/Infrastructure/Notifications/EmailNotifier.php:796
+#, php-format
+msgid "Open the group's tasks: %s"
+msgstr ""
+
+#: src/Infrastructure/Notifications/EmailNotifier.php:806
+msgid "Open the group's tasks"
 msgstr ""
 
 #: src/Infrastructure/Persistence/CommentRepository.php:71
@@ -4284,52 +4355,52 @@ msgstr ""
 msgid "Note orphan collection failed."
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:49
+#: src/Integration/BuddyPress/BoardActivityProjector.php:53
 msgid "Tasks activity"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:744
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1007
 msgid "group"
 msgstr ""
 
 #. translators: %s: group link/name.
-#: src/Integration/BuddyPress/BoardActivityProjector.php:760
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1023
 #, php-format
 msgid "Tasks activity in %s"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:797
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1060
 msgid "New activity in this group's tasks."
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:810
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1073
 #, php-format
 msgid "%d in progress"
 msgid_plural "%d in progress"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:813
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1076
 #, php-format
 msgid "%d due today"
 msgid_plural "%d due today"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:816
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1079
 #, php-format
 msgid "%d overdue"
 msgid_plural "%d overdue"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:852
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1115
 #: src/appearance/preference.js:9
 #: src/components/task-detail/taskDetailFormatters.jsx:123
 msgid "System"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:854
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1117
 #: src/components/KanbanCard.jsx:65
 #: src/components/notes/NoteLinks.jsx:11
 #: src/components/notes/NoteReferencePicker.jsx:94
@@ -4338,42 +4409,42 @@ msgstr ""
 msgid "task"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:858
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1121
 #, php-format
 msgid "%1$s completed “%2$s”"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:860
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1123
 #, php-format
 msgid "%1$s reopened “%2$s”"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:862
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1125
 #, php-format
 msgid "%1$s started “%2$s”"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:864
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1127
 #, php-format
 msgid "%1$s moved “%2$s” into this board"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:866
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1129
 #, php-format
 msgid "%1$s moved “%2$s” out of this board"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:868
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1131
 #, php-format
 msgid "%1$s deleted “%2$s”"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:870
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1133
 #, php-format
 msgid "%1$s updated “%2$s”"
 msgstr ""
 
-#: src/Integration/BuddyPress/BoardActivityProjector.php:873
+#: src/Integration/BuddyPress/BoardActivityProjector.php:1136
 #, php-format
 msgid "%1$s created “%2$s”"
 msgstr ""
@@ -4599,6 +4670,14 @@ msgstr ""
 
 #: src/Mcp/CustomBoardGuard.php:43
 msgid "This board has no tasks yet and its name is neither a group board nor a personal board. Pass allow_custom_board: true to create it."
+msgstr ""
+
+#: src/Plugin.php:102
+msgid "Pandatask works on single sites and can be activated per site on a multisite network."
+msgstr ""
+
+#: src/Plugin.php:103
+msgid "Pandatask cannot be activated network-wide"
 msgstr ""
 
 #: templates/fullscreen-template.php:20
@@ -4952,7 +5031,7 @@ msgstr ""
 #: src/components/OverviewView.jsx:78
 #: src/components/projects/ProjectFlowView.jsx:828
 #: src/components/StatusBadge.jsx:106
-#: src/components/TaskItem.jsx:135
+#: src/components/TaskItem.jsx:136
 #: src/components/TaskWorkspace.jsx:73
 msgid "Retry"
 msgstr ""
@@ -5204,6 +5283,13 @@ msgstr ""
 #: src/components/CompactTaskItem.jsx:113
 #: src/components/KanbanCard.jsx:146
 msgid "(provisional)"
+msgstr ""
+
+#. translators: %s: assignee name.
+#: src/components/CompactTaskItem.jsx:127
+#: src/components/KanbanCard.jsx:175
+#, js-format
+msgid "%s (left the group)"
 msgstr ""
 
 #: src/components/DependencyFilter.jsx:8
@@ -6165,7 +6251,7 @@ msgstr ""
 
 #: src/components/notes/NoteCollection.jsx:202
 #: src/components/notes/NoteDialog.jsx:81
-#: src/components/TaskItem.jsx:150
+#: src/components/TaskItem.jsx:151
 msgid "Show"
 msgstr ""
 
@@ -6498,7 +6584,7 @@ msgid "Organise, sources and instructions"
 msgstr ""
 
 #: src/components/notes/NoteForm.jsx:478
-#: src/components/task-detail/TaskDetailMetadata.jsx:45
+#: src/components/task-detail/TaskDetailMetadata.jsx:46
 #: src/components/task-detail/TaskQuickField.jsx:62
 #: src/components/task-form/TaskGeneralFields.jsx:185
 #: src/components/TaskMoveDialog.jsx:253
@@ -6933,7 +7019,7 @@ msgid "None (top-level project)"
 msgstr ""
 
 #: src/components/ProjectForm.jsx:121
-#: src/components/task-detail/TaskDetailMetadata.jsx:38
+#: src/components/task-detail/TaskDetailMetadata.jsx:39
 #: src/components/task-form/TaskPeopleFields.jsx:16
 msgid "Assigned to"
 msgstr ""
@@ -6944,7 +7030,7 @@ msgid "Search people to assign"
 msgstr ""
 
 #: src/components/ProjectForm.jsx:132
-#: src/components/task-detail/TaskDetailMetadata.jsx:39
+#: src/components/task-detail/TaskDetailMetadata.jsx:40
 #: src/components/task-detail/TaskPrivateNote.jsx:175
 #: src/components/task-form/TaskPeopleFields.jsx:33
 msgid "Supervisors"
@@ -8335,30 +8421,36 @@ msgstr ""
 msgid "Reopen"
 msgstr ""
 
+#: src/components/task-detail/TaskDetailMetadata.jsx:17
+#: src/components/TaskItem.jsx:121
+#: src/components/TaskItem.jsx:124
+msgid "Left the group"
+msgstr ""
+
 #. translators: %s: formatted date.
-#: src/components/task-detail/TaskDetailMetadata.jsx:29
+#: src/components/task-detail/TaskDetailMetadata.jsx:30
 #: src/components/TaskItem.jsx:105
 #, js-format
 msgid "%s (provisional)"
 msgstr ""
 
-#: src/components/task-detail/TaskDetailMetadata.jsx:38
+#: src/components/task-detail/TaskDetailMetadata.jsx:39
 msgid "Unassigned"
 msgstr ""
 
-#: src/components/task-detail/TaskDetailMetadata.jsx:39
+#: src/components/task-detail/TaskDetailMetadata.jsx:40
 msgid "Supervised by"
 msgstr ""
 
-#: src/components/task-detail/TaskDetailMetadata.jsx:42
+#: src/components/task-detail/TaskDetailMetadata.jsx:43
 msgid "Set deadline"
 msgstr ""
 
-#: src/components/task-detail/TaskDetailMetadata.jsx:44
+#: src/components/task-detail/TaskDetailMetadata.jsx:45
 msgid "Start"
 msgstr ""
 
-#: src/components/task-detail/TaskDetailMetadata.jsx:44
+#: src/components/task-detail/TaskDetailMetadata.jsx:45
 msgid "Set start date"
 msgstr ""
 
@@ -9322,29 +9414,29 @@ msgstr ""
 msgid "Assigned to:"
 msgstr ""
 
-#: src/components/TaskItem.jsx:134
+#: src/components/TaskItem.jsx:135
 msgid "Loading description…"
 msgstr ""
 
-#: src/components/TaskItem.jsx:135
+#: src/components/TaskItem.jsx:136
 msgid "The description could not be loaded."
 msgstr ""
 
 #. translators: 1: Hide or Show, 2: task name.
-#: src/components/TaskItem.jsx:149
+#: src/components/TaskItem.jsx:150
 #, js-format
 msgid "%1$s description for %2$s"
 msgstr ""
 
-#: src/components/TaskItem.jsx:150
+#: src/components/TaskItem.jsx:151
 msgid "Hide"
 msgstr ""
 
-#: src/components/TaskItem.jsx:156
+#: src/components/TaskItem.jsx:157
 msgid "Hide description"
 msgstr ""
 
-#: src/components/TaskItem.jsx:156
+#: src/components/TaskItem.jsx:157
 msgid "Show description"
 msgstr ""
 

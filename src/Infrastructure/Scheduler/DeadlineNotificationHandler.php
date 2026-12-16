@@ -2,6 +2,7 @@
 
 namespace Pandatask\Infrastructure\Scheduler;
 
+use Pandatask\Application\Security\TaskAccessPolicy;
 use Pandatask\Infrastructure\Notifications\BuddyPressNotifier;
 use Pandatask\Infrastructure\Notifications\EmailNotifier;
 use Pandatask\Infrastructure\Persistence\DeadlineNotificationRepository;
@@ -30,11 +31,16 @@ final class DeadlineNotificationHandler {
 		$recipient_map = $repository->findRecipientMap( wp_list_pluck( $tasks, 'id' ), array( 'assignee' ) );
 		$stats = array( 'tasks' => count( $tasks ), 'recipients' => 0, 'email_failures' => 0, 'mark_failures' => 0 );
 
+		$task_access_policy = new TaskAccessPolicy();
+
 		foreach ( $tasks as $task ) {
 			$state             = self::deadline_state( 'approaching', $task->id, $task->deadline );
 			$has_pending_email = false;
 
 			foreach ( $recipient_map[ (int) $task->id ] ?? array() as $user_id ) {
+				if ( true !== $task_access_policy->canReadTask( (int) $task->id, (int) $user_id ) ) {
+					continue;
+				}
 				if ( ! get_userdata( $user_id ) ) {
 					continue;
 				}
@@ -95,11 +101,16 @@ final class DeadlineNotificationHandler {
 		$recipient_map = $repository->findRecipientMap( wp_list_pluck( $tasks, 'id' ), array( 'assignee', 'supervisor' ) );
 		$stats = array( 'tasks' => count( $tasks ), 'recipients' => 0, 'email_failures' => 0, 'mark_failures' => 0 );
 
+		$task_access_policy = new TaskAccessPolicy();
+
 		foreach ( $tasks as $task ) {
 			$state             = self::deadline_state( 'missed', $task->id, $task->deadline );
 			$has_pending_email = false;
 
 			foreach ( $recipient_map[ (int) $task->id ] ?? array() as $user_id ) {
+				if ( true !== $task_access_policy->canReadTask( (int) $task->id, (int) $user_id ) ) {
+					continue;
+				}
 				if ( ! get_userdata( $user_id ) ) {
 					continue;
 				}
