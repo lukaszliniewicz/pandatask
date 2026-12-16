@@ -48,7 +48,6 @@ jobs:
       - run: npm run check:style-ratchet
       - run: npm run check:classes
       - run: npm run test:notes-ui
-      - run: npm run test:visual
       - run: npm run test:axe
       - run: npm run build
       - run: npm run check:build-size
@@ -57,6 +56,36 @@ jobs:
       # run earlier against the committed tree via test:static-policy.
       - run: npm run check:licence-drift
       - run: npm run audit:production
+
+  # Screenshot comparison on its own, so the rest of the frontend checks run
+  # whatever it reports. The baselines are rendered on the maintainer's
+  # workstation, where the release gate runs this comparison as a blocking
+  # check; an Ubuntu runner renders fonts differently, so here it is
+  # informational and uploads its diffs. Make it blocking (remove
+  # continue-on-error) once the baselines come from a pinned container that
+  # the release gate and this job both use.
+  visual:
+    name: Visual comparison (informational until container baselines)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - id: visual
+        continue-on-error: true
+        run: npm run test:visual
+      - if: steps.visual.outcome == 'failure'
+        run: echo "::warning title=Visual comparison::Screenshots differ from the workstation baselines; the diffs are in the visual-diffs artifact. This job is informational until the baselines come from a pinned container."
+      - if: steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: visual-diffs
+          path: tests/visual/output/*.png
+          retention-days: 14
 
   php:
     runs-on: ubuntu-latest
