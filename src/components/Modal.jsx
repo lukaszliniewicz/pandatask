@@ -163,6 +163,9 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
         openModals.add(token);
         document.body.classList.add('pandat69-modal-open');
         if (!dialog.open) dialog.showModal();
+        // Where the browser put focus on opening: the first frame may move
+        // it from here to the first field, but not from anywhere else.
+        const focusAfterOpen = dialog.ownerDocument.activeElement;
         const closeLayer = openModalLayer({ dialog, announce });
 
         // Content that renders late (a lazy chunk behind Suspense) is not there
@@ -175,6 +178,10 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
             lateContentObserver = null;
         };
         const focusFrame = window.requestAnimationFrame(() => {
+            // Focus moved inside the dialog before this first frame (a fast
+            // keyboard user on a slow device) stays where it was put.
+            const active = dialog.ownerDocument.activeElement;
+            if (active && active !== dialog && active !== focusAfterOpen && dialog.contains(active)) return;
             // First field first: the header close button used to win because
             // it precedes the body in the dialog. Tabs and other controls
             // before the first field are skipped; hidden tab panels,

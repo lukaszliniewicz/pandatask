@@ -130,6 +130,23 @@ try {
 	await page.keyboard.press('Escape');
 	await firstDialog.waitFor({ state: 'detached' });
 
+	// Focus moved inside the dialog before its first frame (a fast keyboard
+	// user on a slow device) stays where it was put: the first-field focus
+	// does not take it back. React renders the click's update in a microtask,
+	// so wait on microtasks, never a frame, for the dialog to open.
+	const keptFocus = await page.evaluate(async () => {
+		[...document.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Open first field dialog').click();
+		for (let i = 0; i < 100 && !document.querySelector('dialog[open] #dialogs-second-field'); i += 1) await Promise.resolve();
+		const second = document.querySelector('dialog[open] #dialogs-second-field');
+		if (!second) return 'the dialog did not open within microtasks';
+		second.focus();
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		return document.activeElement?.id;
+	});
+	assert.equal(keptFocus, 'dialogs-second-field', 'Focus moved inside the dialog before its first frame stays there.');
+	await page.keyboard.press('Escape');
+	await firstDialog.waitFor({ state: 'detached' });
+
 	// Selecting text by dragging from a field and releasing over the backdrop
 	// fires click on the dialog itself. That must not close it and lose the
 	// text; a press and release on the backdrop still closes it.

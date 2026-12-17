@@ -122,6 +122,7 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 
 = Unreleased =
 * Closing a dialog moves focus straight back to the control that opened it, or the nearest one left. On a slow device focus no longer rests on the page in between, where a screen reader would announce it.
+* A dialog no longer takes focus back to its first field when focus was moved inside it before it finished opening.
 
 = 1.9.10 =
 * In public groups, the activity card says only that there is new activity in the group's tasks; private and hidden groups keep the task names. Existing cards in public groups are refreshed once.
