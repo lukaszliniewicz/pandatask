@@ -5828,7 +5828,7 @@ msgid "Mark reviewed"
 msgstr ""
 
 #: src/components/InboxView.jsx:301
-#: src/components/Modal.jsx:445
+#: src/components/Modal.jsx:472
 #: src/components/notes/NoteCollection.jsx:107
 #: src/components/notes/NoteCollection.jsx:254
 #: src/hooks/useProjectFlowDraft.js:86
@@ -6003,7 +6003,7 @@ msgid "This part of Pandatask could not load. It may have been updated."
 msgstr ""
 
 #: src/components/LazyLoadBoundary.jsx:48
-#: src/components/Modal.jsx:468
+#: src/components/Modal.jsx:495
 msgid "Reload"
 msgstr ""
 
@@ -6011,31 +6011,31 @@ msgstr ""
 msgid "Suggested users"
 msgstr ""
 
-#: src/components/Modal.jsx:409
+#: src/components/Modal.jsx:436
 msgid "Close modal"
 msgstr ""
 
-#: src/components/Modal.jsx:430
+#: src/components/Modal.jsx:457
 msgid "Discard your changes?"
 msgstr ""
 
-#: src/components/Modal.jsx:431
+#: src/components/Modal.jsx:458
 msgid "Your changes have not been saved."
 msgstr ""
 
-#: src/components/Modal.jsx:438
+#: src/components/Modal.jsx:465
 msgid "Keep editing"
 msgstr ""
 
-#: src/components/Modal.jsx:462
+#: src/components/Modal.jsx:489
 msgid "This task changed while you were editing"
 msgstr ""
 
-#: src/components/Modal.jsx:463
+#: src/components/Modal.jsx:490
 msgid "Someone else saved it after you opened it. Reload to see their version, or save yours over it."
 msgstr ""
 
-#: src/components/Modal.jsx:475
+#: src/components/Modal.jsx:502
 msgid "Save anyway"
 msgstr ""
 

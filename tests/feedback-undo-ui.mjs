@@ -48,15 +48,25 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: true, args: ['--disable-gpu', '--disable-dev-shm-usage'] });
 const errors = [];
+// Every wait for something that should happen uses this: a busy CI runner can
+// be several times slower than a workstation. Checks that something does NOT
+// happen keep their short fixed pauses: a slow runner can only make those pass.
+const WAIT = 20000;
+// PANDATASK_UI_CPU_THROTTLE=4 (or higher) slows the page's CPU as a busy CI
+// runner does, to find waits that only hold on a fast machine.
+const cpuThrottle = Number(process.env.PANDATASK_UI_CPU_THROTTLE || 0);
+const throttle = async (target) => {
+	if (cpuThrottle > 1) await (await target.context().newCDPSession(target)).send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
+};
 
 const liveText = (page) => page.evaluate(() => [...document.querySelectorAll('[aria-live]')].map((r) => r.textContent || '').join(' '));
 const waitLive = async (page, text) => {
-	await page.waitForFunction((expected) => [...document.querySelectorAll('[aria-live]')].map((r) => r.textContent || '').join(' ').includes(expected), text, { timeout: 10000 });
+	await page.waitForFunction((expected) => [...document.querySelectorAll('[aria-live]')].map((r) => r.textContent || '').join(' ').includes(expected), text, { timeout: WAIT });
 };
 const isActive = (locator) => locator.evaluate((el) => el === document.activeElement);
 // Focus reaches its final target within a few polls; the focus watch separately
 // proves it never rested on <body> on the way.
-const becomesActive = async (locator, timeout = 5000) => {
+const becomesActive = async (locator, timeout = WAIT) => {
 	const end = Date.now() + timeout;
 	while (Date.now() < end) {
 		if (await isActive(locator)) return true;
@@ -98,14 +108,29 @@ const assertFocusNeverLost = async (page, label) => {
 	const lost = await page.evaluate(() => { const log = window.focusLost.splice(0); return log; });
 	assert.deepEqual(lost, [], `${label}: focus rested on <body> or nowhere: ${[...new Set(lost)].slice(0, 2).join(' | ')}`);
 };
+// Ctrl+Z picks among the toasts React has rendered: wait for each toast a
+// step raises before pressing, or the press reaches an older one.
+const toastShown = (target, text) => target.locator('.pandat69-ui-toast', { hasText: text }).last().waitFor({ timeout: WAIT });
+// A keyboard drag announces where the card is over: press one arrow at a
+// time and read each announcement, rather than pressing on a timer.
+const dragOver = async (target, key, text) => {
+	for (let i = 0; i < 10; i += 1) {
+		const before = await liveText(target);
+		if (before.includes(text)) return;
+		await target.keyboard.press(key);
+		await target.waitForFunction((previous) => [...document.querySelectorAll('[aria-live]')].map((r) => r.textContent || '').join(' ') !== previous, before, { timeout: 3000 }).catch(() => {});
+	}
+	assert.ok((await liveText(target)).includes(text), `The keyboard drag reached: ${text}`);
+};
 const menuItem = (page, name) => page.getByRole('menuitemradio', { name }).or(page.getByRole('menuitem', { name }));
 
 let page;
 try {
 	page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 	page.on('pageerror', (error) => errors.push(error.message));
+	await throttle(page);
 	await page.goto(base + '/');
-	await page.getByRole('heading', { name: 'Feedback and undo fixture' }).waitFor({ timeout: 15000 });
+	await page.getByRole('heading', { name: 'Feedback and undo fixture' }).waitFor({ timeout: WAIT });
 
 	// The announcer exists in the DOM before any message, and the visible
 	// toast region is the non-live one.
@@ -132,7 +157,7 @@ try {
 	await page.keyboard.press(UNDO_KEY);
 	await waitLive(page, 'Restored “Prepare the newsletter”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(1).status), 'pending');
-	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Status:'), null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Status:'), null, { timeout: WAIT });
 	assert.equal((await activeInfo(page)).taskId, '1', 'Undo returns focus to the restored row control.');
 	await assertFocusNeverLost(page, 'Status change and Undo');
 
@@ -142,13 +167,13 @@ try {
 	await page.getByRole('menuitem', { name: 'Archive' }).click();
 	await waitLive(page, 'Archived “Book the village hall”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(2).archived), 1);
-	await page.waitForFunction(() => !document.querySelector('section[aria-label="Open tasks"] [data-task-id="2"]'), null, { timeout: 10000 });
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '3', null, { timeout: 10000 });
+	await page.waitForFunction(() => !document.querySelector('section[aria-label="Open tasks"] [data-task-id="2"]'), null, { timeout: WAIT });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '3', null, { timeout: WAIT });
 	assert.equal((await activeInfo(page)).taskId, '3', 'Archiving moves focus to the neighbour row.');
 	await page.keyboard.press(UNDO_KEY);
 	await waitLive(page, 'Restored “Book the village hall”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(2).archived), 0);
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '2', null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '2', null, { timeout: WAIT });
 	assert.match((await activeInfo(page)).className, /pandat69-compact-title/, 'Undo focuses the restored row title.');
 	await assertFocusNeverLost(page, 'Archive and Undo');
 
@@ -167,29 +192,29 @@ try {
 	await page.getByRole('menuitem', { name: 'Restore' }).click();
 	await waitLive(page, 'Unarchived “Archived circular”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(6).archived), 0);
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '7', null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '7', null, { timeout: WAIT });
 	await page.keyboard.press(UNDO_KEY);
 	await waitLive(page, 'Restored “Archived circular”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(6).archived), 1);
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '6', null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '6', null, { timeout: WAIT });
 
 	// Complete: the toast offers Reopen (reopening needs a reason), and the
 	// reopen dialog completes the round trip.
 	await page.locator('section[aria-label="Open tasks"] [data-task-id="1"] button[aria-label^="Status:"]').click();
 	await menuItem(page, 'Done').click();
 	const completeDialog = page.getByRole('dialog', { name: 'Complete task' });
-	await completeDialog.waitFor({ timeout: 10000 });
+	await completeDialog.waitFor({ timeout: WAIT });
 	assert.notEqual((await activeInfo(page)).tag, 'BODY', 'The completion dialog takes focus.');
 	// Task 1 has three unchecked checklist items, so the dialog lists
 	// them and the primary action becomes "Complete anyway" (I-09).
-	await completeDialog.getByRole('button', { name: 'Complete anyway' }).waitFor({ timeout: 10000 });
+	await completeDialog.getByRole('button', { name: 'Complete anyway' }).waitFor({ timeout: WAIT });
 	assert.match(await completeDialog.textContent(), /3 checklist items are still open\./, 'The completion dialog lists the open checklist items.');
 	await completeDialog.getByRole('button', { name: 'Complete anyway' }).click();
 	await completeDialog.waitFor({ state: 'detached' });
 	await waitLive(page, 'Completed “Prepare the newsletter”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(1).status), 'done');
 	// Focus settles within a few polls after the dialog closes and the row leaves the list.
-	await page.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: 5000 });
+	await page.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: WAIT });
 	await page.waitForTimeout(300);
 	assert.notEqual((await activeInfo(page)).tag, 'BODY', 'Focus is not dropped to the page body after completion.');
 	await waitLive(page, 'Completed “Prepare the newsletter”. Reopen with Ctrl+Z.');
@@ -197,14 +222,14 @@ try {
 	// handed to the page's own announcer, and the toast now belongs to the
 	// page, so it shows the shortcut.
 	await page.waitForFunction(() => [...document.querySelectorAll('[data-pandatask-live-layer] > [role="status"]')]
-		.some((region) => region.textContent.includes('Completed “Prepare the newsletter”. Reopen with Ctrl+Z.')), null, { timeout: 5000 });
+		.some((region) => region.textContent.includes('Completed “Prepare the newsletter”. Reopen with Ctrl+Z.')), null, { timeout: WAIT });
 	assert.equal(await page.locator('.pandat69-ui-toast', { hasText: 'Completed “Prepare the newsletter”.' }).locator('.pandat69-ui-toast-shortcut').count(), 1,
 		'A toast raised in a dialog that has closed offers the shortcut on the page.');
 	const reopenButton = page.locator('.pandat69-ui-toast').getByRole('button', { name: 'Reopen' });
 	await reopenButton.focus();
 	await page.keyboard.press('Enter');
 	const reopenDialog = page.getByRole('dialog', { name: /Reopen:/ });
-	await reopenDialog.waitFor({ timeout: 10000 });
+	await reopenDialog.waitFor({ timeout: WAIT });
 	await reopenDialog.getByLabel('Reason').fill('Completed too soon.');
 	await reopenDialog.getByRole('button', { name: 'Reopen task' }).click();
 	await reopenDialog.waitFor({ state: 'detached' });
@@ -218,19 +243,19 @@ try {
 	await page.locator('section[aria-label="Open tasks"] [data-task-id="2"] button[aria-label^="Status:"]').click();
 	await menuItem(page, 'Done').click();
 	const completeAgain = page.getByRole('dialog', { name: 'Complete task' });
-	await completeAgain.waitFor({ timeout: 10000 });
+	await completeAgain.waitFor({ timeout: WAIT });
 	await completeAgain.getByRole('button', { name: 'Complete task' }).click();
 	await completeAgain.waitFor({ state: 'detached' });
 	await waitLive(page, 'Completed “Book the village hall”.');
-	await page.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: 5000 });
+	await page.waitForFunction(() => document.activeElement && document.activeElement !== document.body, null, { timeout: WAIT });
 	await page.keyboard.press(UNDO_KEY);
-	await page.getByRole('dialog', { name: /Reopen:/ }).waitFor({ timeout: 10000 });
+	await page.getByRole('dialog', { name: /Reopen:/ }).waitFor({ timeout: WAIT });
 	await page.keyboard.press('Escape');
 	await page.getByRole('dialog', { name: /Reopen:/ }).waitFor({ state: 'detached' });
 	await page.waitForFunction(() => {
 		const active = document.activeElement;
 		return active && active !== document.body && !active.classList.contains('pandat69-container') && !active.closest('.pandat69-ui-toast');
-	}, null, { timeout: 5000 });
+	}, null, { timeout: WAIT });
 
 	await assertFocusNeverLost(page, 'Complete, Reopen from the toast, then cancel the reopen dialog');
 
@@ -242,11 +267,11 @@ try {
 	await waitLive(page, 'Deleted checklist item “Send test email”.');
 	assert.equal(await page.locator('dialog[open]').count(), 0, 'Checklist delete shows no dialog.');
 	assert.deepEqual(await page.evaluate(() => window.feedbackFixture.getTask(1).checklist.map((item) => item.id)), ['c1', 'c3']);
-	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Delete checklist item: Schedule delivery', null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Delete checklist item: Schedule delivery', null, { timeout: WAIT });
 	await page.keyboard.press(UNDO_KEY);
 	await waitLive(page, 'Restored “Send test email”.');
 	assert.deepEqual(await page.evaluate(() => window.feedbackFixture.getTask(1).checklist.map((item) => item.id)), ['c1', 'c2', 'c3']);
-	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Delete checklist item: Send test email', null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Delete checklist item: Send test email', null, { timeout: WAIT });
 
 	// An Undo that cannot be carried out (the checklist changed elsewhere
 	// in the meantime, so the restore is refused) says what happened and
@@ -272,41 +297,33 @@ try {
 	const card3Handle = kanban.locator('[data-task-id="3"] .pandat69-kanban-drag-handle');
 	await card3Handle.focus();
 	await page.keyboard.press('Space');
-	for (let i = 0; i < 10; i += 1) {
-		if ((await liveText(page)).includes('over the task Prepare the newsletter')) break;
-		await page.keyboard.press('ArrowLeft');
-		await page.waitForTimeout(150);
-	}
+	await dragOver(page, 'ArrowLeft', 'over the task Prepare the newsletter');
 	await page.keyboard.press('Space');
 	await waitLive(page, 'Moved “Review the budget” under “Prepare the newsletter”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(3).parent_task_id), 1);
-	await page.waitForFunction(() => document.activeElement?.classList?.contains('pandat69-kanban-drag-handle') && document.activeElement?.closest?.('[data-task-id="3"]'), null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.classList?.contains('pandat69-kanban-drag-handle') && document.activeElement?.closest?.('[data-task-id="3"]'), null, { timeout: WAIT });
 	await page.keyboard.press(UNDO_KEY);
 	await waitLive(page, 'Restored “Review the budget”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(3).parent_task_id), 0);
-	await page.waitForFunction(() => document.activeElement?.classList?.contains('pandat69-kanban-drag-handle') && document.activeElement?.closest?.('[data-task-id="3"]'), null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.classList?.contains('pandat69-kanban-drag-handle') && document.activeElement?.closest?.('[data-task-id="3"]'), null, { timeout: WAIT });
 
 	// The same move in Kanban focus mode, undone from the toast's button. The
 	// viewport sits under <body> and every board behind it is inert, so focus
 	// must come back inside the viewport and never rest on <body> (I-02).
 	await page.getByRole('button', { name: 'Kanban focus mode', exact: true }).click();
 	const viewport = page.locator('[data-pandatask-kanban-viewport="active"]');
-	await viewport.waitFor({ timeout: 5000 });
+	await viewport.waitFor({ timeout: WAIT });
 	await page.evaluate(() => { window.focusLost = []; });
 	await viewport.locator('[data-task-id="3"] .pandat69-kanban-drag-handle').focus();
 	await page.keyboard.press('Space');
-	for (let i = 0; i < 10; i += 1) {
-		if ((await liveText(page)).includes('over the task Prepare the newsletter')) break;
-		await page.keyboard.press('ArrowLeft');
-		await page.waitForTimeout(150);
-	}
+	await dragOver(page, 'ArrowLeft', 'over the task Prepare the newsletter');
 	await page.keyboard.press('Space');
 	await waitLive(page, 'Moved “Review the budget” under “Prepare the newsletter”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(3).parent_task_id), 1);
 	await page.locator('.pandat69-ui-toast', { hasText: 'Moved “Review the budget” under' }).getByRole('button', { name: 'Undo' }).click();
 	await waitLive(page, 'Restored “Review the budget”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(3).parent_task_id), 0);
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-pandatask-kanban-viewport="active"]'), null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-pandatask-kanban-viewport="active"]'), null, { timeout: WAIT });
 	await assertFocusNeverLost(page, 'Kanban focus mode move and Undo from the toast');
 	// With nothing focused when the toast appeared, Undo from its button
 	// still lands in the viewport, not on an inert board behind it.
@@ -326,7 +343,7 @@ try {
 	});
 	assert.equal(fallbackInViewport, true, 'The heading fallback lands in the Kanban viewport, not on the inert board.');
 	await page.keyboard.press('Escape');
-	await page.waitForFunction(() => !document.querySelector('[data-pandatask-kanban-viewport="active"]'), null, { timeout: 5000 });
+	await page.waitForFunction(() => !document.querySelector('[data-pandatask-kanban-viewport="active"]'), null, { timeout: WAIT });
 	await page.evaluate(() => { window.probeUndone = false; window.focusLost = []; });
 
 	// Board move through the lifecycle hook: Undo moves back, keeping the project.
@@ -368,10 +385,11 @@ try {
 	await page.waitForTimeout(200);
 	assert.equal(await page.evaluate(() => window.probeUndone === true), false, 'Ctrl+Z in a text field does not run Undo.');
 	assert.equal(await page.evaluate(() => window.lastUndoKeyTaken), false, 'Ctrl+Z in a text field is left to the field’s own undo.');
+	await toastShown(page, 'Probe done.');
 	assert.equal(await page.locator('.pandat69-ui-toast', { hasText: 'Probe done.' }).count(), 1);
 	await page.getByRole('button', { name: 'Show probe toast' }).focus();
 	await page.keyboard.press(UNDO_KEY);
-	await page.waitForFunction(() => window.probeUndone === true, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.probeUndone === true, null, { timeout: WAIT });
 	assert.equal(await page.evaluate(() => window.lastUndoKeyTaken), true, 'Ctrl+Z outside a field is taken by Undo.');
 	await search.fill('');
 
@@ -380,6 +398,7 @@ try {
 	// the deepest active element) must find the field (I-22).
 	await page.evaluate(() => { window.probeUndone = false; });
 	await page.getByRole('button', { name: 'Show probe toast' }).click();
+	await toastShown(page, 'Probe done.');
 	await page.evaluate(() => window.feedbackFixture.focusShadowField());
 	await page.keyboard.type('shadowtext');
 	await page.keyboard.press(UNDO_KEY);
@@ -388,7 +407,7 @@ try {
 	assert.equal(await page.evaluate(() => window.lastUndoKeyTaken), false, 'Ctrl+Z in a shadow-root field is left to the field’s own undo.');
 	await page.getByRole('button', { name: 'Show probe toast' }).focus();
 	await page.keyboard.press(UNDO_KEY);
-	await page.waitForFunction(() => window.probeUndone === true, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.probeUndone === true, null, { timeout: WAIT });
 
 	// The heading fallback stays inside the member's board: never the host
 	// page's own heading, at once (no wait on <body>) and without scrolling.
@@ -431,18 +450,18 @@ try {
 	await openSection.locator('[data-task-id="3"] button[aria-label^="Status:"]').click();
 	await menuItem(page, 'Done').click();
 	const slowComplete = page.getByRole('dialog', { name: 'Complete task' });
-	await slowComplete.waitFor({ timeout: 10000 });
+	await slowComplete.waitFor({ timeout: WAIT });
 	await page.waitForFunction(() => {
 		const button = [...document.querySelectorAll('dialog[open] button')].find((item) => item.textContent.trim() === 'Complete task');
 		return button && button.getAttribute('aria-disabled') !== 'true' && button.getAttribute('aria-busy') !== 'true';
-	}, null, { timeout: 10000 });
+	}, null, { timeout: WAIT });
 	// Only the refetch after completion is slow.
 	await page.evaluate(() => { window.feedbackFixture.latency.get = 900; });
 	await slowComplete.getByRole('button', { name: 'Complete task' }).click();
-	await slowComplete.waitFor({ state: 'detached', timeout: 10000 });
+	await slowComplete.waitFor({ state: 'detached', timeout: WAIT });
 	await search.click();
 	await search.pressSequentially('bud');
-	await page.waitForFunction(() => !document.querySelector('section[aria-label="Open tasks"] [data-task-id="3"]'), null, { timeout: 10000 });
+	await page.waitForFunction(() => !document.querySelector('section[aria-label="Open tasks"] [data-task-id="3"]'), null, { timeout: WAIT });
 	await page.waitForTimeout(200);
 	assert.equal(await isActive(search), true, 'Focus moved to the search field stays there when the completed row leaves.');
 	assert.equal(await search.inputValue(), 'bud');
@@ -478,7 +497,7 @@ try {
 	// live: archiving is announced and Undo works by click and by Ctrl+Z.
 	const focusBoard = page.locator('section[aria-label="Focus mode board"]');
 	await focusBoard.getByRole('button', { name: 'Focus mode', exact: true }).click();
-	await page.waitForFunction(() => document.querySelector('.pandat69-viewport-shell')?.parentElement === document.body, null, { timeout: 5000 });
+	await page.waitForFunction(() => document.querySelector('.pandat69-viewport-shell')?.parentElement === document.body, null, { timeout: WAIT });
 	await page.evaluate(() => { window.focusLost = []; });
 	assert.equal(await page.evaluate(() => Boolean(document.getElementById('root').inert)), true, 'The page behind Focus mode is inert.');
 	assert.equal(await page.evaluate(() => Boolean(document.querySelector('[aria-live="polite"][aria-atomic="true"]').closest('[inert]'))), false, 'The announcer is not inert in Focus mode.');
@@ -489,18 +508,18 @@ try {
 	await page.locator('.pandat69-ui-toast', { hasText: 'Archived “Order the banners”' }).getByRole('button', { name: 'Undo' }).click();
 	await waitLive(page, 'Restored “Order the banners”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(50).archived), 0, 'Undo by click works in Focus mode.');
-	await focusBoard.locator('[data-task-id="50"]').waitFor({ timeout: 10000 });
+	await focusBoard.locator('[data-task-id="50"]').waitFor({ timeout: WAIT });
 	await focusBoard.locator('[data-task-id="50"]').getByRole('button', { name: 'Task actions' }).click();
 	await page.getByRole('menuitem', { name: 'Archive' }).click();
 	await waitLive(page, 'Archived “Order the banners”.');
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '51', null, { timeout: 10000 });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '51', null, { timeout: WAIT });
 	await page.keyboard.press(UNDO_KEY);
 	await waitLive(page, 'Restored “Order the banners”.');
 	assert.equal(await page.evaluate(() => window.feedbackFixture.getTask(50).archived), 0, 'Undo by Ctrl+Z works in Focus mode.');
 	await assertFocusNeverLost(page, 'Archive and Undo in Focus mode');
 	await page.keyboard.press('Escape');
-	await page.waitForFunction(() => !document.querySelector('.pandat69-viewport-shell'), null, { timeout: 5000 });
-	await page.waitForFunction(() => document.activeElement?.textContent === 'Focus mode', null, { timeout: 5000 });
+	await page.waitForFunction(() => !document.querySelector('.pandat69-viewport-shell'), null, { timeout: WAIT });
+	await page.waitForFunction(() => document.activeElement?.textContent === 'Focus mode', null, { timeout: WAIT });
 
 	// A status change that takes the row out of a filtered list: focus goes
 	// to the next row's status control, else the previous row's, else the
@@ -508,26 +527,26 @@ try {
 	await page.evaluate(() => { window.focusLost = []; });
 	await focusBoard.locator('[data-task-id="51"] button[aria-label^="Status:"]').click();
 	await menuItem(page, 'In progress').click();
-	await page.waitForFunction(() => !document.querySelector('section[aria-label="Focus mode board"] [data-task-id="51"]'), null, { timeout: 10000 });
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '52', null, { timeout: 5000 });
+	await page.waitForFunction(() => !document.querySelector('section[aria-label="Focus mode board"] [data-task-id="51"]'), null, { timeout: WAIT });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '52', null, { timeout: WAIT });
 	assert.match((await activeInfo(page)).label || '', /^Status:/, 'The next row\'s status control takes focus.');
 	await focusBoard.locator('[data-task-id="52"] button[aria-label^="Status:"]').click();
 	await menuItem(page, 'In progress').click();
-	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '50', null, { timeout: 5000 });
+	await page.waitForFunction(() => document.activeElement?.closest?.('[data-task-id]')?.getAttribute('data-task-id') === '50', null, { timeout: WAIT });
 	await focusBoard.locator('[data-task-id="50"] button[aria-label^="Status:"]').click();
 	await menuItem(page, 'In progress').click();
-	await page.waitForFunction(() => document.activeElement?.textContent === 'Focus mode board', null, { timeout: 5000 });
+	await page.waitForFunction(() => document.activeElement?.textContent === 'Focus mode board', null, { timeout: WAIT });
 	await assertFocusNeverLost(page, 'Status changes that empty a filtered list');
 
 	// Kanban focus mode: the toast layer stays live there too.
 	await page.evaluate(() => { window.probeUndone = false; });
 	await page.getByRole('button', { name: 'Kanban focus mode', exact: true }).click();
-	await page.waitForFunction(() => document.querySelector('[data-pandatask-kanban-viewport="active"]'), null, { timeout: 5000 });
+	await page.waitForFunction(() => document.querySelector('[data-pandatask-kanban-viewport="active"]'), null, { timeout: WAIT });
 	await page.evaluate(() => window.feedbackFixture.toast('Probe done.', { onUndo: () => { window.probeUndone = true; } }));
 	await page.locator('.pandat69-ui-toast', { hasText: 'Probe done.' }).last().getByRole('button', { name: 'Undo' }).click();
 	assert.equal(await page.evaluate(() => window.probeUndone === true), true, 'Undo by click works in Kanban focus mode.');
 	await page.keyboard.press('Escape');
-	await page.waitForFunction(() => !document.querySelector('[data-pandatask-kanban-viewport="active"]'), null, { timeout: 5000 });
+	await page.waitForFunction(() => !document.querySelector('[data-pandatask-kanban-viewport="active"]'), null, { timeout: WAIT });
 	await page.evaluate(() => { window.probeUndone = false; });
 
 	// Comments: posted is announced; deleting one is permanent with no Undo.
@@ -540,8 +559,8 @@ try {
 	assert.equal(await isActive(composer), true, 'Posting a comment keeps focus in the composer.');
 	await discussion.getByRole('button', { name: 'Delete comment by Ada Example' }).first().click();
 	const commentDialog = page.getByRole('dialog', { name: 'Delete this comment?' });
-	await commentDialog.waitFor({ timeout: 10000 });
-	await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Cancel', null, { timeout: 5000 });
+	await commentDialog.waitFor({ timeout: WAIT });
+	await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Cancel', null, { timeout: WAIT });
 	assert.equal((await activeInfo(page)).text, 'Cancel', 'A permanent delete focuses Cancel.');
 	await page.keyboard.press('Tab');
 	assert.equal((await activeInfo(page)).text, 'Delete', 'Tab reaches the destructive button.');
@@ -556,20 +575,20 @@ try {
 	// dialog and the dialog's own live region announces: Undo is announced,
 	// reachable by Tab, and a press on it neither falls through to the
 	// dialog (which would close it) nor to the control beneath.
-	const dialogLive = (text) => page.waitForFunction((expected) => [...document.querySelectorAll('dialog[open] [aria-live]')].some((region) => region.textContent.includes(expected)), text, { timeout: 10000 });
+	const dialogLive = (text) => page.waitForFunction((expected) => [...document.querySelectorAll('dialog[open] [aria-live]')].some((region) => region.textContent.includes(expected)), text, { timeout: WAIT });
 	const checklistIds = () => page.evaluate(() => window.feedbackFixture.getTask(41).checklist.map((item) => item.id));
 	await page.getByRole('button', { name: 'Open the task dialog' }).click();
 	const taskDialog = page.getByRole('dialog', { name: 'Discuss the newsletter' });
 	await taskDialog.waitFor();
 	const deleteInDialog = async (text) => {
 		const button = taskDialog.getByRole('button', { name: `Delete checklist item: ${text}`, exact: true });
-		await button.waitFor({ timeout: 10000 });
+		await button.waitFor({ timeout: WAIT });
 		await button.focus();
 		await page.keyboard.press('Enter');
 		await dialogLive(`Deleted checklist item “${text}”. Undo with Ctrl+Z.`);
 	};
 	await deleteInDialog('Agree the date');
-	assert.equal(await page.evaluate(() => Boolean(document.querySelector('dialog[open] .pandat69-ui-toast-region:popover-open'))), true, 'The toast stack shows inside the open dialog.');
+	await page.waitForFunction(() => Boolean(document.querySelector('dialog[open] .pandat69-ui-toast-region:popover-open')), null, { timeout: WAIT });
 	const cdp = await page.context().newCDPSession(page);
 	const { nodes } = await cdp.send('Accessibility.getFullAXTree');
 	const shown = nodes.filter((node) => !node.ignored);
@@ -639,7 +658,7 @@ try {
 	});
 	await page.locator('.pandat69-ui-toast', { hasText: 'Probe A.' }).getByRole('button', { name: 'Undo' }).focus();
 	await page.keyboard.press(UNDO_KEY);
-	await page.waitForFunction(() => window.probeA === true, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.probeA === true, null, { timeout: WAIT });
 	assert.equal(await page.evaluate(() => window.probeB), false, 'Ctrl+Z on a toast’s Undo runs that toast, not the newest.');
 	await page.evaluate(() => {
 		const { toast } = window.feedbackFixture;
@@ -649,17 +668,17 @@ try {
 			return new Promise((resolve) => setTimeout(() => { window.probeFDone = true; resolve(); }, 800));
 		} });
 	});
+	await toastShown(page, 'Probe E.');
+	await toastShown(page, 'Probe F.');
 	await page.getByRole('button', { name: 'Show probe toast' }).focus();
 	await page.keyboard.press(UNDO_KEY);
 	await page.keyboard.press(UNDO_KEY);
-	// Wait for the signals rather than fixed times: a slow runner may take
-	// longer than 200 ms to start the first Undo.
-	await page.waitForFunction(() => window.probeF === true, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.probeF === true, null, { timeout: WAIT });
 	assert.equal(await page.evaluate(() => window.probeE), false, 'A second press while an Undo is running does not start the next one.');
-	await page.waitForFunction(() => window.probeFDone === true, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.probeFDone === true, null, { timeout: WAIT });
 	await page.waitForTimeout(200);
 	await page.keyboard.press(UNDO_KEY);
-	await page.waitForFunction(() => window.probeE === true, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.probeE === true, null, { timeout: WAIT });
 	await page.evaluate(() => { window.probeUndone = false; });
 
 	// Two boards on one page, each with its own ToastProvider and React
@@ -671,12 +690,14 @@ try {
 		window.feedbackFixture.toast('First board done.', { onUndo: () => { window.firstBoardUndone += 1; } });
 	});
 	await page.getByRole('button', { name: 'Show second board toast' }).click();
+	await toastShown(page, 'First board done.');
+	await toastShown(page, 'Second board done.');
 	await page.getByRole('button', { name: 'Show probe toast' }).focus();
 	await page.keyboard.press(UNDO_KEY);
-	await page.waitForFunction(() => window.secondBoardUndone === 1, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.secondBoardUndone === 1, null, { timeout: WAIT });
 	assert.equal(await page.evaluate(() => window.firstBoardUndone), 0, 'With two boards up, Ctrl+Z runs the newest Undo only.');
 	await page.keyboard.press(UNDO_KEY);
-	await page.waitForFunction(() => window.firstBoardUndone === 1, null, { timeout: 5000 });
+	await page.waitForFunction(() => window.firstBoardUndone === 1, null, { timeout: WAIT });
 	await page.waitForTimeout(200);
 	assert.equal(await page.evaluate(() => window.secondBoardUndone), 1, 'One press runs one Undo across both boards, not one per provider.');
 
@@ -685,7 +706,7 @@ try {
 	// after the last of them lets go. Undo toasts last 10 s.
 	const probeToast = page.locator('.pandat69-ui-toast', { hasText: 'Probe done.' });
 	await page.getByRole('button', { name: 'Show probe toast' }).click();
-	await probeToast.waitFor({ timeout: 5000 });
+	await probeToast.waitFor({ timeout: WAIT });
 	await probeToast.getByRole('button', { name: 'Undo' }).focus();
 	await page.waitForTimeout(11000);
 	assert.equal(await probeToast.count(), 1, 'A focused toast outlives its timeout.');
@@ -694,7 +715,7 @@ try {
 	await page.waitForTimeout(11000);
 	assert.equal(await probeToast.count(), 1, 'A hovered toast outlives its timeout even after focus leaves.');
 	await page.mouse.move(5, 5);
-	await probeToast.waitFor({ state: 'detached', timeout: 13000 });
+	await probeToast.waitFor({ state: 'detached', timeout: WAIT });
 	assert.equal(await page.evaluate(() => window.probeUndone === true), false, 'Letting a toast expire does not run Undo.');
 
 	for (const [width, name] of [[360, 'feedback-360-light.png'], [768, 'feedback-768-light.png'], [1280, 'feedback-1280-light.png']]) {
@@ -714,9 +735,10 @@ try {
 	{
 		const context = await browser.newContext({ viewport: { width: 360, height: 760 }, hasTouch: true });
 		const touch = await context.newPage();
+		await throttle(touch);
 		touch.on('pageerror', (error) => errors.push(error.message));
 		await touch.goto(base + '/');
-		await touch.getByRole('heading', { name: 'Feedback and undo fixture' }).waitFor({ timeout: 15000 });
+		await touch.getByRole('heading', { name: 'Feedback and undo fixture' }).waitFor({ timeout: WAIT });
 		// The opener is not under test: open it from the keyboard.
 		await touch.getByRole('button', { name: 'Open the task dialog' }).focus();
 		await touch.keyboard.press('Enter');
@@ -725,7 +747,7 @@ try {
 		assert.equal(await touch.evaluate(() => window.innerWidth), 360, 'The page is laid out 360 px wide, not zoomed out.');
 		await sheet.getByRole('button', { name: 'Delete checklist item: Agree the date', exact: true }).tap();
 		const undo = touch.locator('dialog[open] .pandat69-ui-toast').getByRole('button', { name: 'Undo' });
-		await undo.waitFor({ timeout: 10000 });
+		await undo.waitFor({ timeout: WAIT });
 		const saveBeneath = await undo.evaluate((button) => {
 			const box = button.getBoundingClientRect();
 			return document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2)
@@ -734,7 +756,7 @@ try {
 		assert.equal(saveBeneath, true, 'At 360 px the Save button lies under the toast Undo, so the tap tests a fall-through.');
 		await touch.evaluate(() => { window.dialogSavePressed = false; });
 		await undo.tap();
-		await touch.waitForFunction(() => [...document.querySelectorAll('dialog[open] [aria-live]')].some((region) => region.textContent.includes('Restored “Agree the date”.')), null, { timeout: 10000 });
+		await touch.waitForFunction(() => [...document.querySelectorAll('dialog[open] [aria-live]')].some((region) => region.textContent.includes('Restored “Agree the date”.')), null, { timeout: WAIT });
 		assert.equal(await touch.evaluate(() => window.dialogSavePressed === true), false, 'The tap does not press Save beneath the toast.');
 		assert.equal(await sheet.count(), 1, 'The tap does not close the dialog.');
 		assert.equal(await touch.getByRole('alertdialog', { name: 'Discard your changes?' }).count(), 0);
@@ -747,15 +769,16 @@ try {
 	{
 		const context = await browser.newContext({ viewport: { width: 360, height: 760 } });
 		const narrow = await context.newPage();
+		await throttle(narrow);
 		narrow.on('pageerror', (error) => errors.push(error.message));
 		await narrow.goto(base + '/');
-		await narrow.getByRole('heading', { name: 'Feedback and undo fixture' }).waitFor({ timeout: 15000 });
-		await narrow.waitForFunction(() => typeof window.feedbackFixture.toast === 'function', null, { timeout: 10000 });
+		await narrow.getByRole('heading', { name: 'Feedback and undo fixture' }).waitFor({ timeout: WAIT });
+		await narrow.waitForFunction(() => typeof window.feedbackFixture.toast === 'function', null, { timeout: WAIT });
 		// No Undo action, like the failure toast itself: with one, the
 		// button and its shortcut would squeeze the message instead.
 		await narrow.evaluate(() => window.feedbackFixture.toast('Couldn’t restore “Send test email”: the checklist has changed since. Add it again from the checklist.'));
 		const longToast = narrow.locator('.pandat69-ui-toast').filter({ hasText: 'Send test email' });
-		await longToast.waitFor({ timeout: 10000 });
+		await longToast.waitFor({ timeout: WAIT });
 		const box = await longToast.boundingBox();
 		assert.ok(box && box.width >= 300, `A long toast at 360px is at least 300px wide (got ${box?.width}px).`);
 		const lines = await longToast.locator('.pandat69-ui-toast-message').evaluate((element) => {

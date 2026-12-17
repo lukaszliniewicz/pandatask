@@ -268,6 +268,34 @@ const FontDemo = () => {
     );
 };
 
+// A row that owns both its opener and its dialog, removed a moment after
+// the dialog's action (as after a request): the opener is still in the page
+// when the dialog closes and goes in the same commit.
+const RemovableRow = ({ name, onRemove }) => {
+    const [open, setOpen] = useState(false);
+    return (
+        <li>
+            {name}{' '}
+            <button type="button" className="pandat69-button" onClick={() => setOpen(true)}>Remove {name}</button>
+            <Modal isOpen={open} onClose={() => setOpen(false)} title={`Remove ${name}?`} size="sm">
+                <p>The row leaves with this dialog.</p>
+                <button type="button" className="pandat69-button pandat69-button-primary" onClick={onRemove}>Remove row</button>
+            </Modal>
+        </li>
+    );
+};
+
+const RemovableRowsDemo = () => {
+    const [rows, setRows] = useState(['Alpha', 'Beta']);
+    const remove = (name) => window.setTimeout(() => setRows((current) => current.filter((row) => row !== name)), 50);
+    return (
+        <section aria-labelledby="dialogs-removable-heading">
+            <h2 id="dialogs-removable-heading">A row that leaves with its dialog</h2>
+            <ul>{rows.map((name) => <RemovableRow key={name} name={name} onRemove={() => remove(name)} />)}</ul>
+        </section>
+    );
+};
+
 const Fixture = () => {
     const [owner, setOwner] = useState(null);
     return (
@@ -284,6 +312,7 @@ const Fixture = () => {
                         <TabsDemo />
                         <LongFormDemo />
                         <NestedDemo />
+                        <RemovableRowsDemo />
                         <MediaDemo />
                         <FontDemo />
                     </main>

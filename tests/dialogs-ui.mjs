@@ -217,6 +217,29 @@ try {
 	await outer.waitFor({ state: 'detached' });
 	assert.equal(await outerOpener.evaluate((element) => element === document.activeElement), true, 'Focus returns to the outer opener.');
 
+	// A row that unmounts with its own dialog: its opener goes in the same
+	// commit, so focus falls back to the board, and never rests on <body>
+	// on the way (sampled every frame and after every focusout).
+	await page.getByRole('button', { name: 'Remove Alpha' }).click();
+	const removeDialog = dialogByTitle(page, 'Remove Alpha?');
+	await removeDialog.waitFor();
+	await page.evaluate(() => {
+		window.rowFocusLost = [];
+		const sample = (why) => {
+			const active = document.activeElement;
+			if (!active || active === document.body || active === document.documentElement) window.rowFocusLost.push(why);
+		};
+		document.addEventListener('focusout', () => window.setTimeout(() => sample('after focusout'), 0), true);
+		const frame = () => { sample('frame'); if (window.rowFocusWatch) window.requestAnimationFrame(frame); };
+		window.rowFocusWatch = true;
+		window.requestAnimationFrame(frame);
+	});
+	await removeDialog.getByRole('button', { name: 'Remove row' }).click();
+	await page.getByRole('button', { name: 'Remove Alpha' }).waitFor({ state: 'detached' });
+	await page.waitForFunction(() => document.activeElement?.matches?.('[data-testid="board"]'), null, { timeout: 10000 });
+	const rowFocusLost = await page.evaluate(() => { window.rowFocusWatch = false; return window.rowFocusLost; });
+	assert.deepEqual(rowFocusLost, [], 'When the opener leaves with its dialog, focus goes to the board without resting on <body>.');
+
 	// The media frame stand-in (z-index 160000, as wp.media uses) renders
 	// above the dialog that owns it: the opener suspends the dialog while
 	// the frame is open, then resumes it with focus restored.

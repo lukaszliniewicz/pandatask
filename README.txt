@@ -120,6 +120,9 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 
 == Changelog ==
 
+= Unreleased =
+* Closing a dialog moves focus straight back to the control that opened it, or the nearest one left. On a slow device focus no longer rests on the page in between, where a screen reader would announce it.
+
 = 1.9.10 =
 * In public groups, the activity card says only that there is new activity in the group's tasks; private and hidden groups keep the task names. Existing cards in public groups are refreshed once.
 * A new AI connections setting chooses whether new OAuth connections ask for read and write tasks or everything the account may do. New installations start with read and write; existing installations keep everything they were granted.

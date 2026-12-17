@@ -56,6 +56,15 @@ jobs:
       # run earlier against the committed tree via test:static-policy.
       - run: npm run check:licence-drift
       - run: npm run audit:production
+      # Each browser test saves the page as failure.png in its own temporary
+      # folder when it fails; keep them, or a runner-only failure cannot be read.
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: frontend-failure-screenshots
+          path: /tmp/pandatask-*/failure.png
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Screenshot comparison on its own, so the rest of the frontend checks run
   # whatever it reports. The baselines are rendered on the maintainer's

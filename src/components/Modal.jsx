@@ -1,5 +1,5 @@
 import { useAppearanceBoundary } from '../appearance/AppearanceContext';
-import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import Icon from './Icon';
 import Button from './ui/Button';
@@ -295,32 +295,59 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
             if (openModals.size === 0) document.body.classList.remove('pandat69-modal-open');
             setIsDiscardConfirmationOpen(false);
             setConflictPanel(null);
-            // Return focus to the opener. When the opener has unmounted
-            // (a menu item, a row action), use the popover trigger that
-            // opened this dialog, else a dialog still open beneath this
-            // one, else the board container. Never leave focus on <body>.
+        };
+    }, [isOpen, announce, closeConflictPanel, closeDiscardConfirmation, isDirtyNow, openDiscardConfirmation, requestClose]);
+
+    // Return focus to the opener in a layout cleanup: it runs in the same
+    // commit that removes the dialog, before the browser can paint or run a
+    // timer. A passive cleanup runs after the dialog and its focused control
+    // have gone, which left focus on <body> for a frame or more on a slow
+    // device, and a screen reader announces that drop. When the opener has
+    // unmounted (a menu item, a row action), use the popover trigger that
+    // opened this dialog, else a dialog still open beneath this one, else
+    // the board container. Never leave focus on <body>.
+    useLayoutEffect(() => {
+        if (!isOpen) return undefined;
+        const dialog = dialogRef.current;
+        return () => {
+            // Close first: while a modal dialog is open the rest of the page
+            // is inert and cannot take focus.
+            if (dialog?.open) dialog.close();
             const candidate = consumeFocusReturnCandidate();
             const opener = returnFocusRef.current;
-            if (opener?.isConnected && opener !== document.body) {
-                opener.focus();
-            } else if (candidate?.isConnected) {
-                candidate.focus();
-            } else {
+            const focusFallback = () => {
+                if (candidate?.isConnected) {
+                    candidate.focus();
+                    return;
+                }
                 const beneath = document.querySelector('dialog.pandat69-react-modal[open]');
                 const bodyFocusableSelector = focusableSelector.split(',').map((part) => `.pandat69-modal-body ${part.trim()}`).join(',');
                 const beneathTarget = beneath?.querySelector(bodyFocusableSelector) || beneath;
                 if (beneathTarget) {
                     beneathTarget.focus();
-                } else {
-                    const board = document.querySelector('.pandat69-container');
-                    if (board) {
-                        if (!board.hasAttribute('tabindex')) board.setAttribute('tabindex', '-1');
-                        board.focus({ preventScroll: true });
-                    }
+                    return;
                 }
+                const board = document.querySelector('.pandat69-container');
+                if (board) {
+                    if (!board.hasAttribute('tabindex')) board.setAttribute('tabindex', '-1');
+                    board.focus({ preventScroll: true });
+                }
+            };
+            if (opener?.isConnected && opener !== document.body) {
+                opener.focus();
+            } else {
+                focusFallback();
             }
+            // The opener can still be in the page here and be removed later in
+            // this same commit (a row that unmounts with its dialog). Look again
+            // once the commit is done, still before a paint or a timer, and
+            // only where focus fell to <body>: never take it from elsewhere.
+            queueMicrotask(() => {
+                const active = document.activeElement;
+                if (!active || active === document.body || active === document.documentElement) focusFallback();
+            });
         };
-    }, [isOpen, announce, closeConflictPanel, closeDiscardConfirmation, isDirtyNow, openDiscardConfirmation, requestClose]);
+    }, [isOpen]);
 
     useEffect(() => {
         if (!isDiscardConfirmationOpen || !isOpen) return;
