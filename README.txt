@@ -3,7 +3,7 @@ Contributors: l.liniewicz
 Tags: task management, project management, buddypress, kanban, todo, tasks, calendar, subtasks, recurring tasks, gantt, bug tracker
 Requires at least: 6.6
 Tested up to: 7.0
-Stable tag: 1.9.10
+Stable tag: 1.9.11
 Requires PHP: 8.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -120,7 +120,7 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 
 == Changelog ==
 
-= Unreleased =
+= 1.9.11 =
 * Closing a dialog moves focus straight back to the control that opened it, or the nearest one left. On a slow device focus no longer rests on the page in between, where a screen reader would announce it.
 * A dialog no longer takes focus back to its first field when focus was moved inside it before it finished opening.
 
