@@ -19,6 +19,8 @@ html, body, #app {
 
 body { margin: 0; background: transparent; }
 button, input, textarea { font: inherit; }
+/* A label stays on one line; where a row is too narrow, whole buttons move down. */
+button { white-space: nowrap; }
 
 main {
   width: 100vw;
@@ -223,7 +225,8 @@ main.expanded {
 
 /* A column, not a grid: WebKitGTK keeps a grid row at the height its text needed while the
    window was still hidden and narrow, which leaves the editor short. */
-.capture-form { display: flex; flex-direction: column; flex: 1 0 252px; min-height: 252px; padding-top: 12px; }
+/* Every part keeps its height and the editor takes what is left. */
+.capture-form { display: flex; flex-direction: column; flex: 1 0 auto; padding-top: 12px; }
 
 .capture-views { display: flex; flex: 0 0 auto; gap: 22px; border-bottom: 1px solid #45404e; padding: 4px 0 0; }
 .capture-views button { min-height: 34px; border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 7px 0; color: #b9b1c7; font-size: 12px; cursor: pointer; }
@@ -281,8 +284,8 @@ main.expanded {
 .capture-kind button[aria-pressed="true"] { color: #1a1523; background: #cbb8f3; font-weight: 600; }
 .capture-kind button:disabled { opacity: .56; cursor: progress; }
 
-.composer { display: flex; flex-direction: column; flex: 1 0 114px; min-height: 0; gap: 7px; }
-.composer textarea { flex: 1 1 auto; height: auto; }
+.composer { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 0; gap: 7px; }
+.composer textarea { flex: 1 0 73px; height: auto; }
 .composer-tools > .format-toggle[aria-pressed="true"] { color: #1a1523; background: #cbb8f3; }
 .formatting { display: flex; flex: 0 0 auto; gap: 2px; }
 .formatting button { display: grid; place-items: center; width: 30px; height: 26px; border: 0; border-radius: 6px; padding: 0; color: #c9bfd8; background: transparent; cursor: pointer; }
@@ -331,6 +334,12 @@ textarea:focus { border-color: #b49ae9; }
 }
 
 .save-button:hover { background: #bdc5ff; }
+.discard-button { flex: 0 0 auto; min-height: 34px; border: 0; border-radius: 7px; padding: 0 10px; color: #c9bfd8; background: transparent; font-size: 12px; cursor: pointer; }
+.composer-tools + .discard-button { margin-left: auto; }
+.discard-button--sure { color: #ffc9c4; background: rgb(255 170 167 / 14%); }
+.discard-question { flex: 1 1 auto; min-width: 0; color: #e4ddef; font-size: 12px; line-height: 1.4; }
+.discard-button:hover { color: #ffc9c4; background: rgb(255 170 167 / 12%); }
+.discard-button:disabled { opacity: .56; cursor: progress; }
 .save-button svg { width: 15px; height: 15px; }
 .saving-dot { width: 10px; height: 10px; border: 2px solid rgb(16 19 27 / 34%); border-top-color: #10131b; border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -434,7 +443,7 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 .delivery-controls { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 .delivery input { min-width: 0; flex: 1 1 auto; width: 100%; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; padding: 6px 7px; color: #eef1f7; background: rgb(6 8 12 / 52%); font-size: 12px; }
 .delivery input:focus { border-color: #8796fa; }
-.delivery-action { flex: 0 0 auto; min-height: 32px; border: 0; border-radius: 7px; padding: 6px 10px; color: #10131b; background: #a9b3fb; cursor: pointer; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; text-align: center; }
+.delivery-action { flex: 0 0 auto; min-height: 32px; border: 0; border-radius: 7px; padding: 6px 10px; color: #10131b; background: #a9b3fb; cursor: pointer; font-size: 12px; font-weight: 600; line-height: 1.35; text-align: center; }
 .delivery-action:hover { background: #bdc5ff; }
 .delivery-action:disabled { cursor: progress; opacity: .56; }
 .delivery-action--quiet { color: #cbd1e2; background: rgb(154 168 255 / 12%); }
@@ -472,7 +481,8 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 /* Recent captures use one expanding preview to keep this small widget legible. */
 .receipts li { display: block; border: 1px solid rgb(255 255 255 / 8%); border-radius: 8px; overflow: hidden; }
 .receipt-open { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 9px; border: 0; color: #d9dfef; background: rgb(255 255 255 / 3%); text-align: left; cursor: pointer; }
-.receipt-open span:last-child { color: #b4c2e5; text-transform: none; }
+.receipt-open span:first-child { flex: 0 0 auto; }
+.receipt-open span:last-child { overflow: hidden; color: #b4c2e5; text-overflow: ellipsis; text-transform: none; }
 .capture-preview { padding: 9px; }
 .capture-title { margin: 0 0 5px; font-weight: 600; overflow-wrap: anywhere; user-select: text; }
 .capture-text { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 9px; line-height: 1.5; user-select: text; }
@@ -502,20 +512,13 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 .draft-attachment button:hover { background: #493951; }
 .draft-attachment .draft-attachment-markup { width: auto; padding: 0 10px; border: 1px solid #5d5170; font-size: 12px; cursor: pointer; }
 .capture-question { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: 0 0 auto; margin: 0; padding: 8px 10px; border-left: 3px solid #e3c676; border-radius: 4px 8px 8px 4px; color: #e8dfc9; background: rgb(227 198 118 / 10%); font-size: 12px; line-height: 1.45; }
-.capture-question > span { flex: 1 1 200px; }
+/* The words take their own line, so the answers always stand side by side. */
+.capture-question > span { flex: 1 1 100%; }
 .capture-question button { min-height: 30px; border: 0; border-radius: 6px; padding: 5px 11px; color: #f1ebdc; background: rgb(255 255 255 / 10%); font-size: 12px; cursor: pointer; }
 .capture-question button:hover { background: rgb(255 255 255 / 18%); }
 .expanded-content > .capture-question { margin-top: 10px; }
 
-.composer:has(.draft-attachment) textarea { min-height: 56px; }
-
-.capture-form:has(.draft-attachment) { min-height: 322px; flex-basis: 322px; }
-.composer:has(.draft-attachment) { flex-basis: 160px; }
-/* The formatting row takes its height from the panel, never from the editor. */
-.capture-form:has(.formatting) { min-height: 285px; flex-basis: 285px; }
-.composer:has(.formatting) { flex-basis: 147px; }
-.capture-form:has(.formatting):has(.draft-attachment) { min-height: 355px; flex-basis: 355px; }
-.composer:has(.formatting):has(.draft-attachment) { flex-basis: 193px; }
+.composer:has(.draft-attachment) textarea { flex-basis: 56px; }
 
 .markup { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 0 14px; }
 .markup-tools, .markup-end { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }

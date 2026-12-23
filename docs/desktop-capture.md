@@ -5,7 +5,7 @@ Its small floating toolbar offers writing, explicit selection capture, screensho
 and voice notes without opening the task board. Pandatask's WordPress plugin is
 the backend. No separate Python backend or browser extension is needed.
 
-**Capture 0.4.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
+**Capture 0.4.1 with Pandatask 1.7.5+** uses ingest protocol 1 and database
 schema 1.0.34. Account pairing and native workstation acceptance remain
 separate from the source checks and the bounded native focus/selection tests.
 The capture service also accepts optional capture titles, client names and task
@@ -34,8 +34,9 @@ the blank toolbar background or the expanded title bar to move Capture.
 Writing works offline and without an account. Drafts and accepted captures are
 encrypted locally with a key kept in the system vault. Enter saves; Shift+Enter
 adds a line. Close, hide and quit protect the draft first. A failed protection
-operation keeps the window open. Stop/save or explicitly discard an active voice
-note before hiding or quitting.
+operation keeps the window open. **Discard**, beside Save, throws away what was
+started, with its title and image, after asking once. Stop/save or explicitly
+discard an active voice note before hiding or quitting.
 
 The editor makes a **Note** or a **Task**. A Note goes to your private Notes and
 may have a title. A Task goes to your own Pandatask Inbox, where you choose its
@@ -132,15 +133,19 @@ waits for native focus within its 600 ms deadline and lets GTK negotiate the
 producer's text format.
 
 The pencil may activate Capture before AT-SPI can see the original active
-window. Pointer entry into the compact toolbar therefore primes only opaque
-routing identities, valid for three seconds. It reads no names, URL, selection
-ranges or text. On the explicit click, Capture revalidates that source subtree,
-reads the selection and metadata, then requires an exact match with PRIMARY.
-A stale/mismatched source is not attributed. If no fresh identity is available,
-PRIMARY remains an unverified fallback. The separate native window UUID/PID
-hint also expires after three seconds and holds no text, title or URL. Explicit
-capture can use it to query that exact window's context after toolbar activation.
-There is no background text monitor.
+window. When the pointer enters the compact toolbar, Capture therefore remembers
+which window was in front: its UUID and PID, and an opaque routing identity of
+the focused text. It reads no names, URL, selection ranges or text. On the
+explicit click, Capture revalidates that source subtree, reads the selection and
+metadata, then requires an exact match with PRIMARY. A stale/mismatched source is
+not attributed. The routing identity is valid for three seconds; without it,
+PRIMARY remains an unverified fallback. The window is remembered until the click
+or until the pointer leaves, and its context is queried only on the click. Both
+pointer events come from the toolbar's GTK window, because the web view inside
+can miss that the pointer left. There is no background text monitor.
+
+On KDE/Wayland, accessibility is asked only about the application whose window
+KWin has in front. Other programs can report an active window at the same time.
 
 The selection shortcut uses the same review-first draft flow as the pencil.
 The requested defaults are **Ctrl+Shift+Space** to open Capture and
@@ -382,7 +387,7 @@ download against the release `SHA256SUMS` first, then install:
 
 ```sh
 ./scripts/install-linux.sh --appimage /absolute/path/Pandatask-Capture.AppImage \
-  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.4.0
+  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.4.1
 ```
 
 The installer stores immutable version directories under

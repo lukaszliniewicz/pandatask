@@ -271,8 +271,6 @@ export interface ToolbarState {
 
 /** The toolbar's window may call these commands and no others. */
 export interface ToolbarApi {
-  primeSelectionSource(): Promise<void>;
-  forgetSelectionSource(): Promise<void>;
   startWidgetDrag(): Promise<void>;
   setToolbarMenu(open: boolean): Promise<void>;
   requestPanelAction(action: ToolbarAction): Promise<void>;

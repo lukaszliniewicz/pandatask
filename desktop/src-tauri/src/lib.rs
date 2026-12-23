@@ -222,6 +222,8 @@ pub fn run() {
             // Reassert the compact contract after the native window exists so
             // Capture never flashes as a conventional application window.
             commands::shape_toolbar(app.handle()).map_err(|error| error.to_string())?;
+            #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+            note_selection::watch_toolbar(app.handle()).map_err(|error| error.to_string())?;
             #[cfg(target_os = "linux")]
             {
                 desktop_shortcuts::start(app.handle());
@@ -290,7 +292,6 @@ pub fn run() {
             desktop_shortcuts::configure_shortcuts,
             commands::save_text_capture,
             commands::capture_selection_for_note,
-            commands::prime_selection_source,
             commands::forget_selection_source,
             commands::list_capture_receipts,
             commands::list_pending_append_intents,

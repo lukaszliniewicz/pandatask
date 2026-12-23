@@ -132,6 +132,7 @@ trait AtspiSelectionProxy {
     fn desktop_roots(&mut self) -> Result<Vec<AccessibleNode>, ()>;
     fn state_words(&mut self, node: &AccessibleNode) -> Result<Vec<u32>, ()>;
     fn child_count(&mut self, node: &AccessibleNode) -> Result<i32, ()>;
+    fn process_id(&mut self, application: &AccessibleNode) -> Result<u32, ()>;
     fn child_at(&mut self, node: &AccessibleNode, index: i32) -> Result<AccessibleNode, ()>;
     fn role(&mut self, node: &AccessibleNode) -> Result<u32, ()>;
     fn interfaces(&mut self, node: &AccessibleNode) -> Result<Vec<String>, ()>;
@@ -295,8 +296,12 @@ fn find_focused_descendant<P: AtspiSelectionProxy>(
     Ok(None)
 }
 
+/// Several applications can claim an active window at once: a browser in the
+/// background or an on-screen keyboard keeps the state for days. `owner` is the
+/// process whose window the compositor has in front; no other one is asked.
 fn find_focused_node<P: AtspiSelectionProxy>(
     proxy: &mut P,
+    owner: Option<u32>,
     deadline: Instant,
 ) -> Result<Option<FocusedContext>, FocusLookupFailure> {
     if !call_budget_remaining(deadline) {
@@ -328,6 +333,9 @@ fn find_focused_node<P: AtspiSelectionProxy>(
             }
             let application =
                 proxy.child_at(&desktop, i32::try_from(application_index).map_err(|_| ())?)?;
+            if owner.is_some_and(|owner| proxy.process_id(&application) != Ok(owner)) {
+                continue;
+            }
             visited += 1;
             let window_count = proxy.child_count(&application)?;
             if window_count < 0 {
@@ -758,9 +766,10 @@ fn read_selected_text<P: AtspiSelectionProxy>(
 
 fn selection_from_proxy_until<P: AtspiSelectionProxy>(
     proxy: &mut P,
+    owner: Option<u32>,
     deadline: Instant,
 ) -> AccessibilitySelectionResult {
-    let context = match find_focused_node(proxy, deadline) {
+    let context = match find_focused_node(proxy, owner, deadline) {
         Ok(Some(node)) => node,
         // A known ambiguous, unfocused or foreign source must not import an
         // older PRIMARY offer after its claimed focus path fails validation.
@@ -932,6 +941,7 @@ fn selection_from_context<P: AtspiSelectionProxy>(
 }
 
 fn selection_from_connected_proxy<P: AtspiSelectionProxy>(
+    owner: Option<u32>,
     deadline: Instant,
     connect: impl FnOnce(Instant) -> Result<P, ()>,
 ) -> AccessibilitySelectionResult {
@@ -940,12 +950,12 @@ fn selection_from_connected_proxy<P: AtspiSelectionProxy>(
         eprintln!("[fixture] accessibility: connection unavailable");
         return AccessibilitySelectionResult::Unavailable;
     };
-    selection_from_proxy_until(&mut proxy, deadline)
+    selection_from_proxy_until(&mut proxy, owner, deadline)
 }
 
 #[cfg(test)]
 fn selection_from_proxy<P: AtspiSelectionProxy>(proxy: &mut P) -> AccessibilitySelectionResult {
-    selection_from_proxy_until(proxy, Instant::now() + ACCESSIBILITY_TOTAL_BUDGET)
+    selection_from_proxy_until(proxy, None, Instant::now() + ACCESSIBILITY_TOTAL_BUDGET)
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
@@ -1237,6 +1247,29 @@ impl AtspiSelectionProxy for ZbusAtspiProxy {
         )
     }
 
+    fn process_id(&mut self, application: &AccessibleNode) -> Result<u32, ()> {
+        let bus = zbus::blocking::Proxy::new(
+            &self.connection,
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+        )
+        .map_err(|_| ())?;
+        let reply = bus
+            .call_method(
+                "GetConnectionUnixProcessID",
+                &(application.destination.as_str(),),
+            )
+            .map_err(|_| ())?;
+        let body = reply.body();
+        decode_bounded_reply(
+            body.len(),
+            16,
+            || body.deserialize::<u32>().map_err(|_| ()),
+            |_| true,
+        )
+    }
+
     fn child_at(&mut self, node: &AccessibleNode, index: i32) -> Result<AccessibleNode, ()> {
         use zbus::zvariant::OwnedObjectPath;
 
@@ -1428,13 +1461,6 @@ pub(crate) fn read_document_context_once(
     let mut proxy = ZbusAtspiProxy::new(deadline).ok()?;
     let desktop = proxy.desktop_roots().ok()?.into_iter().next()?;
     let count = proxy.child_count(&desktop).ok()?;
-    let dbus = zbus::blocking::Proxy::new(
-        &proxy.connection,
-        "org.freedesktop.DBus",
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-    )
-    .ok()?;
     let mut chosen = None;
     for index in (count.saturating_sub(MAX_ACCESSIBILITY_APPLICATIONS as i32)..count).rev() {
         if !call_budget_remaining(deadline) {
@@ -1446,21 +1472,7 @@ pub(crate) fn read_document_context_once(
         if !call_budget_remaining(deadline) {
             break;
         }
-        let Ok(reply) = dbus.call_method(
-            "GetConnectionUnixProcessID",
-            &(application.destination.as_str(),),
-        ) else {
-            continue;
-        };
-        let body = reply.body();
-        let process: u32 = decode_bounded_reply(
-            body.len(),
-            16,
-            || body.deserialize().map_err(|_| ()),
-            |_| true,
-        )
-        .ok()?;
-        if process != pid {
+        if proxy.process_id(&application) != Ok(pid) {
             continue;
         }
         let windows = proxy.child_count(&application).ok()?;
@@ -1594,12 +1606,13 @@ impl SelectionAnchor {
     }
 }
 
-/// Pointer entry primes only an identity. The same one-shot discovery limits
-/// include worker scheduling time; no selected text or metadata is queried.
-pub(crate) fn observe_focus_anchor_once(observed_at: Instant) -> Option<SelectionAnchor> {
+/// Pointer entry primes only an identity, in the application whose window is in
+/// front. No selected text or metadata is queried.
+pub(crate) fn observe_focus_anchor_once(owner: Option<u32>) -> Option<SelectionAnchor> {
+    let observed_at = Instant::now();
     let deadline = observed_at + ACCESSIBILITY_TOTAL_BUDGET;
     let mut proxy = ZbusAtspiProxy::new(deadline).ok()?;
-    let context = find_focused_node(&mut proxy, deadline).ok()??;
+    let context = find_focused_node(&mut proxy, owner, deadline).ok()??;
     Some(SelectionAnchor {
         context,
         observed_at,
@@ -1634,9 +1647,9 @@ pub(crate) fn read_anchored_selection_once(
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
-pub(crate) fn read_focused_selection_once() -> AccessibilitySelectionResult {
+pub(crate) fn read_focused_selection_once(owner: Option<u32>) -> AccessibilitySelectionResult {
     let deadline = Instant::now() + ACCESSIBILITY_TOTAL_BUDGET;
-    selection_from_connected_proxy(deadline, ZbusAtspiProxy::new)
+    selection_from_connected_proxy(owner, deadline, ZbusAtspiProxy::new)
 }
 
 #[cfg(test)]
@@ -1666,6 +1679,7 @@ mod tests {
         method_calls: Vec<&'static str>,
         focused_matches: Option<Vec<AccessibleNode>>,
         embedded: HashMap<(String, i32), AccessibleNode>,
+        processes: HashMap<String, u32>,
     }
 
     impl FakeProxy {
@@ -1739,6 +1753,7 @@ mod tests {
                 method_calls: Vec::new(),
                 focused_matches: None,
                 embedded: HashMap::new(),
+                processes: HashMap::new(),
             }
         }
 
@@ -1752,6 +1767,10 @@ mod tests {
     }
 
     impl AtspiSelectionProxy for FakeProxy {
+        fn process_id(&mut self, application: &AccessibleNode) -> Result<u32, ()> {
+            self.method_calls.push("GetConnectionUnixProcessID");
+            self.processes.get(&application.path).copied().ok_or(())
+        }
         fn embedded_text_object(
             &mut self,
             node: &AccessibleNode,
@@ -1901,9 +1920,13 @@ mod tests {
     fn pointer_identity_discovery_never_reads_text_ranges_names_or_document_metadata() {
         let mut proxy = nested_selection();
         assert!(
-            find_focused_node(&mut proxy, Instant::now() + ACCESSIBILITY_TOTAL_BUDGET)
-                .unwrap()
-                .is_some()
+            find_focused_node(
+                &mut proxy,
+                None,
+                Instant::now() + ACCESSIBILITY_TOTAL_BUDGET
+            )
+            .unwrap()
+            .is_some()
         );
         for forbidden in [
             "Get",
@@ -1920,9 +1943,13 @@ mod tests {
     #[test]
     fn a_recent_source_can_be_revalidated_after_toolbar_focus_without_guessing_a_new_app() {
         let mut proxy = nested_selection();
-        let context = find_focused_node(&mut proxy, Instant::now() + ACCESSIBILITY_TOTAL_BUDGET)
-            .unwrap()
-            .unwrap();
+        let context = find_focused_node(
+            &mut proxy,
+            None,
+            Instant::now() + ACCESSIBILITY_TOTAL_BUDGET,
+        )
+        .unwrap()
+        .unwrap();
         proxy.nodes.get_mut(&context.window.path).unwrap().active = false;
         proxy.nodes.get_mut(&context.node.path).unwrap().focused = false;
         assert!(matches!(
@@ -2263,6 +2290,52 @@ mod tests {
     }
 
     #[test]
+    fn a_background_window_that_claims_to_be_active_is_not_asked_for_the_selection() {
+        // A newer application with a focused text field and nothing selected in it.
+        let with_stray = || {
+            let mut proxy = FakeProxy::one_text(&[(0, 8), (0, 8)], &["selected", "selected"]);
+            let mut stray = FakeProxy::one_text(&[], &[]);
+            for name in ["application", "window", "focus"] {
+                let mut node = stray
+                    .nodes
+                    .remove(&AccessibleNode::test(name).path)
+                    .expect("stray node");
+                for child in &mut node.children {
+                    child.path = child.path.replace("example/", "example/stray_");
+                }
+                let path = AccessibleNode::test(&format!("stray_{name}")).path;
+                proxy.nodes.insert(path, node);
+            }
+            let stray = AccessibleNode::test("stray_application");
+            proxy.processes = HashMap::from([
+                (AccessibleNode::test("application").path, 100),
+                (stray.path.clone(), 200),
+            ]);
+            proxy
+                .nodes
+                .get_mut("/org/example/root")
+                .expect("desktop root")
+                .children
+                .push(stray);
+            proxy
+        };
+        let read = |owner| {
+            selection_from_proxy_until(
+                &mut with_stray(),
+                owner,
+                Instant::now() + ACCESSIBILITY_TOTAL_BUDGET,
+            )
+        };
+        assert_eq!(read(None), AccessibilitySelectionResult::Empty);
+        assert!(matches!(
+            read(Some(100)),
+            AccessibilitySelectionResult::Exact(_)
+        ));
+        // An application accessibility does not know is no reason to ask another.
+        assert_eq!(read(Some(300)), AccessibilitySelectionResult::Unavailable);
+    }
+
+    #[test]
     fn proxy_seam_returns_redacted_unavailable_or_empty_without_text() {
         let mut unavailable = FakeProxy::one_text(&[], &[]);
         assert_eq!(
@@ -2507,7 +2580,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_millis(20);
         let started = Instant::now();
         let mut proxy_was_created = false;
-        let stalled = selection_from_connected_proxy(deadline, |_| {
+        let stalled = selection_from_connected_proxy(None, deadline, |_| {
             establish_connection_within_deadline(deadline, async {
                 std::future::pending::<()>().await;
                 Ok::<(), ()>(())

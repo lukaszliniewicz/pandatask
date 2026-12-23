@@ -1,5 +1,18 @@
 # Pandatask Capture changelog
 
+## 0.4.1 (23 December 2026)
+
+- Selected text is added to the note every time again. Since 0.2.0 the pencil and
+  the task button often opened an empty note after the first selection, because
+  the toolbar did not notice that the pointer had left and come back.
+- Selected text is looked up only in the application whose window is in front.
+  Another program that wrongly reports an active window can no longer hide the
+  selection or its source.
+- A started note or task can be thrown away with Discard, beside Save. It asks
+  first, and removes the title and the attached image too.
+- Button labels stay on one line.
+- The local database is the one of 0.4.0, so going back to 0.4.0 needs no copy.
+
 ## 0.4.0 (23 December 2026)
 
 - Notes and tasks can be formatted: bold, italic, links, lists and quotes. The

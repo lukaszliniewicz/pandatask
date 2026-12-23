@@ -289,16 +289,7 @@ pub enum SelectionDraftResult {
     Changed,
 }
 
-/// Optional compact-toolbar pointer entry. No text, names or URLs are read.
-#[tauri::command]
-pub fn prime_selection_source<R: Runtime>(app: AppHandle<R>) {
-    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
-    crate::note_selection::prime_source(&app);
-    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
-    let _ = app;
-}
-
-/// Drop the remembered hover window when the pointer leaves the toolbar.
+/// Drop the remembered hover window when a click reads nothing.
 #[tauri::command]
 pub fn forget_selection_source<R: Runtime>(app: AppHandle<R>) {
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]

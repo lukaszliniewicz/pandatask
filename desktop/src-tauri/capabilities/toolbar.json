@@ -8,8 +8,6 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "allow-prime-selection-source",
-    "allow-forget-selection-source",
     "allow-start-widget-drag",
     "allow-set-toolbar-menu",
     "allow-request-panel-action",
