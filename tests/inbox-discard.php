@@ -43,6 +43,7 @@ $inbox_task = (object) array(
     'board_name'  => 'user_7',
     'inbox_state' => 'untriaged',
     'archived'    => 0,
+    'updated_at'  => '2026-12-01 09:00:00',
 );
 $plain_task = (object) array(
     'id'          => 56,
@@ -97,6 +98,16 @@ $assert(
     && 0 === $fake_mutations->calls[1]['data']['archived'],
     'Restoring must un-archive the same item.'
 );
+
+$assert( '2026-12-01 09:00:00' === ( $fake_mutations->calls[0]['data']['expected_updated_at'] ?? null ), 'Discarding must apply only to the task it was authorised against.' );
+
+$fake_mutations->calls = array();
+$service->setState( 55, 'reviewed', 7 );
+$assert(
+    array( 'inbox_state' => 'reviewed', 'expected_updated_at' => '2026-12-01 09:00:00' ) === $fake_mutations->calls[0]['data'],
+    'Marking as reviewed must not put an item back in the inbox that was filed in the meantime.'
+);
+$fake_mutations->calls = array( 1, 2 );
 
 $missing = $service->setDiscarded( 56, true, 7 );
 $assert( is_wp_error( $missing ) && 404 === $missing->get_error_data()['status'], 'A task that is not in the inbox must be a 404.' );

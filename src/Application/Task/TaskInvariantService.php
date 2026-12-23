@@ -114,7 +114,11 @@ final class TaskInvariantService {
                     array( 'status' => 422 )
                 );
             }
-            $data['inbox_state'] = $inbox_state;
+			// The stored state is checked, not written back: an edit of something
+			// else must not undo a filing that finished in the meantime.
+			if ( array_key_exists( 'inbox_state', $data ) ) {
+				$data['inbox_state'] = $inbox_state;
+			}
         }
 
         if ( $parent_task_id > 0 ) {

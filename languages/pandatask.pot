@@ -590,7 +590,7 @@ msgid "Planned from when the task this task is waiting on is due."
 msgstr ""
 
 #: src/taskFormModel.mjs:308
-#: src/Application/Task/TaskInvariantService.php:263
+#: src/Application/Task/TaskInvariantService.php:267
 #: src/components/task-detail/TaskQuickField.jsx:44
 msgid "The deadline cannot be earlier than the start date."
 msgstr ""
@@ -1454,8 +1454,8 @@ msgstr ""
 #: src/Application/Project/ProjectReferenceService.php:426
 #: src/Application/Task/TaskMutationService.php:94
 #: src/Application/Task/TaskMutationService.php:347
-#: src/Application/Task/TaskMutationService.php:1115
-#: src/Application/Task/TaskMutationService.php:1151
+#: src/Application/Task/TaskMutationService.php:1129
+#: src/Application/Task/TaskMutationService.php:1165
 msgid "Waiting-on tasks are being updated. Please try again."
 msgstr ""
 
@@ -1633,20 +1633,20 @@ msgstr ""
 msgid "Inbox item restored."
 msgstr ""
 
-#: src/Application/Task/InboxService.php:154
-#: src/Application/Task/InboxService.php:162
+#: src/Application/Task/InboxService.php:172
+#: src/Application/Task/InboxService.php:180
 msgid "Only the inbox owner may manage delegation."
 msgstr ""
 
-#: src/Application/Task/InboxService.php:171
+#: src/Application/Task/InboxService.php:189
 msgid "Each inbox delegate requires a valid user and contributor or triager role."
 msgstr ""
 
-#: src/Application/Task/InboxService.php:174
+#: src/Application/Task/InboxService.php:192
 msgid "Each inbox delegate may appear only once."
 msgstr ""
 
-#: src/Application/Task/InboxService.php:181
+#: src/Application/Task/InboxService.php:199
 msgid "Inbox delegation could not be saved."
 msgstr ""
 
@@ -1746,7 +1746,7 @@ msgid "A valid board name of at most 191 characters is required."
 msgstr ""
 
 #: src/Application/Task/TaskInvariantService.php:75
-#: src/Application/Task/TaskInvariantService.php:385
+#: src/Application/Task/TaskInvariantService.php:389
 #: src/Http/Rest/V1/Support/TaskInputNormalizer.php:36
 #: src/Http/Rest/V1/Support/TaskInputNormalizer.php:145
 msgid "Invalid task status."
@@ -1764,91 +1764,91 @@ msgstr ""
 msgid "Inbox items must live on a personal user board and use an allowed triage state."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:127
+#: src/Application/Task/TaskInvariantService.php:131
 msgid "The selected parent task is invalid for this board."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:135
+#: src/Application/Task/TaskInvariantService.php:139
 msgid "A task cannot be moved below one of its descendants."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:150
+#: src/Application/Task/TaskInvariantService.php:154
 msgid "The selected category does not belong to the destination board."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:162
+#: src/Application/Task/TaskInvariantService.php:166
 msgid "The selected project does not belong to the destination board."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:180
+#: src/Application/Task/TaskInvariantService.php:184
 msgid "A selected waiting-on task is invalid."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:194
+#: src/Application/Task/TaskInvariantService.php:198
 msgid "The selected waiting-on tasks would create a cycle."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:206
+#: src/Application/Task/TaskInvariantService.php:210
 msgid "A task that is waiting on another task must remain pending."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:227
+#: src/Application/Task/TaskInvariantService.php:231
 msgid "A selected user cannot be assigned on this board."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:254
+#: src/Application/Task/TaskInvariantService.php:258
 msgid "The task schedule is invalid."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:282
+#: src/Application/Task/TaskInvariantService.php:286
 msgid "Recurring tasks require both a start date and a deadline."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:290
+#: src/Application/Task/TaskInvariantService.php:294
 msgid "Recurrence requires a supported frequency and recurrence_interval of at least 1."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:298
+#: src/Application/Task/TaskInvariantService.php:302
 msgid "Custom weekly recurrence requires at least one weekday."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:308
+#: src/Application/Task/TaskInvariantService.php:312
 msgid "Monthly weekday recurrence requires exactly one ISO weekday in recurrence_days."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:315
+#: src/Application/Task/TaskInvariantService.php:319
 msgid "Monthly weekday recurrence requires recurrence_month_week to be first, second, third, fourth, or last."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:332
+#: src/Application/Task/TaskInvariantService.php:336
 msgid "Recurrence cannot end before the first occurrence."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:367
+#: src/Application/Task/TaskInvariantService.php:371
 #: src/Http/Rest/V1/Support/TaskInputNormalizer.php:133
 msgid "Task name cannot be empty."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:370
+#: src/Application/Task/TaskInvariantService.php:374
 msgid "Task name cannot exceed 255 characters."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:391
+#: src/Application/Task/TaskInvariantService.php:395
 #: src/Http/Rest/V1/Support/TaskInputNormalizer.php:40
 #: src/Http/Rest/V1/Support/TaskInputNormalizer.php:155
 msgid "Invalid task type."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:449
+#: src/Application/Task/TaskInvariantService.php:453
 msgid "Dates must use a supported YYYY-MM-DD value."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:466
+#: src/Application/Task/TaskInvariantService.php:470
 #: src/Http/Rest/V1/Support/TaskInputNormalizer.php:318
 msgid "Invalid attachment type."
 msgstr ""
 
-#: src/Application/Task/TaskInvariantService.php:489
+#: src/Application/Task/TaskInvariantService.php:493
 #: src/Http/Rest/V1/Support/TaskInputNormalizer.php:330
 msgid "A link attachment requires a valid URL."
 msgstr ""
@@ -1979,52 +1979,52 @@ msgstr ""
 msgid "Completed tasks must be reopened through the explicit reopen action so completion history is preserved."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:461
+#: src/Application/Task/TaskMutationService.php:475
 msgid "Move or detach this task's subtasks before changing its board."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:471
+#: src/Application/Task/TaskMutationService.php:485
 msgid "Complete the tasks this one is waiting on before changing its status."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:710
+#: src/Application/Task/TaskMutationService.php:724
 msgid "The task update could not start a database transaction."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:734
+#: src/Application/Task/TaskMutationService.php:748
 msgid "This task changed while you were editing."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:935
+#: src/Application/Task/TaskMutationService.php:949
 msgid "Inherited from the parent task project."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:979
+#: src/Application/Task/TaskMutationService.php:993
 #: src/Http/Rest/V1/TaskRouteHandler.php:643
 msgid "The task could not be updated."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:1131
+#: src/Application/Task/TaskMutationService.php:1145
 msgid "Invalid recurring-task deletion scope."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:1159
+#: src/Application/Task/TaskMutationService.php:1173
 msgid "The task deletion could not start a database transaction."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:1208
+#: src/Application/Task/TaskMutationService.php:1222
 msgid "The task could not be deleted."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:1264
+#: src/Application/Task/TaskMutationService.php:1278
 msgid "Started automatically because a task it was waiting on was completed."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:1410
+#: src/Application/Task/TaskMutationService.php:1424
 msgid "This task is already completed. Reopen it before completing it again, or use task time resolution for post-completion accounting."
 msgstr ""
 
-#: src/Application/Task/TaskMutationService.php:1483
+#: src/Application/Task/TaskMutationService.php:1497
 msgid "You cannot read one of the tasks this task waits on."
 msgstr ""
 
@@ -5789,11 +5789,11 @@ msgstr ""
 msgid "Search inbox…"
 msgstr ""
 
-#. translators: %d: number of inbox items.
+#. translators: %d: number of open inbox items.
 #: src/components/InboxView.jsx:267
 #, js-format
-msgid "%d item"
-msgid_plural "%d items"
+msgid "%d open item"
+msgid_plural "%d open items"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5802,7 +5802,7 @@ msgid "Could not load inbox."
 msgstr ""
 
 #: src/components/InboxView.jsx:276
-msgid "No new items. New captures will appear here."
+msgid "No open items. New captures will appear here."
 msgstr ""
 
 #: src/components/InboxView.jsx:285
@@ -5828,7 +5828,7 @@ msgid "Mark reviewed"
 msgstr ""
 
 #: src/components/InboxView.jsx:301
-#: src/components/Modal.jsx:479
+#: src/components/Modal.jsx:505
 #: src/components/notes/NoteCollection.jsx:107
 #: src/components/notes/NoteCollection.jsx:254
 #: src/hooks/useProjectFlowDraft.js:86
@@ -6003,7 +6003,7 @@ msgid "This part of Pandatask could not load. It may have been updated."
 msgstr ""
 
 #: src/components/LazyLoadBoundary.jsx:48
-#: src/components/Modal.jsx:502
+#: src/components/Modal.jsx:528
 msgid "Reload"
 msgstr ""
 
@@ -6011,31 +6011,31 @@ msgstr ""
 msgid "Suggested users"
 msgstr ""
 
-#: src/components/Modal.jsx:443
+#: src/components/Modal.jsx:469
 msgid "Close modal"
 msgstr ""
 
-#: src/components/Modal.jsx:464
+#: src/components/Modal.jsx:490
 msgid "Discard your changes?"
 msgstr ""
 
-#: src/components/Modal.jsx:465
+#: src/components/Modal.jsx:491
 msgid "Your changes have not been saved."
 msgstr ""
 
-#: src/components/Modal.jsx:472
+#: src/components/Modal.jsx:498
 msgid "Keep editing"
 msgstr ""
 
-#: src/components/Modal.jsx:496
+#: src/components/Modal.jsx:522
 msgid "This task changed while you were editing"
 msgstr ""
 
-#: src/components/Modal.jsx:497
+#: src/components/Modal.jsx:523
 msgid "Someone else saved it after you opened it. Reload to see their version, or save yours over it."
 msgstr ""
 
-#: src/components/Modal.jsx:509
+#: src/components/Modal.jsx:535
 msgid "Save anyway"
 msgstr ""
 

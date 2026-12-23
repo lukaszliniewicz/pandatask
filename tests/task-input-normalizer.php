@@ -311,6 +311,16 @@ $update_file_private = $readable_update;
 $update_file_private['attachment_post_id'] = 502;
 $assert_forbidden( $invariants->applyAndValidate( $update_file_private, $current_file_task ), 'Update with a file attachment the acting user cannot use must be refused with a 403 by the media policy.' );
 
+// An edit that does not name inbox_state must not write the stored one back:
+// a filing that clears it can commit between the read and the write.
+$inbox_item = (object) array( 'id' => 9, 'board_name' => 'user_7', 'status' => 'pending', 'inbox_state' => 'untriaged' );
+$renamed = $invariants->applyAndValidate( array( 'name' => 'Renamed' ), $inbox_item );
+$assert_same( array( 'Renamed', false ), is_wp_error( $renamed ) ? $renamed->get_error_message() : array( $renamed['name'], array_key_exists( 'inbox_state', $renamed ) ), 'A rename must leave inbox_state out of the write.' );
+$reviewed = $invariants->applyAndValidate( array( 'inbox_state' => 'reviewed' ), $inbox_item );
+$assert_same( 'reviewed', is_wp_error( $reviewed ) ? $reviewed->get_error_message() : $reviewed['inbox_state'], 'An explicit inbox_state must still be written.' );
+$moved_away = $invariants->applyAndValidate( array( 'board_name' => 'group_delivery' ), $inbox_item );
+$assert_same( true, is_wp_error( $moved_away ), 'A stored inbox state must still keep the item on a personal board.' );
+
 if ( ! empty( $failures ) ) {
     fwrite( STDERR, implode( PHP_EOL, $failures ) . PHP_EOL );
     exit( 1 );

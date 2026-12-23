@@ -16,6 +16,7 @@ let tasks = [
 ];
 let nextId = 15;
 const requests = [];
+let inboxDelay = 0;
 
 const boards = [
 	{ id: 'user_8', name: 'My tasks', display_name: 'My tasks', kind: 'personal' },
@@ -66,6 +67,7 @@ const apiClient = {
 		if (path === 'users/me/inbox/shared-with-me') return { inboxes: [] };
 		if (path === 'users/me/inbox/delegates') return { delegates: [] };
 		if (path === 'users/me/inbox') {
+			if (inboxDelay) await new Promise((resolve) => setTimeout(resolve, inboxDelay));
 			const search = String(params.search || '').toLowerCase();
 			const status = String(params.status || 'all');
 			const matching = tasks.filter(
@@ -162,6 +164,7 @@ window.inboxFixture = {
 		return task ? copy(task) : null;
 	},
 	requests: () => copy(requests),
+	delayInbox: (milliseconds) => { inboxDelay = milliseconds; },
 };
 
 const queryClient = new QueryClient({

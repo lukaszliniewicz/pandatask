@@ -157,12 +157,21 @@ try {
 		null,
 		{ timeout: 10000 }
 	);
+	// A slow list keeps the filed row on screen after the dialog has closed, so
+	// focus first returns to its Triage button and then has to leave with the row.
+	await page.evaluate(() => window.inboxFixture.delayInbox(800));
 	await dialog.getByRole('button', { name: 'Move to board', exact: true }).click();
 	await dialog.waitFor({ state: 'detached', timeout: 10000 });
+	assert.equal(await emailRow.count(), 1, 'the filed row is still listed when the dialog closes');
 	await page.waitForFunction(
 		() => ![...document.querySelectorAll('.pandat69-inbox-item-title')].some((el) => el.textContent.includes('Email thread to file')),
 		null,
 		{ timeout: 10000 }
+	);
+	assert.equal(
+		await page.evaluate(() => Boolean(document.activeElement?.closest('.pandat69-inbox-item[data-task-id]'))),
+		true,
+		'focus moves to a neighbouring inbox item when the filed row leaves the list'
 	);
 	const triaged = await page.evaluate(() => window.inboxFixture.getTask(14));
 	assert.equal(triaged.board_name, 'group_10', 'triage moves the item to the chosen board');
