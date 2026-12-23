@@ -13,7 +13,10 @@ use crate::{
     error::{CaptureError, Result},
     source_context::{self, SourceUnavailableReason, WindowContext, WindowReference},
 };
-use gtk::{gdk, glib, prelude::GtkWindowExt};
+use gtk::{
+    gdk, glib,
+    prelude::{GtkWindowExt, WidgetExt, WidgetExtManual},
+};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -186,17 +189,15 @@ struct ProbeOutcome {
     reason: Option<SourceUnavailableReason>,
 }
 
-impl ProbeOutcome {}
-
 struct AnchorProbe {
     started: Instant,
     job: tauri::async_runtime::JoinHandle<ProbeOutcome>,
 }
 
 const PROBE_COALESCE: Duration = Duration::from_millis(750);
-// The hover observation can spend its whole bounded lookup and unload before
-// answering; an explicit click waits a little longer than that before dropping it.
-const PROBE_WAIT: Duration = Duration::from_millis(2_000);
+// The hover asks the compositor first and accessibility second, each within its
+// own limit; an explicit click waits a little longer than both before dropping it.
+const PROBE_WAIT: Duration = Duration::from_millis(2_700);
 
 #[derive(Default)]
 struct SourceAnchorSlot {
@@ -226,12 +227,39 @@ impl SourceAnchorSlot {
 #[derive(Default)]
 pub(crate) struct SourceAnchorState(std::sync::Mutex<SourceAnchorSlot>);
 
-/// Optional pointer-entry hint. It remembers one foreground window reference
-/// until the click, the pointer leaving the toolbar or a newer observation.
-/// The accessibility anchor keeps its own three-second freshness limit, and
-/// no Text/Document user content is requested here.
-pub(crate) fn prime_source<R: Runtime>(app: &AppHandle<R>) {
+/// Follow the pointer on the toolbar's own window. The page inside cannot be
+/// asked: WebKitGTK misses the pointer leaving when it moves away fast or the
+/// panel opens beneath it, and then the next visit raises no event either.
+pub(crate) fn watch_toolbar<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    let native = capture_windows::toolbar(app)?
+        .gtk_window()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    native.add_events(gdk::EventMask::ENTER_NOTIFY_MASK | gdk::EventMask::LEAVE_NOTIFY_MASK);
+    let entered = app.clone();
+    native.connect_enter_notify_event(move |_, crossing| {
+        if crossing.detail() != gdk::NotifyType::Inferior {
+            prime_source(&entered);
+        }
+        glib::Propagation::Proceed
+    });
+    let left = app.clone();
+    native.connect_leave_notify_event(move |_, crossing| {
+        if crossing.detail() != gdk::NotifyType::Inferior {
+            forget_source(&left);
+        }
+        glib::Propagation::Proceed
+    });
+    Ok(())
+}
+
+/// Pointer-entry hint. It remembers one foreground window reference until the
+/// click, the pointer leaving the toolbar or a newer observation. The
+/// accessibility anchor keeps its own three-second freshness limit, and no
+/// Text/Document user content is requested here.
+fn prime_source<R: Runtime>(app: &AppHandle<R>) {
     if capture_windows::any_focused(app) {
+        // From the panel there is no selection elsewhere to go back to.
+        forget_source(app);
         return;
     }
     let Some(state) = app.try_state::<SourceAnchorState>() else {
@@ -243,33 +271,46 @@ pub(crate) fn prime_source<R: Runtime>(app: &AppHandle<R>) {
     if slot.coalescing(Instant::now()) {
         return;
     }
-    let started = Instant::now();
     let app = app.clone();
     let probe = AnchorProbe {
-        started,
+        started: Instant::now(),
         job: tauri::async_runtime::spawn(async move {
-            let (anchor, native) = futures_lite::future::zip(
-                tauri::async_runtime::spawn_blocking(move || observe_focus_anchor_once(started)),
-                source_context::observe(&app, None, false),
-            )
-            .await;
-            let anchor = anchor.ok().flatten();
-            match native {
-                Ok(context) => ProbeOutcome {
-                    anchor,
-                    native: Some(context.reference),
-                    reason: None,
-                },
-                Err(reason) => ProbeOutcome {
-                    anchor,
-                    native: None,
-                    reason: Some(reason),
-                },
+            let (native, reason) = match source_context::observe(&app, None, false).await {
+                Ok(context) => (Some(context.reference), None),
+                Err(reason) => (None, Some(reason)),
+            };
+            let anchor = match accessibility_owner(native.as_ref(), reason) {
+                Some(owner) => {
+                    tauri::async_runtime::spawn_blocking(move || observe_focus_anchor_once(owner))
+                        .await
+                        .ok()
+                        .flatten()
+                }
+                None => None,
+            };
+            ProbeOutcome {
+                anchor,
+                native,
+                reason,
             }
         }),
     };
     let previous = slot.replace(probe);
     drop(previous);
+}
+
+/// Which process the hover may remember. `Some(None)` leaves the choice to
+/// accessibility, where the desktop cannot name its foreground window at all.
+/// If it can but did not, a guess could hide the real selection after the click.
+fn accessibility_owner(
+    foreground: Option<&WindowReference>,
+    reason: Option<SourceUnavailableReason>,
+) -> Option<Option<u32>> {
+    match (foreground, reason) {
+        (Some(window), _) => Some(Some(window.pid)),
+        (None, Some(SourceUnavailableReason::NotSupported)) => Some(None),
+        _ => None,
+    }
 }
 
 /// The pointer left the toolbar. Drop the remembered window so an older hover
@@ -427,79 +468,38 @@ pub(crate) async fn read_for_note<R: Runtime>(
 ) -> Result<NoteSelection> {
     // Never mistake Capture's own editor for the app the user selected from.
     // Some compositors can also activate a toolbar despite its non-focusable hint.
-    if capture_windows::any_focused(app) {
-        // PRIMARY outlives its selection. Without a hover it may be old text, or
-        // words selected in the panel, so opening the editor must not add it.
-        let Some(probe) = take_anchor(app).await else {
-            return Ok(NoteSelection::Empty);
-        };
-        let mut lookup_reason = probe.reason;
-        let context = if let Some(native) = probe.native {
-            match source_context::observe(app, Some(native), true).await {
-                Ok(context) => {
-                    lookup_reason = None;
-                    Some(context)
-                }
-                Err(reason) => {
-                    lookup_reason = Some(reason);
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        if let Some(anchor) = probe.anchor {
-            let result =
-                tauri::async_runtime::spawn_blocking(move || read_anchored_selection_once(anchor))
-                    .await
-                    .map_err(|_| CaptureError::StorageUnavailable)?;
-            #[cfg(feature = "native-fixture")]
-            let result = if std::env::var_os("PANDATASK_CAPTURE_FIXTURE_FORCE_PRIMARY").is_some() {
-                AccessibilitySelectionResult::Unavailable
-            } else {
-                result
-            };
-            let anchored = accessibility_result(result, context.as_ref(), None, lookup_reason)?;
-            if matches!(anchored, NoteSelection::Text { .. }) {
-                let primary = read_primary_once(app, activation_token.take()).await?;
-                return Ok(match_anchored_primary(anchored, primary));
-            }
-            if !matches!(anchored, NoteSelection::Unavailable) {
-                return Ok(anchored);
-            }
-        }
-        #[cfg(feature = "native-fixture")]
-        eprintln!("[fixture] selection: Capture focused; PRIMARY path");
-        return primary_with_context(app, activation_token.take(), context, lookup_reason).await;
+    let own_window = capture_windows::any_focused(app);
+    // Taking it also finishes a hover-only native query before another one starts.
+    let remembered = take_anchor(app).await;
+    if own_window {
+        return read_remembered(app, activation_token, remembered).await;
     }
-    // Finish any hover-only native query before starting another script. Its
-    // old context is ignored here: the external app is still focused, so use a
-    // fresh foreground observation rather than lending it an earlier URL.
-    let _ = take_anchor(app).await;
-    #[cfg(feature = "native-fixture")]
-    let started = std::time::Instant::now();
-    let (selection, context) = futures_lite::future::zip(
-        tauri::async_runtime::spawn_blocking(read_focused_selection_once),
-        source_context::observe(app, None, true),
-    )
-    .await;
-    let selection = selection.map_err(|_| CaptureError::StorageUnavailable)?;
-    #[cfg(feature = "native-fixture")]
-    let selection = if std::env::var_os("PANDATASK_CAPTURE_FIXTURE_FORCE_PRIMARY").is_some() {
-        AccessibilitySelectionResult::Unavailable
-    } else {
-        selection
-    };
-    let (context, lookup_reason) = match context {
+    // The external app is still in front, so a fresh observation of it is better
+    // than lending it an earlier URL.
+    let (context, lookup_reason) = match source_context::observe(app, None, true).await {
         Ok(context) => (Some(context), None),
+        // KWin saw Capture come forward before GTK did.
+        Err(SourceUnavailableReason::OwnWindow) => {
+            return read_remembered(app, activation_token, remembered).await;
+        }
         Err(reason) => (None, Some(reason)),
     };
-    let selection = accessibility_result(selection, context.as_ref(), None, lookup_reason)?;
+    let foreground = context.as_ref().map(|context| &context.reference);
+    // Without KWin's answer accessibility looks at every application, because
+    // what it knows to be empty or secret must still stop here.
+    let owner = foreground.map(|window| window.pid);
     #[cfg(feature = "native-fixture")]
-    eprintln!(
-        "[fixture] accessibility elapsed: {} ms",
-        started.elapsed().as_millis()
-    );
+    let forced = fixture_forces_primary();
+    #[cfg(not(feature = "native-fixture"))]
+    let forced = false;
+    let selection = if forced {
+        AccessibilitySelectionResult::Unavailable
+    } else {
+        tauri::async_runtime::spawn_blocking(move || read_focused_selection_once(owner))
+            .await
+            .map_err(|_| CaptureError::StorageUnavailable)?
+    };
+    let selection = accessibility_result(selection, context.as_ref(), owner, lookup_reason)?;
     #[cfg(feature = "native-fixture")]
     eprintln!(
         "[fixture] selection accessibility: {}",
@@ -516,6 +516,61 @@ pub(crate) async fn read_for_note<R: Runtime>(
         return Ok(selection);
     }
     primary_with_context(app, activation_token.take(), context, lookup_reason).await
+}
+
+/// Capture itself is in front, so only the window the pointer came from can
+/// hold the selection. PRIMARY outlives its selection: without that window it may
+/// be old text, or words selected in the panel, and opening the editor must not
+/// add it.
+async fn read_remembered<R: Runtime>(
+    app: &AppHandle<R>,
+    activation_token: &mut Option<String>,
+    remembered: Option<ProbeOutcome>,
+) -> Result<NoteSelection> {
+    let Some(probe) = remembered else {
+        return Ok(NoteSelection::Empty);
+    };
+    let owner = probe.native.as_ref().map(|window| window.pid);
+    let mut lookup_reason = probe.reason;
+    let context = if let Some(native) = probe.native {
+        match source_context::observe(app, Some(native), true).await {
+            Ok(context) => {
+                lookup_reason = None;
+                Some(context)
+            }
+            Err(reason) => {
+                lookup_reason = Some(reason);
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let anchor = probe.anchor;
+    #[cfg(feature = "native-fixture")]
+    let anchor = anchor.filter(|_| !fixture_forces_primary());
+    if let Some(anchor) = anchor {
+        let result =
+            tauri::async_runtime::spawn_blocking(move || read_anchored_selection_once(anchor))
+                .await
+                .map_err(|_| CaptureError::StorageUnavailable)?;
+        let anchored = accessibility_result(result, context.as_ref(), owner, lookup_reason)?;
+        if matches!(anchored, NoteSelection::Text { .. }) {
+            let primary = read_primary_once(app, activation_token.take()).await?;
+            return Ok(match_anchored_primary(anchored, primary));
+        }
+        if !matches!(anchored, NoteSelection::Unavailable) {
+            return Ok(anchored);
+        }
+    }
+    #[cfg(feature = "native-fixture")]
+    eprintln!("[fixture] selection: Capture focused; PRIMARY path");
+    primary_with_context(app, activation_token.take(), context, lookup_reason).await
+}
+
+#[cfg(feature = "native-fixture")]
+fn fixture_forces_primary() -> bool {
+    std::env::var_os("PANDATASK_CAPTURE_FIXTURE_FORCE_PRIMARY").is_some()
 }
 
 async fn read_primary_once<R: Runtime>(
@@ -615,6 +670,22 @@ mod tests {
         AnchorProbe {
             started,
             job: tauri::async_runtime::spawn(async move { outcome }),
+        }
+    }
+
+    #[test]
+    fn accessibility_is_asked_only_about_the_window_in_front() {
+        let window = window_reference(4242);
+        assert_eq!(accessibility_owner(Some(&window), None), Some(Some(4242)));
+        // Another desktop than KDE cannot say which window that is.
+        let unsupported = Some(SourceUnavailableReason::NotSupported);
+        assert_eq!(accessibility_owner(None, unsupported), Some(None));
+        for reason in [
+            SourceUnavailableReason::TimedOut,
+            SourceUnavailableReason::Busy,
+            SourceUnavailableReason::NoWindow,
+        ] {
+            assert_eq!(accessibility_owner(None, Some(reason)), None);
         }
     }
 

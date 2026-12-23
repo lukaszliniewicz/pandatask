@@ -37,6 +37,7 @@ export const tauriCaptureApi: CaptureApi = {
   attachScreenshotToDraft: (draftId, expectedRevision) => invoke('attach_screenshot_to_draft', { draftId, expectedRevision }),
   pasteImageIntoDraft: (draftId, expectedRevision, replace) => invoke('paste_image_into_draft', { draftId, expectedRevision, replace }),
   removeDraftScreenshot: (draftId, expectedRevision) => invoke<OrdinaryDraft>('remove_draft_screenshot', { draftId, expectedRevision }),
+  discardOrdinaryDraft: (draftId, expectedRevision) => invoke<OrdinaryDraft>('discard_ordinary_draft', { draftId, expectedRevision }),
   readDraftScreenshot: (draftId, expectedRevision) => invoke<ArrayBuffer>('read_draft_screenshot', { draftId, expectedRevision }),
   replaceDraftScreenshot: (draftId, expectedRevision, png) =>
     invoke<OrdinaryDraft>('replace_draft_screenshot', png, {

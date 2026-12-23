@@ -30,12 +30,6 @@
   let menuActions = $state<HTMLDivElement>();
   let menuTrigger = $state<HTMLButtonElement>();
 
-  // Which window the pointer came from is remembered on entry and dropped when
-  // it leaves, except while a click on the pencil or the task button is using it.
-  let pressed = false;
-  let leavePending = false;
-  let claimed = false;
-
   const idle = $derived(status.audioState === 'idle');
   // A voice note started elsewhere needs the row back for its own controls.
   $effect(() => { if (menu && !idle) void setMenu(false); });
@@ -62,7 +56,6 @@
   });
 
   function show(next: ToolbarState) {
-    if (status.selecting && !next.selecting) claimed = false;
     status = next;
     connected = true;
     failed = false;
@@ -77,42 +70,10 @@
     }
   }
 
-  function remember() {
-    claimed = false;
-    leavePending = false;
-    void api.primeSelectionSource().catch(() => undefined);
-  }
-
-  function forget() {
-    leavePending = false;
-    void api.forgetSelectionSource().catch(() => undefined);
-  }
-
   function press(event: PointerEvent) {
     if (event.button !== 0 || menu) return;
-    if (event.target instanceof Element && event.target.closest('button')) {
-      pressed = true;
-      return;
-    }
+    if (event.target instanceof Element && event.target.closest('button')) return;
     void api.startWidgetDrag().catch(() => undefined);
-  }
-
-  function leave(event: PointerEvent) {
-    if (claimed) return;
-    if (pressed || event.buttons !== 0) leavePending = true;
-    else forget();
-  }
-
-  function release() {
-    pressed = false;
-    // The click raised by this release comes first and may claim the source.
-    window.setTimeout(() => { if (leavePending && !claimed) forget(); }, 0);
-  }
-
-  function compose(action: 'write' | 'task') {
-    claimed = true;
-    leavePending = false;
-    void send(action);
   }
 
   // The choices take the toolbar's own row. The window keeps its size, so it
@@ -160,10 +121,10 @@
   }
 </script>
 
-<svelte:window onkeydown={closeOnEscape} onpointerdown={dismiss} onpointerup={release} onpointercancel={release} onblur={() => { if (menu) void setMenu(false); }} />
+<svelte:window onkeydown={closeOnEscape} onpointerdown={dismiss} onblur={() => { if (menu) void setMenu(false); }} />
 
 <main aria-label="Pandatask Capture">
-  <div class="toolbar" aria-label="Capture toolbar" role="toolbar" tabindex="-1" onpointerenter={remember} onpointerleave={leave} onpointerdown={press}>
+  <div class="toolbar" aria-label="Capture toolbar" role="toolbar" tabindex="-1" onpointerdown={press}>
     {#if menu}
     <div class="snap-choices" role="toolbar" aria-label="Screenshot actions" tabindex="-1" bind:this={menuActions} onkeydown={moveInMenu}>
       <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void setMenu(false, true)} aria-label="Back to the toolbar" title="Back">
@@ -188,10 +149,10 @@
       {/if}
     </div>
     <div class="toolbar-actions" role="group" aria-label="Capture actions" inert={status.selecting}>
-      <button class="toolbar-button" type="button" onclick={() => compose('write')} disabled={writeBlocked} aria-label="Open quick capture" title="Add selected text to a note, or write a quick note" aria-busy={status.selecting}>
+      <button class="toolbar-button" type="button" onclick={() => void send('write')} disabled={writeBlocked} aria-label="Open quick capture" title="Add selected text to a note, or write a quick note" aria-busy={status.selecting}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" /></svg>
       </button>
-      <button class="toolbar-button" type="button" onclick={() => compose('task')} disabled={writeBlocked} aria-label="Add a task" title="Add selected text to a task, or write a new task for your Inbox">
+      <button class="toolbar-button" type="button" onclick={() => void send('task')} disabled={writeBlocked} aria-label="Add a task" title="Add selected text to a task, or write a new task for your Inbox">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11v8H5V4h10M9 11l3 3 8-9" /></svg>
       </button>
       {#if idle}

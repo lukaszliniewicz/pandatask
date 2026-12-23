@@ -6,6 +6,7 @@
   import { applyFormat, continueLine, FORMATS, formatForKeys, letterOf, type Format, type TextEdit } from './lib/markdown';
   import { markupPanelSize } from './lib/markup';
   import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
+  import { heightAbove } from './lib/text-box';
   import { ProtectedDraft, sameContent, type DraftEdit } from './lib/ordinary-draft';
   import type {
     AnnotationIntentMode,
@@ -46,6 +47,7 @@
     loadOrdinaryDraft: () => api.loadOrdinaryDraft(),
     updateOrdinaryDraft: (...args) => api.updateOrdinaryDraft(...args),
     commitOrdinaryDraft: (...args) => api.commitOrdinaryDraft(...args),
+    discardOrdinaryDraft: (...args) => api.discardOrdinaryDraft(...args),
   }, (receipt, submitted) => {
     receipts = [receipt, ...receipts.filter((item) => item.captureId !== receipt.captureId)].slice(0, 20);
     if (!saving && sameContent(currentEdit(), submitted)) {
@@ -121,7 +123,12 @@
   let selectionBusy = $state(false);
   let draftSelectionSource = $state<{label: string; location?: string; unverified: boolean} | null>(null);
   let draftSelectionSourceUnknown = $state(false);
+  let discardAsked = $state(false);
+  /** Where the passage just added begins, until the draft changes. */
+  let passageStart: number | null = null;
+  let keepDraftButton = $state<HTMLButtonElement>();
   let draftScreenshot = $state<OrdinaryDraft['screenshot']>(null);
+  const draftStarted = $derived(Boolean(draft || draftTitle || draftScreenshot));
   let screenshotState = $state<'idle' | 'error'>('idle');
   /** A saved screenshot that Pandatask would refuse, until the person decides about it. */
   let oversizedScreenshot = $state<{ captureId: string; bytes: number } | null>(null);
@@ -417,6 +424,8 @@
   }
 
   function scheduleOrdinaryDraft() {
+    discardAsked = false;
+    passageStart = null;
     draftProtection = 'dirty';
     if (draftTimer !== undefined) window.clearTimeout(draftTimer);
     draftTimer = window.setTimeout(() => { void flushOrdinaryDraft(); }, 180);
@@ -613,6 +622,8 @@
 
   /** Show the protected draft as it was stored. */
   function adoptDraft(record: OrdinaryDraft) {
+    discardAsked = false;
+    passageStart = null;
     draft = record.text;
     draftTitle = record.title ?? '';
     draftKind = record.destination ?? 'note';
@@ -635,6 +646,8 @@
     pasteWouldReplace = false;
     draftSelectionSource = null;
     draftSelectionSourceUnknown = false;
+    discardAsked = false;
+    passageStart = null;
   }
 
   /** A click that reads nothing must not leave the pointed-at window remembered. */
@@ -722,14 +735,15 @@
       });
       if (result.status === 'imported') {
         const alreadyPresent = result.draft.text === draft;
+        const before = draft.length;
         pendingPasteCandidate = null;
         adoptDraft(result.draft);
+        if (!alreadyPresent) passageStart = draft.length - draft.slice(before).trimStart().length;
         draftProtection = 'saved';
         draftSelectionSourceUnknown = result.sourceUnknown;
         feedbackKind = 'idle';
-        feedback = alreadyPresent ? 'This selection is already in your draft. Review it, then save.' : result.primary
-          ? 'Linux primary selection added. Review it before saving; its source cannot be verified.'
-          : 'Selected text added to your draft. Review it, then save.';
+        // Whether the source is certain stands beside the source itself.
+        feedback = alreadyPresent ? 'This selection is already in your draft. Review it, then save.' : 'Selected text added to your draft. Review it, then save.';
       } else if (result.status === 'empty') {
         if (converted) {
           feedbackKind = 'idle';
@@ -864,8 +878,10 @@
       titleInput.focus();
       return;
     }
-    textarea?.focus();
+    textarea?.focus({ preventScroll: passageStart !== null });
     textarea?.setSelectionRange(draft.length, draft.length);
+    // The cursor waits below the passage, but what was added must be seen.
+    if (textarea && passageStart !== null) textarea.scrollTop = heightAbove(textarea, passageStart);
   }
 
   async function openSettingsFromToolbar() {
@@ -896,6 +912,7 @@
         typingFocusUntil = nextOpen && targetView === 'write' ? Date.now() + 2_000 : 0;
         await api.setPanelOpen(nextOpen);
         open = nextOpen;
+        if (!nextOpen) discardAsked = false;
         if (nextOpen && markup) await makeRoomForMarkup();
         if (nextOpen) {
           await loadPendingAppendIntents();
@@ -1239,6 +1256,56 @@
       screenshotBusy = false;
       await focusDraftInput(true);
     }
+  }
+
+  async function askToDiscard() {
+    discardAsked = true;
+    await tick();
+    // Enter must not throw the words away, so the safe answer has the focus.
+    keepDraftButton?.focus();
+  }
+
+  function keepDraftOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    keepDraft();
+  }
+
+  function keepDraft() {
+    discardAsked = false;
+    void focusDraftInput();
+  }
+
+  async function discardDraft() {
+    discardAsked = false;
+    if (saving || screenshotBusy || selectionBusy || !draftReady || audioDecisionPending()) return;
+    const [kind, asked] = [draftKind, currentEdit()];
+    screenshotBusy = true;
+    // Text sent from Pandatask waits its turn, so it is never thrown away unseen.
+    const operation = appendIntentLoadQueue.then(async () => {
+      if (!sameContent(currentEdit(), asked)) {
+        feedbackKind = 'idle';
+        feedback = 'New text arrived, so nothing was discarded.';
+        return;
+      }
+      if (draftTimer !== undefined) { window.clearTimeout(draftTimer); draftTimer = undefined; }
+      try {
+        const next = await protectedDraft.discard();
+        adoptDraft(next);
+        draftProtection = 'saved';
+        feedbackKind = 'idle';
+        feedback = kind === 'task' ? 'Task discarded.' : 'Note discarded.';
+      } catch {
+        // The newest words may not be stored yet, and "still here" has to be true.
+        if (!(await flushOrdinaryDraft())) return;
+        feedbackKind = 'error';
+        feedback = 'Couldn’t discard the draft. It is still here.';
+      }
+    });
+    appendIntentLoadQueue = operation;
+    await operation;
+    screenshotBusy = false;
+    await focusDraftInput(true);
   }
 
   /** Attaches the clipboard's image after a paste. The native side says whether there is one. */
@@ -1903,6 +1970,13 @@
           <p class="capture-question">This image is too large to send. After you save, Capture offers a smaller copy.</p>
         {/if}
       {/if}
+      {#if discardAsked && draftStarted}
+      <div class="composer-actions" role="group" aria-label={`Discard this ${draftKind}?`}>
+        <span class="discard-question">Discard this {draftKind}{draftScreenshot ? ' and its image' : ''}?</span>
+        <button type="button" class="discard-button discard-button--sure" onkeydown={keepDraftOnEscape} onclick={() => void discardDraft()} disabled={saving || screenshotBusy}>Discard</button>
+        <button type="button" class="discard-button" bind:this={keepDraftButton} onkeydown={keepDraftOnEscape} onclick={keepDraft}>Keep</button>
+      </div>
+      {:else}
       <div class="composer-actions">
         <div class="composer-tools">
           <button type="button" class="toolbar-button" onclick={() => void changeDraftScreenshot()} disabled={saving || !draftReady || screenshotBusy || audioBusy || movingPanel || audioStatus.state !== 'idle'} aria-label={draftScreenshot ? 'Replace draft screenshot' : `Attach screenshot to ${draftKind}`} title={draftScreenshot ? 'Replace attached screenshot' : `Attach screenshot to this ${draftKind}`}>
@@ -1918,6 +1992,9 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 8 6l5 12M5 14h6M20 12v6M20 15a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0Z" /></svg>
           </button>
         </div>
+      {#if draftStarted}
+        <button class="discard-button" type="button" onclick={() => void askToDiscard()} disabled={saving || screenshotBusy || !draftReady || audioDecisionPending()} aria-label={`Discard this ${draftKind}`}>Discard</button>
+      {/if}
       <button class="save-button" type="submit" disabled={saving || screenshotBusy || !draftReady} aria-busy={saving} aria-label="Save capture" title="Save capture">
         {#if saving}
           <span class="saving-dot" aria-hidden="true"></span>
@@ -1927,6 +2004,7 @@
         {/if}
       </button>
       </div>
+      {/if}
     </div>
     <div class="capture-meta">
       <p id="capture-help" class="keyboard-hint"><kbd>Enter</kbd> saves · <kbd>Shift + Enter</kbd> new line<span class="sr-only">. Escape closes the panel when the capture is empty.</span></p>
@@ -2098,11 +2176,11 @@
         {#if shortcutStatus?.selectionAlternateLabel}<p>Also {shortcutStatus.selectionAlternateLabel} (Polish layout)</p>{/if}
         <div class="shortcut-actions">
         {#if shortcutStatus?.canConfigure}
-          <button type="button" class="delivery-action" onclick={() => void api.configureShortcuts().then(refreshShortcutStatus).catch(() => undefined)}>Configure shortcuts</button>
+          <button type="button" class="delivery-action" onclick={() => void api.configureShortcuts().then(refreshShortcutStatus).catch(() => undefined)} aria-label="Configure shortcuts">Configure</button>
         {/if}
         {#if shortcutStatus?.backend === 'portal'}
-          <button type="button" class="delivery-action delivery-action--quiet" onclick={() => void api.retryShortcuts().then(refreshShortcutStatus).catch(() => undefined)}>Reconnect shortcuts</button>
-          <button type="button" class="delivery-action delivery-action--quiet" onclick={() => void api.cancelShortcuts().then(refreshShortcutStatus).catch(() => undefined)}>Cancel shortcuts</button>
+          <button type="button" class="delivery-action delivery-action--quiet" onclick={() => void api.retryShortcuts().then(refreshShortcutStatus).catch(() => undefined)} aria-label="Reconnect shortcuts">Reconnect</button>
+          <button type="button" class="delivery-action delivery-action--quiet" onclick={() => void api.cancelShortcuts().then(refreshShortcutStatus).catch(() => undefined)} aria-label="Cancel shortcuts">Cancel</button>
         {/if}
         </div>
       </section>

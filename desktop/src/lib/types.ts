@@ -271,8 +271,6 @@ export interface ToolbarState {
 
 /** The toolbar's window may call these commands and no others. */
 export interface ToolbarApi {
-  primeSelectionSource(): Promise<void>;
-  forgetSelectionSource(): Promise<void>;
   startWidgetDrag(): Promise<void>;
   setToolbarMenu(open: boolean): Promise<void>;
   requestPanelAction(action: ToolbarAction): Promise<void>;
@@ -287,6 +285,8 @@ export interface CaptureApi {
   attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;
   pasteImageIntoDraft(draftId: string, expectedRevision: number, replace: boolean): Promise<{ status: 'empty' | 'occupied' } | { status: 'attached'; draft: OrdinaryDraft }>;
   removeDraftScreenshot(draftId: string, expectedRevision: number): Promise<OrdinaryDraft>;
+  /** Throws away the whole draft or nothing, and returns the empty next one. */
+  discardOrdinaryDraft(draftId: string, expectedRevision: number): Promise<OrdinaryDraft>;
   /** The draft's plain picture, for the markup editor. */
   readDraftScreenshot(draftId: string, expectedRevision: number): Promise<ArrayBuffer>;
   /** Put a marked picture in its place; the plain one is deleted. */

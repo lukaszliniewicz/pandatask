@@ -1,6 +1,6 @@
 import type { CaptureApi, CaptureDestinationKind, CaptureReceipt, CaptureTextFormat, OrdinaryDraft, PasteHint, SelectionDraftResult } from './types';
 
-type DraftApi = Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft'>;
+type DraftApi = Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft' | 'discardOrdinaryDraft'>;
 type PendingCommit = { draft: OrdinaryDraft; edit: DraftEdit };
 
 /** What a person can change in the editor. */
@@ -37,6 +37,7 @@ export class ProtectedDraft {
   private record: OrdinaryDraft | null = null;
   private queue: Promise<void> = Promise.resolve();
   private pending: PendingCommit | null = null;
+  private discards = 0;
 
   constructor(private api: DraftApi, private onReconciled: (receipt: CaptureReceipt, edit: DraftEdit) => void) {}
 
@@ -95,6 +96,28 @@ export class ProtectedDraft {
     });
   }
 
+  /** Throws away the words and the image together, or neither. Edits asked for
+   * before that describe the old draft, so they are dropped with it. */
+  discard(): Promise<OrdinaryDraft> {
+    return this.enqueue(async () => {
+      await this.reconcile(true);
+      const { draftId, revision } = await this.current();
+      let next: OrdinaryDraft;
+      try {
+        next = await this.api.discardOrdinaryDraft(draftId, revision);
+      } catch (error) {
+        // It can be gone before its local IPC response is lost. If that cannot
+        // be read either, the next edit has to ask the store again.
+        this.record = null;
+        next = await this.current();
+        if (next.draftId === draftId) throw error;
+      }
+      this.record = next;
+      this.discards += 1;
+      return next;
+    });
+  }
+
   private async reconcile(replayed: boolean): Promise<CaptureReceipt | null> {
     const pending = this.pending;
     if (!pending) return null;
@@ -124,7 +147,9 @@ export class ProtectedDraft {
   }
 
   protect(edit: DraftEdit): Promise<void> {
+    const { discards } = this;
     return this.enqueue(async () => {
+      if (discards !== this.discards) return;
       const pending = this.pending?.edit;
       const reconciled = await this.reconcile(true);
       // A queued autosave of the just-accepted snapshot must not resurrect it.

@@ -13,6 +13,7 @@ import type {
   QuickCaptureRequest,
   SelectionDraftResult,
   OrdinaryDraft,
+  PendingAppendIntent,
   ToolbarApi,
   ToolbarState,
 } from './lib/types';
@@ -66,6 +67,10 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     setPanelMarkup: vi.fn().mockResolvedValue(undefined),
     removeDraftScreenshot: vi.fn(async (_draftId, revision) => {
       protectedState = { ...protectedState, revision: revision + 1, screenshot: null };
+      return { ...protectedState };
+    }),
+    discardOrdinaryDraft: vi.fn(async () => {
+      protectedState = { draftId: '01993a2c-0d40-7000-9000-000000000098', revision: 0, text: '', pasteHint: null };
       return { ...protectedState };
     }),
     loadOrdinaryDraft: vi.fn(async () => ({ ...protectedState })),
@@ -204,7 +209,6 @@ const toolbar = () => within(document.querySelector<HTMLElement>('[data-window="
 /** Both windows in one page. The panel's is hidden and shown as the native side would. */
 async function renderCapture(api: CaptureApi, commands: Partial<ToolbarApi> = {}): Promise<ToolbarApi> {
   const windows = joinWindows(api, {
-    primeSelectionSource: vi.fn().mockResolvedValue(undefined),
     setToolbarMenu: vi.fn().mockResolvedValue(undefined),
     ...commands,
   });
@@ -282,68 +286,24 @@ function pasteEvent(
 }
 
 describe('Capture capture surface', () => {
-  it('primes source identity on toolbar entry but waits for the pencil before reading a selection', async () => {
+  it('reads a selection only when the pencil is clicked', async () => {
     const api = apiWith();
-    const commands = await renderCapture(api);
-    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
-    await fireEvent.pointerEnter(strip);
-    expect(commands.primeSelectionSource).toHaveBeenCalledOnce();
+    await renderCapture(api);
+    const pencil = toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement;
+    await waitFor(() => expect(pencil.disabled).toBe(false));
+    await fireEvent.pointerEnter(toolbar().getByRole('toolbar', { name: 'Capture toolbar' }));
     expect(api.captureSelectionForNote).not.toHaveBeenCalled();
-    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(toolbar().getByRole('button', { name: 'Open quick capture' }));
-    await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledOnce());
-  });
-
-  it('forgets the hovered window when the pointer leaves the toolbar', async () => {
-    const api = apiWith();
-    await renderCapture(api);
-    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
-    await fireEvent.pointerEnter(strip);
-    await fireEvent.pointerLeave(strip);
-    await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
-  });
-
-  it('keeps the hovered window when a press leaves the toolbar before the click', async () => {
-    const imported = { draftId: receipt.captureId, revision: 1, text: 'Shifted toolbar selection.', pasteHint: null };
-    const api = apiWith({
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
-    });
-    await renderCapture(api);
-    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
-    const pencil = toolbar().getByRole('button', { name: 'Open quick capture' });
-    await waitFor(() => expect((pencil as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.pointerEnter(strip);
-    await fireEvent.pointerDown(pencil, { button: 0 });
-    await fireEvent.pointerLeave(strip);
-    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
     await fireEvent.click(pencil);
     await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledOnce());
-    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
   });
 
-  it('forgets a press on a button that leaves the toolbar and ends without a click', async () => {
+  it('drags the toolbar by its empty part and not by a button', async () => {
     const api = apiWith();
     await renderCapture(api);
-    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
-    await fireEvent.pointerEnter(strip);
     await fireEvent.pointerDown(toolbar().getByRole('button', { name: 'Open quick capture' }), { button: 0 });
-    await fireEvent.pointerLeave(strip);
-    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
-    await fireEvent.pointerUp(window);
-    await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
-  });
-
-  it('keeps the hovered window while the toolbar is dragged, so the pencil still finds the selection', async () => {
-    const api = apiWith();
-    await renderCapture(api);
-    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
-    await fireEvent.pointerEnter(strip);
-    await fireEvent.pointerDown(strip, { button: 0 });
+    expect(api.startWidgetDrag).not.toHaveBeenCalled();
+    await fireEvent.pointerDown(toolbar().getByRole('toolbar', { name: 'Capture toolbar' }), { button: 0 });
     expect(api.startWidgetDrag).toHaveBeenCalledOnce();
-    // The compositor takes the pointer over and gives it back without a release.
-    await fireEvent.pointerLeave(strip, { buttons: 1 });
-    await fireEvent.pointerEnter(strip);
-    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
   });
 
   it('forgets the hovered window when a click cannot read the selection', async () => {
@@ -438,6 +398,83 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(panel().getByLabelText('Capture status').textContent).toContain('cancelled'));
     expect((input as HTMLTextAreaElement).value).toBe('Keep this text');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
+  });
+
+  it('discards a draft with its title and image, but only after asking', async () => {
+    const api = apiWith();
+    await renderCapture(api);
+    await openPanel();
+    const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    expect(panel().queryByRole('button', { name: 'Discard this note' })).toBeNull();
+    await fireEvent.input(input, { target: { value: 'Not worth keeping' } });
+    await fireEvent.input(panel().getByLabelText('Title (optional)'), { target: { value: 'Old idea' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Attached image')).toBeDefined());
+
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard this note' }));
+    const question = within(panel().getByRole('group', { name: 'Discard this note?' }));
+    expect(question.getByText('Discard this note and its image?')).toBeDefined();
+    const keep = question.getByRole('button', { name: 'Keep' });
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    await fireEvent.keyDown(keep, { key: 'Escape' });
+    expect(panel().queryByRole('group', { name: 'Discard this note?' })).toBeNull();
+    expect(input.value).toBe('Not worth keeping');
+    expect(api.discardOrdinaryDraft).not.toHaveBeenCalled();
+
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard this note' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(panel().getByLabelText('Capture status').textContent).toContain('Note discarded.'));
+    expect(input.value).toBe('');
+    expect((panel().getByLabelText('Title (optional)') as HTMLInputElement).value).toBe('');
+    expect(panel().queryByLabelText('Attached image')).toBeNull();
+    const stored = await api.loadOrdinaryDraft();
+    expect([stored.text, stored.title ?? null, stored.screenshot ?? null]).toEqual(['', null, null]);
+    expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
+    expect(panel().queryByRole('button', { name: 'Discard this note' })).toBeNull();
+  });
+
+  it('withdraws the question when typing goes on', async () => {
+    await renderCapture(apiWith());
+    await openPanel();
+    const input = panel().getByLabelText('What do you want to remember?');
+    await fireEvent.input(input, { target: { value: 'First' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard this note' }));
+    await fireEvent.input(input, { target: { value: 'First thought' } });
+    expect(panel().queryByRole('group', { name: 'Discard this note?' })).toBeNull();
+    expect((input as HTMLTextAreaElement).value).toBe('First thought');
+  });
+
+  it('keeps and protects the newest words when discarding fails', async () => {
+    const api = apiWith({ discardOrdinaryDraft: vi.fn().mockRejectedValue(new Error('disk')) });
+    await renderCapture(api);
+    await openPanel();
+    const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await fireEvent.input(input, { target: { value: 'Still needed' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Attached image')).toBeDefined());
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard this note' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(panel().getByLabelText('Capture status').textContent).toContain('still here'));
+    expect(input.value).toBe('Still needed');
+    expect(panel().getByLabelText('Attached image')).toBeDefined();
+    expect((await api.loadOrdinaryDraft()).text).toBe('Still needed');
+  });
+
+  it('does not discard text that arrives from Pandatask meanwhile', async () => {
+    const waiting = deferred<PendingAppendIntent[]>();
+    const api = apiWith({ listPendingAppendIntents: vi.fn().mockReturnValue(waiting.promise) });
+    await renderCapture(api);
+    // The panel can be used while it still looks for text from Pandatask.
+    await clickToolbar('Open quick capture');
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await fireEvent.input(input, { target: { value: 'Old words' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard this note' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard' }));
+    waiting.resolve([{ captureId: '01993a2c-0d40-7000-9000-000000000055', text: 'Sent from Pandatask' }]);
+    await waitFor(() => expect(captureStatus().textContent).toContain('nothing was discarded'));
+    expect(input.value).toBe('Old words\nSent from Pandatask');
+    expect(api.discardOrdinaryDraft).not.toHaveBeenCalled();
   });
 
   it('attaches a pasted image and asks before it replaces one', async () => {
@@ -798,13 +835,32 @@ describe('Capture capture surface', () => {
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
 
+  it('shows an added passage from its first line and keeps the cursor at the end', async () => {
+    // One line of text is 20 pixels high here.
+    const height = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLTextAreaElement) {
+      return this.value.split('\n').length * 20;
+    });
+    try {
+      const imported = { draftId: receipt.captureId, revision: 2, text: 'My own line\n\n“Passage”\n\n--- Firefox\n\n', pasteHint: null };
+      const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }) });
+      vi.mocked(api.loadOrdinaryDraft).mockResolvedValue({ ...imported, revision: 1, text: 'My own line' });
+      await renderCapture(api);
+      await openPanel();
+      const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+      await waitFor(() => expect(input.value).toBe(imported.text));
+      await waitFor(() => expect(input.scrollTop).toBe(40));
+      expect(input.selectionStart).toBe(imported.text.length);
+      expect(panelWindow().querySelectorAll('textarea')).toHaveLength(1);
+    } finally { height.mockRestore(); }
+  });
+
   it('reviews a primary selection without asserting an application source', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'Linux primary selection text.', pasteHint: null };
     const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: true, sourceUnknown: false }) });
     await renderCapture(api);
     await openPanel();
     expect((await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(imported.text);
-    expect(captureStatus().textContent).toContain('source cannot be verified');
+    expect(captureStatus().textContent).toContain('Selected text added to your draft');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
 

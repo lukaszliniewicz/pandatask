@@ -267,6 +267,32 @@ impl<K: KeyProvider> Spool<K> {
         Ok(next)
     }
 
+    /// Throw away the words, the title, the source and the image together, or
+    /// nothing. The next draft has its own identity, so a late save of the old
+    /// words cannot bring them back.
+    pub fn discard_ordinary_draft(
+        &mut self,
+        draft_id: &str,
+        expected_revision: u64,
+    ) -> Result<OrdinaryDraft> {
+        validate_capture_id(draft_id)?;
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        let current = ordinary_draft::read_draft(&transaction, &self.key)?
+            .ok_or(CaptureError::DraftConflict)?;
+        ordinary_draft::require_revision(&current, draft_id, expected_revision)?;
+        let next = ordinary_draft::fresh_draft();
+        retire_holder(&transaction, &current)?;
+        ordinary_draft::replace_draft(&transaction, &self.key, &current, &next)?;
+        transaction
+            .commit()
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        self.cleanup_retired_draft_image(&current);
+        Ok(next)
+    }
+
     pub fn read_ordinary_draft_screenshot(
         &mut self,
         draft_id: &str,
@@ -829,6 +855,66 @@ mod tests {
             spool.commit_ordinary_draft(&removed.draft_id, removed.revision),
             Err(CaptureError::EmptyCapture)
         ));
+    }
+
+    #[test]
+    fn discarding_a_draft_removes_words_and_image_together_or_neither() {
+        let (_directory, path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("draft");
+        let written = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                initial.revision,
+                "Not worth keeping",
+                None,
+                Some("Old idea".into()),
+                None,
+                None,
+            )
+            .expect("words");
+        let draft = stage(&mut spool, &written);
+        let image = draft.screenshot.clone().expect("image");
+        // Something added since the question was asked keeps the draft.
+        assert!(matches!(
+            spool.discard_ordinary_draft(&draft.draft_id, written.revision),
+            Err(CaptureError::DraftConflict)
+        ));
+        spool.connection.execute_batch("CREATE TRIGGER reject_rotation BEFORE UPDATE ON ordinary_draft_slot BEGIN SELECT RAISE(ABORT, 'fixture'); END;").expect("fault");
+        assert!(
+            spool
+                .discard_ordinary_draft(&draft.draft_id, draft.revision)
+                .is_err()
+        );
+        assert_eq!(spool.load_ordinary_draft().expect("retained"), draft);
+        assert_eq!(
+            image_bytes(&spool, &image.capture_id, image.attachment.clone()),
+            BYTES
+        );
+        spool
+            .connection
+            .execute_batch("DROP TRIGGER reject_rotation")
+            .expect("release");
+        let next = spool
+            .discard_ordinary_draft(&draft.draft_id, draft.revision)
+            .expect("discard");
+        assert_ne!(next.draft_id, draft.draft_id);
+        assert!(next.text.is_empty() && next.title.is_none() && next.screenshot.is_none());
+        assert_eq!(counts(&spool), (0, 0));
+        assert!(matches!(
+            spool.update_ordinary_draft(
+                &draft.draft_id,
+                draft.revision,
+                "Not worth keeping",
+                None,
+                None,
+                None,
+                None,
+            ),
+            Err(CaptureError::DraftConflict)
+        ));
+        drop(spool);
+        let mut reopened = Spool::open(path, TestKeyProvider::new([41; 32])).expect("reopen");
+        assert_eq!(reopened.load_ordinary_draft().expect("empty"), next);
     }
 
     #[test]

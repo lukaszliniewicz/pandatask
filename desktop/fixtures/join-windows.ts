@@ -15,8 +15,6 @@ export function joinWindows(
       onToolbarAction: async (handler) => { act = handler; return () => { act = null; }; },
     },
     toolbar: {
-      primeSelectionSource: async () => undefined,
-      forgetSelectionSource: () => api.forgetSelectionSource(),
       startWidgetDrag: () => api.startWidgetDrag(),
       setToolbarMenu: async () => undefined,
       requestPanelAction: async (action) => { act?.(action); },

@@ -289,16 +289,7 @@ pub enum SelectionDraftResult {
     Changed,
 }
 
-/// Optional compact-toolbar pointer entry. No text, names or URLs are read.
-#[tauri::command]
-pub fn prime_selection_source<R: Runtime>(app: AppHandle<R>) {
-    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
-    crate::note_selection::prime_source(&app);
-    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
-    let _ = app;
-}
-
-/// Drop the remembered hover window when the pointer leaves the toolbar.
+/// Drop the remembered hover window when a click reads nothing.
 #[tauri::command]
 pub fn forget_selection_source<R: Runtime>(app: AppHandle<R>) {
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
@@ -802,6 +793,20 @@ pub fn remove_draft_screenshot(
         .lock()
         .map_err(|_| CaptureError::StorageUnavailable)
         .and_then(|mut spool| spool.remove_ordinary_draft_screenshot(&draft_id, expected_revision))
+        .map_err(command_error)
+}
+
+#[tauri::command]
+pub fn discard_ordinary_draft(
+    state: State<'_, AppState>,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.discard_ordinary_draft(&draft_id, expected_revision))
         .map_err(command_error)
 }
 
@@ -2559,9 +2564,7 @@ mod tests {
         assert_eq!(
             allowed,
             [
-                "forget-selection-source",
                 "get-toolbar-state",
-                "prime-selection-source",
                 "request-panel-action",
                 "set-toolbar-menu",
                 "start-widget-drag",
