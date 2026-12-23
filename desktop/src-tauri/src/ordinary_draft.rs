@@ -111,7 +111,11 @@ impl<K: KeyProvider> Spool<K> {
             let current = read_draft(&transaction, &self.key)?;
             match current {
                 Some(current) if current == *incoming => OrdinaryDraftRestoreOutcome::Unchanged,
-                Some(current) if !current.text.is_empty() || current.screenshot.is_some() => {
+                Some(current)
+                    if !current.text.is_empty()
+                        || current.title.is_some()
+                        || current.screenshot.is_some() =>
+                {
                     OrdinaryDraftRestoreOutcome::Conflict
                 }
                 Some(current) => {
@@ -847,6 +851,69 @@ mod tests {
         }
         let json = serde_json::json!({"draftId":incoming.draft_id,"revision":17,"text":"x","pasteHint":null,"unexpected":true});
         assert!(serde_json::from_value::<OrdinaryDraft>(json).is_err());
+    }
+
+    #[test]
+    fn recovery_restore_treats_a_title_as_occupied_but_destination_alone_as_empty() {
+        let (_directory, _path, mut spool) = fixture();
+        let local = spool.load_ordinary_draft().expect("initialize");
+        let local = spool
+            .update_ordinary_draft(
+                &local.draft_id,
+                local.revision,
+                "",
+                None,
+                Some("Local title".into()),
+                None,
+            )
+            .expect("title-only draft");
+        let incoming = OrdinaryDraft {
+            draft_id: Uuid::now_v7().to_string(),
+            revision: 3,
+            text: "recovered body".into(),
+            title: Some("Recovered title".into()),
+            destination: Some(CaptureDestinationKind::Task),
+            paste_hint: None,
+            selection_source: None,
+            screenshot: None,
+        };
+        assert_eq!(
+            spool
+                .restore_ordinary_draft_from_recovery(&incoming)
+                .expect("title-only slot is occupied"),
+            OrdinaryDraftRestoreOutcome::Conflict
+        );
+        assert_eq!(spool.load_ordinary_draft().expect("retained"), local);
+
+        let (_directory, _path, mut spool) = fixture();
+        let local = spool.load_ordinary_draft().expect("initialize");
+        spool
+            .update_ordinary_draft(
+                &local.draft_id,
+                local.revision,
+                "",
+                None,
+                None,
+                Some(CaptureDestinationKind::Task),
+            )
+            .expect("destination-only draft");
+        let incoming = OrdinaryDraft {
+            draft_id: Uuid::now_v7().to_string(),
+            revision: 4,
+            text: "recovered body".into(),
+            title: None,
+            destination: None,
+            paste_hint: None,
+            selection_source: None,
+            screenshot: None,
+        };
+        assert_eq!(
+            spool
+                .restore_ordinary_draft_from_recovery(&incoming)
+                .expect("destination alone is still empty"),
+            OrdinaryDraftRestoreOutcome::Restored
+        );
+        assert_eq!(spool.load_ordinary_draft().expect("replaced"), incoming);
     }
 
     #[test]
