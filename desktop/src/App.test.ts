@@ -1013,6 +1013,11 @@ describe('Capture capture surface', () => {
       await fireEvent.input(words, { target: { value: 'Here' } });
       await fireEvent.keyDown(words, { key: 'Enter' });
       expect(panel().getByRole('img', { name: 'Screenshot with 2 marks' })).toBeDefined();
+      await waitFor(() => expect(document.activeElement).toBe(sheet));
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      await fireEvent.keyDown(await panel().findByRole('textbox', { name: 'Words on the picture' }), { key: 'Escape' });
+      await waitFor(() => expect(document.activeElement).toBe(sheet));
+      expect(panel().getByRole('img', { name: 'Screenshot with 2 marks' })).toBeDefined();
     });
 
     it('waits while a voice note is being recorded, which the toolbar has to be able to stop', async () => {

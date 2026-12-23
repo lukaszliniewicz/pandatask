@@ -31,13 +31,14 @@
   let sheet: HTMLCanvasElement;
   let choices: HTMLDivElement;
   let words = $state<HTMLInputElement>();
+  let area = $state<HTMLElement>();
   let image: ImageBitmap | null = null;
   let tool = $state<MarkTool>('arrow');
   let marks = $state.raw<Mark[]>([]);
   let stroke = $state.raw<{ tool: AreaTool; from: Point; to: Point } | null>(null);
   /** Where the arrow keys are, while they are in use. */
   let cross = $state.raw<Point | null>(null);
-  let typing = $state<{ at: Point; text: string } | null>(null);
+  let typing = $state<{ at: Point; text: string; from: Point | null } | null>(null);
   let ready = $state(false);
   let saving = $state(false);
   let problem = $state('');
@@ -123,8 +124,9 @@
     if (ready && !saving && tool === 'text') void placeText(pointAt(event));
   }
 
-  async function placeText(at: Point) {
-    typing = { at: textStart(at, { width, height }), text: '' };
+  /** `from` is where the arrow keys were, if the words were started with them. */
+  async function placeText(at: Point, from: Point | null = null) {
+    typing = { at: textStart(at, { width, height }), text: '', from };
     await tick();
     words?.focus();
   }
@@ -139,7 +141,7 @@
       if (stroke) stroke = { ...stroke, to: next };
     } else if (event.key === 'Enter' || event.key === ' ') {
       cross = at;
-      if (tool === 'text') void placeText(at);
+      if (tool === 'text') void placeText(at, at);
       else if (stroke) { release(true); }
       else stroke = { tool, from: at, to: at };
     } else return;
@@ -162,8 +164,20 @@
   function typeKey(event: KeyboardEvent) {
     event.stopPropagation();
     if (event.isComposing) return;
-    if (event.key === 'Enter') { event.preventDefault(); finishText(); }
-    else if (event.key === 'Escape') { event.preventDefault(); typing = null; }
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    event.preventDefault();
+    const from = typing?.from;
+    if (event.key === 'Enter') finishText();
+    else typing = null;
+    if (from) void drawOnFrom(from);
+  }
+
+  /** Back to the arrow keys, where they were before the words. */
+  async function drawOnFrom(at: Point) {
+    await tick();
+    area?.focus();
+    cross = at;
+    preview();
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -212,6 +226,7 @@
       <!-- "application" is what makes a screen reader pass the arrow keys on. Svelte counts it as not interactive. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
+        bind:this={area}
         class="markup-sheet"
         class:markup-sheet--text={tool === 'text'}
         tabindex="0"
