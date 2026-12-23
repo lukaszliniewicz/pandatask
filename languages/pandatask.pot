@@ -271,14 +271,18 @@ msgid "Browser extension"
 msgstr ""
 
 #: src/inboxModel.mjs:26
-msgid "AI assistant"
+msgid "Desktop app"
 msgstr ""
 
 #: src/inboxModel.mjs:27
-msgid "Email"
+msgid "AI assistant"
 msgstr ""
 
 #: src/inboxModel.mjs:28
+msgid "Email"
+msgstr ""
+
+#: src/inboxModel.mjs:29
 #: src/components/board/BoardDialogLayer.jsx:37
 #: src/components/InboxView.jsx:254
 #: src/components/notes/NoteDialog.jsx:81
@@ -1231,6 +1235,24 @@ msgstr ""
 msgid "Former member"
 msgstr ""
 
+#: src/Application/Capture/CaptureIngestService.php:770
+msgid "The note is no longer available."
+msgstr ""
+
+#: src/Application/Capture/CaptureIngestService.php:775
+#: src/Application/Note/NoteActionService.php:152
+#: src/Application/Note/NoteLifecycleService.php:263
+#: src/Application/Note/NotePublisher.php:116
+#: src/Application/Note/NoteWriter.php:515
+msgid "The note changed. Reload before retrying."
+msgstr ""
+
+#: src/Application/Capture/CaptureIngestService.php:937
+#: src/components/notes/NoteDesktopSource.jsx:37
+#: src/components/notes/NoteDesktopSource.jsx:39
+msgid "Desktop capture"
+msgstr ""
+
 #: src/Application/Category/CategoryService.php:52
 #: src/Domain/Work/ActivityTypes.php:35
 msgid "Administration"
@@ -1265,13 +1287,6 @@ msgstr ""
 #: src/Application/Note/NotePublisher.php:226
 #: src/Application/Note/NoteWriter.php:591
 msgid "This capture key was used with different input."
-msgstr ""
-
-#: src/Application/Note/NoteActionService.php:152
-#: src/Application/Note/NoteLifecycleService.php:263
-#: src/Application/Note/NotePublisher.php:116
-#: src/Application/Note/NoteWriter.php:515
-msgid "The note changed. Reload before retrying."
 msgstr ""
 
 #: src/Application/Note/NoteAssetService.php:72
@@ -2730,7 +2745,7 @@ msgstr ""
 msgid "No board specified."
 msgstr ""
 
-#: src/Domain/Capture/CaptureManifest.php:141
+#: src/Domain/Capture/CaptureManifest.php:165
 msgid "Capture request could not be completed."
 msgstr ""
 
@@ -4301,7 +4316,7 @@ msgstr ""
 msgid "Private pending capture data was removed. Minimal replay identities were retained to prevent deleted Notes from being recreated."
 msgstr ""
 
-#: src/Infrastructure/Privacy/CapturePrivacyRegistrar.php:429
+#: src/Infrastructure/Privacy/CapturePrivacyRegistrar.php:431
 msgid "Capture privacy operation failed. Retry the request."
 msgstr ""
 
@@ -6384,39 +6399,43 @@ msgstr ""
 msgid "Imported desktop capture"
 msgstr ""
 
-#: src/components/notes/NoteDesktopSource.jsx:20
+#: src/components/notes/NoteDesktopSource.jsx:23
+msgid "Computer"
+msgstr ""
+
+#: src/components/notes/NoteDesktopSource.jsx:25
 #: src/components/notes/NotePublication.jsx:58
 msgid "Application"
 msgstr ""
 
-#: src/components/notes/NoteDesktopSource.jsx:21
+#: src/components/notes/NoteDesktopSource.jsx:26
 #: src/components/notes/NotePublication.jsx:58
 msgid "Window"
 msgstr ""
 
-#: src/components/notes/NoteDesktopSource.jsx:22
+#: src/components/notes/NoteDesktopSource.jsx:27
 #: src/components/notes/NotePublication.jsx:58
 msgid "Document"
 msgstr ""
 
-#: src/components/notes/NoteDesktopSource.jsx:23
+#: src/components/notes/NoteDesktopSource.jsx:28
 #: src/components/notes/NotePublication.jsx:58
 msgid "Document address"
 msgstr ""
 
-#: src/components/notes/NoteDesktopSource.jsx:24
+#: src/components/notes/NoteDesktopSource.jsx:29
 #: src/components/notes/NotePublication.jsx:58
 msgid "Local location"
 msgstr ""
 
-#: src/components/notes/NoteDesktopSource.jsx:27
+#: src/components/notes/NoteDesktopSource.jsx:33
 msgid "Capture context"
 msgstr ""
 
 #. translators: 1: capture method, 2: capture date and time.
 #. translators: 1: linked item type, 2: linked item name.
 #. translators: 1: work type origin (Built in or Custom), 2: availability (Available or Archived).
-#: src/components/notes/NoteDesktopSource.jsx:30
+#: src/components/notes/NoteDesktopSource.jsx:36
 #: src/components/notes/NoteLinks.jsx:10
 #: src/components/notes/NoteSnapshot.jsx:34
 #: src/components/work/WorkTypeManager.jsx:240
@@ -6424,12 +6443,7 @@ msgstr ""
 msgid "%1$s · %2$s"
 msgstr ""
 
-#: src/components/notes/NoteDesktopSource.jsx:31
-#: src/components/notes/NoteDesktopSource.jsx:33
-msgid "Desktop capture"
-msgstr ""
-
-#: src/components/notes/NoteDesktopSource.jsx:35
+#: src/components/notes/NoteDesktopSource.jsx:41
 msgid "The full captured text is in the note; this source excerpt is shortened."
 msgstr ""
 
