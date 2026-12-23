@@ -59,7 +59,24 @@ impl Default for Preferences {
     }
 }
 
+/// The name the system uses for this computer, without its domain. A name every
+/// fresh installation has says nothing and is left out.
+fn computer_name(raw: &str) -> Option<String> {
+    let name = raw.trim().split('.').next().unwrap_or_default();
+    (!name.eq_ignore_ascii_case("localhost") && crate::capture::validate_client_name(name).is_ok())
+        .then(|| name.to_owned())
+}
+
 impl Preferences {
+    /// The name new captures carry: the chosen one, or else the system's.
+    pub fn effective_client_name(&self) -> Option<String> {
+        self.client_name.clone().or_else(|| {
+            std::fs::read_to_string("/proc/sys/kernel/hostname")
+                .ok()
+                .and_then(|name| computer_name(&name))
+        })
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.version != PREFERENCES_VERSION
             || !valid_width(self.expanded_width)
@@ -390,6 +407,26 @@ mod tests {
         let linked = directory.path().join("linked");
         symlink(&real, &linked).expect("directory symlink");
         assert!(PreferencesStore::open_at(linked.join("preferences.json")).is_err());
+    }
+
+    #[test]
+    fn a_chosen_name_wins_over_the_systems_and_a_generic_one_is_left_out() {
+        assert_eq!(super::computer_name("study\n").as_deref(), Some("study"));
+        assert_eq!(
+            super::computer_name("study.home.arpa").as_deref(),
+            Some("study")
+        );
+        for generic in ["", "\n", "localhost", "Localhost.localdomain\n"] {
+            assert_eq!(super::computer_name(generic), None, "{generic:?}");
+        }
+        let chosen = super::Preferences {
+            client_name: Some("Kitchen laptop".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            chosen.effective_client_name().as_deref(),
+            Some("Kitchen laptop")
+        );
     }
 
     #[test]

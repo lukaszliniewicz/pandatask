@@ -1467,7 +1467,7 @@ pub fn update_capture_preferences<R: Runtime>(
         .spool
         .lock()
         .map_err(|_| CaptureError::StorageUnavailable)
-        .and_then(|mut spool| spool.set_client_name(saved.client_name.clone()))
+        .and_then(|mut spool| spool.set_client_name(saved.effective_client_name()))
         .map_err(command_error)?;
 
     if next.always_on_top != current.always_on_top {

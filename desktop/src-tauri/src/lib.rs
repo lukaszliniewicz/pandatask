@@ -145,7 +145,7 @@ pub fn run() {
             )
             .map_err(|error| error.to_string())?;
             spool
-                .set_client_name(preferences.get().client_name)
+                .set_client_name(preferences.get().effective_client_name())
                 .map_err(|error| error.to_string())?;
             let spool = std::sync::Arc::new(std::sync::Mutex::new(spool));
             let audio = AudioRecorder::default();
