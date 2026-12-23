@@ -12,6 +12,9 @@
 - The camera button shows its three choices in the toolbar's own row. The
   toolbar no longer grows for them, so it no longer moves at the bottom of
   the screen.
+- On KDE Plasma the toolbar returns to its place after a screenshot, or when
+  it is shown again after being hidden, instead of to the middle of the
+  screen.
 - The text box uses the whole height of the panel when it first opens.
 - Paste an image into the panel to attach it to the draft, for example one
   you have marked up in Spectacle. A draft holds one image, so Capture asks

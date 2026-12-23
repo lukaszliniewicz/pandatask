@@ -16,17 +16,28 @@ if (target) {
     target.skipTaskbar = true;
     target.skipPager = true;
     // GTK cannot position a toplevel on Wayland. Place a panel that has just
-    // opened against the toolbar, on the toolbar's display, and otherwise only
-    // recontain the window after its new size is committed. The panel's own
-    // position is left alone afterwards, so it stays where it is dragged.
+    // opened against the toolbar, on the toolbar's display, return a toolbar
+    // that was hidden to its place, and otherwise only recontain the window
+    // after its new size is committed. The panel's own position is left alone
+    // afterwards, so it stays where it is dragged.
     const beside = capturePolicy.beside && toolbar && toolbar !== target ? toolbar : null;
-    const area = workspace.clientArea(KWin.MaximizeArea, beside || target);
     const frame = target.frameGeometry;
+    const place = capturePolicy.place;
+    // The display it stood on may be gone by now.
+    const screen = place ? workspace.screens.find((candidate) => {
+        const { x, y, width, height } = candidate.geometry;
+        const middleX = place.x + frame.width / 2;
+        const middleY = place.y + frame.height / 2;
+        return middleX >= x && middleX < x + width && middleY >= y && middleY < y + height;
+    }) : null;
+    const area = screen
+        ? workspace.clientArea(KWin.MaximizeArea, screen, workspace.currentDesktop)
+        : workspace.clientArea(KWin.MaximizeArea, beside || target);
     if (area.width > 0 && area.height > 0 && frame.width > 0 && frame.height > 0) {
         const width = Math.min(frame.width, area.width);
         const height = Math.min(frame.height, area.height);
-        let x = frame.x;
-        let y = frame.y;
+        let x = screen ? place.x : frame.x;
+        let y = screen ? place.y : frame.y;
         if (beside) {
             const gap = 8;
             const anchor = beside.frameGeometry;

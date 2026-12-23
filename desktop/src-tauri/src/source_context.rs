@@ -128,13 +128,17 @@ pub(crate) async fn observe<R: Runtime>(
     }
     let id = uuid::Uuid::now_v7().simple().to_string();
     let operation = id.clone();
+    let toolbar = crate::capture_windows::toolbar(app)
+        .ok()
+        .and_then(|window| window.title().ok())
+        .unwrap_or_default();
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
     app.run_on_main_thread(move || {
         if !crate::kwin::begin_source_query() {
             let _ = sender.try_send(Err(SourceUnavailableReason::Busy));
             return;
         }
-        match start(reference, details, sender.clone()) {
+        match start(reference, details, &toolbar, sender.clone()) {
             Ok(flight) => {
                 ACTIVE.with_borrow_mut(|active| *active = Some((operation.clone(), flight)));
                 glib::timeout_add_local_once(
@@ -247,7 +251,10 @@ fn parse_script_reply(
     requested: Option<&WindowReference>,
     details: bool,
 ) -> Option<std::result::Result<WindowContext, SourceUnavailableReason>> {
-    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let mut value: serde_json::Value = serde_json::from_str(json).ok()?;
+    if let Some(reply) = value.as_object_mut() {
+        reply.remove("toolbar");
+    }
     if let Some(code) = value.get("unavailable").and_then(serde_json::Value::as_str) {
         return Some(Err(SourceUnavailableReason::from_wire(code)));
     }
@@ -266,9 +273,19 @@ fn parse_script_reply(
     })
 }
 
+/// Every reply also says where our own toolbar stands, if it is on screen.
+fn toolbar_place(json: &str) -> Option<crate::kwin::Place> {
+    #[derive(Deserialize)]
+    struct Reply {
+        toolbar: Option<crate::kwin::Place>,
+    }
+    serde_json::from_str::<Reply>(json).ok()?.toolbar
+}
+
 fn start(
     reference: Option<WindowReference>,
     details: bool,
+    toolbar: &str,
     sender: tauri::async_runtime::Sender<
         std::result::Result<WindowContext, SourceUnavailableReason>,
     >,
@@ -299,9 +316,12 @@ fn start(
             move |_, caller, _, _, method, params, invocation| {
                 // Only KWin's current unique owner may supply this private callback.
                 let value = if caller == owner && method == "Record" && params.size() <= 16 * 1024 {
-                    params
-                        .get::<(String,)>()
-                        .and_then(|(json,)| parse_script_reply(&json, expected.as_ref(), details))
+                    params.get::<(String,)>().and_then(|(json,)| {
+                        if let Some(place) = toolbar_place(&json) {
+                            crate::kwin::remember_toolbar_place(place);
+                        }
+                        parse_script_reply(&json, expected.as_ref(), details)
+                    })
                 } else {
                     None
                 };
@@ -331,7 +351,7 @@ fn start(
         .map_err(|_| Failed)?;
     let file = flight.root.join("source.js");
     let config = serde_json::json!({"pid":std::process::id(), "appId":crate::path::CAPTURE_APP_IDENTIFIER,
-        "reference":requested.map(|r|serde_json::json!({"id":r.id,"pid":r.pid})), "details":details,
+        "reference":requested.map(|r|serde_json::json!({"id":r.id,"pid":r.pid})), "details":details, "toolbar":toolbar,
         "destination":flight.bus.unique_name().ok_or(Failed)?.as_str(),"path":path});
     let mut output = OpenOptions::new()
         .write(true)
@@ -437,6 +457,32 @@ mod tests {
             parse_script_reply("null", Some(&own_reference()), true),
             Some(Err(SourceUnavailableReason::WindowGone))
         );
+    }
+
+    #[test]
+    fn the_toolbar_position_travels_with_any_reply_and_is_not_part_of_the_source() {
+        let reference = own_reference();
+        let json = serde_json::json!({
+            "reference": { "id": reference.id, "pid": reference.pid },
+            "toolbar": { "x": -12, "y": 940 },
+        })
+        .to_string();
+        assert!(matches!(
+            parse_script_reply(&json, None, false),
+            Some(Ok(_))
+        ));
+        assert_eq!(
+            toolbar_place(&json),
+            Some(crate::kwin::Place { x: -12, y: 940 })
+        );
+        let own = r#"{"unavailable":"own_window","toolbar":{"x":4,"y":8}}"#;
+        assert_eq!(
+            parse_script_reply(own, None, false),
+            Some(Err(SourceUnavailableReason::OwnWindow))
+        );
+        assert_eq!(toolbar_place(own), Some(crate::kwin::Place { x: 4, y: 8 }));
+        assert_eq!(toolbar_place(r#"{"unavailable":"no_window"}"#), None);
+        assert_eq!(toolbar_place("null"), None);
     }
 
     #[test]

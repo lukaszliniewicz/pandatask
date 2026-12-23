@@ -35,5 +35,13 @@
       reason = sourceRequest.reference ? 'window_gone' : 'no_window';
     }
   }
-  callDBus(sourceRequest.destination, sourceRequest.path, '__PANDATASK_SOURCE_INTERFACE__', 'Record', JSON.stringify(result || { unavailable: reason || 'no_window' }));
+  // Where our own toolbar stands, so that it can return there after it was hidden.
+  const reply = result || { unavailable: reason || 'no_window' };
+  const all = workspace.stackingOrder;
+  for (let i = 0; i < Math.min(all.length, 512); i++) {
+    if (all[i].pid === sourceRequest.pid && String(all[i].caption) === sourceRequest.toolbar) {
+      reply.toolbar = { x: Math.round(all[i].frameGeometry.x), y: Math.round(all[i].frameGeometry.y) };
+    }
+  }
+  callDBus(sourceRequest.destination, sourceRequest.path, '__PANDATASK_SOURCE_INTERFACE__', 'Record', JSON.stringify(reply));
 })();

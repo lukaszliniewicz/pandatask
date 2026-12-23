@@ -49,9 +49,20 @@ struct Request {
     beside_toolbar: bool,
 }
 
+/// A window's top left corner in the compositor's own coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) struct Place {
+    pub x: i32,
+    pub y: i32,
+}
+
 struct Policy {
     toolbar: Request,
     panel: Request,
+    /// Where the toolbar stood when the pointer last came to it.
+    toolbar_place: Option<Place>,
+    /// The toolbar is being shown again and belongs in `toolbar_place`.
+    toolbar_returns: bool,
     above: bool,
     unavailable: bool,
     flight: Option<Flight>,
@@ -86,7 +97,7 @@ thread_local! {
     static POLICY: RefCell<Policy> = const { RefCell::new(Policy {
         toolbar: Request { pending: None, beside_toolbar: false },
         panel: Request { pending: None, beside_toolbar: false },
-        above: true, unavailable: false, flight: None,
+        toolbar_place: None, toolbar_returns: false, above: true, unavailable: false, flight: None,
     }) };
 }
 
@@ -94,6 +105,18 @@ thread_local! {
 /// for it runs. Only for a panel that is just opening.
 pub(crate) fn place_panel_beside_toolbar() {
     POLICY.with_borrow_mut(|policy| policy.panel.beside_toolbar = true);
+}
+
+/// Call on GTK's main thread.
+#[cfg(feature = "desktop-selection")]
+pub(crate) fn remember_toolbar_place(place: Place) {
+    POLICY.with_borrow_mut(|policy| policy.toolbar_place = Some(place));
+}
+
+/// A window that was hidden is a new one to KWin, which puts it in the middle
+/// of the screen. Ask for the toolbar to go back where it was instead.
+pub(crate) fn return_toolbar_to_its_place() {
+    POLICY.with_borrow_mut(|policy| policy.toolbar_returns = true);
 }
 
 fn supported(desktop: &str, wayland: bool) -> bool {
@@ -132,11 +155,14 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
     // Let GTK commit the mapped surface before KWin looks it up. This is not
     // a focus acknowledgement: the PRIMARY reader still waits for is-active.
     let timer = glib::timeout_add_local_once(Duration::from_millis(80), move || {
-        let (above, beside_toolbar, script_running) = POLICY.with_borrow_mut(|policy| {
+        let (above, beside_toolbar, place, script_running) = POLICY.with_borrow_mut(|policy| {
             policy.of(label).pending = None;
             (
                 policy.above,
                 policy.of(label).beside_toolbar,
+                policy
+                    .toolbar_place
+                    .filter(|_| label == TOOLBAR && policy.toolbar_returns),
                 policy
                     .flight
                     .as_ref()
@@ -160,7 +186,7 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
         drop(finished);
         #[cfg(feature = "native-fixture")]
         eprintln!(
-            "[fixture] compositor policy request: window={label} above={above} activate={activate} beside={beside_toolbar}"
+            "[fixture] compositor policy request: window={label} above={above} activate={activate} beside={beside_toolbar} place={place:?}"
         );
         let title = |window: &WebviewWindow<R>| window.title().unwrap_or_default();
         let toolbar = window
@@ -174,10 +200,14 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
             caption: title(&window),
             toolbar_caption: toolbar,
             beside_toolbar,
+            place,
         };
         if let Ok(flight) = apply(&script) {
             POLICY.with_borrow_mut(|policy| {
                 policy.of(label).beside_toolbar = false;
+                if label == TOOLBAR {
+                    policy.toolbar_returns = false;
+                }
                 policy.flight = Some(Flight {
                     label,
                     started: Instant::now(),
@@ -209,7 +239,12 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
 pub(crate) fn cancel<R: Runtime>(window: &WebviewWindow<R>) {
     let label = label_of(window);
     cancel_script(label);
-    POLICY.with_borrow_mut(|policy| policy.of(label).beside_toolbar = false);
+    POLICY.with_borrow_mut(|policy| {
+        policy.of(label).beside_toolbar = false;
+        if label == TOOLBAR {
+            policy.toolbar_returns = false;
+        }
+    });
 }
 
 /// Stop this window's queued or running script and leave the other's alone.
@@ -263,6 +298,7 @@ struct Script {
     caption: String,
     toolbar_caption: String,
     beside_toolbar: bool,
+    place: Option<Place>,
 }
 
 fn apply(script: &Script) -> Result<InFlight, ()> {
@@ -278,7 +314,7 @@ fn apply(script: &Script) -> Result<InFlight, ()> {
             "pid": std::process::id(), "appId": crate::path::CAPTURE_APP_IDENTIFIER,
             "above": script.above, "activate": script.activate,
             "caption": script.caption, "toolbarCaption": script.toolbar_caption,
-            "beside": script.beside_toolbar,
+            "beside": script.beside_toolbar, "place": script.place,
         });
         let mut output = OpenOptions::new()
             .write(true)

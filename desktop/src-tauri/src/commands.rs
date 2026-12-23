@@ -575,6 +575,8 @@ impl<R: Runtime> Drop for ScreenshotWindowGuard<R> {
                 let _ = window.run_on_main_thread(move || {
                     if is_panel {
                         crate::kwin::place_panel_beside_toolbar();
+                    } else {
+                        crate::kwin::return_toolbar_to_its_place();
                     }
                     crate::kwin::request(&restoring, None, accepts_focus)
                 });
@@ -1907,11 +1909,15 @@ pub fn show_window<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
     #[cfg(target_os = "linux")]
     {
         let showing = window.clone();
+        let returning = !window.is_visible().unwrap_or(true);
         let activate = app
             .state::<AppState>()
             .toolbar_accepts_focus
             .load(Ordering::Acquire);
         let _ = window.run_on_main_thread(move || {
+            if returning {
+                crate::kwin::return_toolbar_to_its_place();
+            }
             crate::kwin::request(&showing, Some(always_on_top), activate)
         });
     }
