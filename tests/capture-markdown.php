@@ -5,7 +5,9 @@ declare(strict_types=1);
 
 function wp_strip_all_tags( string $html, bool $remove_breaks = false ): string { return strip_tags( $html ); }
 
-require dirname( __DIR__ ) . '/vendor/autoload.php';
+// As in WordPress: the plugin's own classes load by themselves, Composer's packages do not.
+defined( 'ABSPATH' ) || define( 'ABSPATH', __DIR__ . '/' );
+require dirname( __DIR__ ) . '/src/autoload.php';
 
 use Pandatask\Application\Capture\CaptureMarkdown;
 

@@ -2,7 +2,7 @@
 # This file is distributed under the GPL v3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Pandatask 1.9.13\n"
+"Project-Id-Version: Pandatask 1.9.14\n"
 "Report-Msgid-Bugs-To: https://github.com/lukaszliniewicz/Pandatask/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1235,11 +1235,11 @@ msgstr ""
 msgid "Former member"
 msgstr ""
 
-#: src/Application/Capture/CaptureIngestService.php:774
+#: src/Application/Capture/CaptureIngestService.php:780
 msgid "The note is no longer available."
 msgstr ""
 
-#: src/Application/Capture/CaptureIngestService.php:779
+#: src/Application/Capture/CaptureIngestService.php:785
 #: src/Application/Note/NoteActionService.php:152
 #: src/Application/Note/NoteLifecycleService.php:263
 #: src/Application/Note/NotePublisher.php:116
@@ -1247,11 +1247,11 @@ msgstr ""
 msgid "The note changed. Reload before retrying."
 msgstr ""
 
-#: src/Application/Capture/CaptureIngestService.php:791
+#: src/Application/Capture/CaptureIngestService.php:797
 msgid "The note cannot take another link."
 msgstr ""
 
-#: src/Application/Capture/CaptureIngestService.php:949
+#: src/Application/Capture/CaptureIngestService.php:958
 #: src/components/notes/NoteDesktopSource.jsx:37
 #: src/components/notes/NoteDesktopSource.jsx:39
 msgid "Desktop capture"
@@ -2749,7 +2749,7 @@ msgstr ""
 msgid "No board specified."
 msgstr ""
 
-#: src/Domain/Capture/CaptureManifest.php:165
+#: src/Domain/Capture/CaptureManifest.php:168
 msgid "Capture request could not be completed."
 msgstr ""
 

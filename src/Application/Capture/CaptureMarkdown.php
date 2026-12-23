@@ -8,8 +8,8 @@
 namespace Pandatask\Application\Capture;
 
 use League\CommonMark\Environment\Environment;
-use League\CommonMark\Exception\CommonMarkException;
 use League\CommonMark\MarkdownConverter;
+use Throwable;
 
 /** Turns the Markdown typed into Capture into note HTML. */
 final class CaptureMarkdown {
@@ -28,18 +28,24 @@ final class CaptureMarkdown {
 		if ( 'markdown' !== ( $manifest['content_format'] ?? null ) || 1 !== preg_match( '/\S/u', $manifest['text'] ) ) {
 			return null;
 		}
-		$environment = new Environment(
-			array(
-				// A line break in a quick note is meant as one.
-				'renderer'                => array( 'soft_break' => "<br>\n" ),
-				'max_nesting_level'       => 20,
-				'max_delimiters_per_line' => 1000,
-			)
-		);
-		$environment->addExtension( new CaptureMarkdownExtension() );
+		// WordPress starts the plugin without its Composer packages.
+		$autoload = dirname( __DIR__, 3 ) . '/vendor/autoload.php';
+		if ( ! is_readable( $autoload ) ) {
+			return null;
+		}
+		require_once $autoload;
 		try {
+			$environment = new Environment(
+				array(
+					// A line break in a quick note is meant as one.
+					'renderer'                => array( 'soft_break' => "<br>\n" ),
+					'max_nesting_level'       => 20,
+					'max_delimiters_per_line' => 1000,
+				)
+			);
+			$environment->addExtension( new CaptureMarkdownExtension() );
 			$rendered = ( new MarkdownConverter( $environment ) )->convert( $manifest['text'] );
-		} catch ( CommonMarkException ) {
+		} catch ( Throwable ) {
 			return null;
 		}
 		// CommonMark leaves link definitions out of its output.

@@ -541,7 +541,9 @@ namespace Pandatask\Infrastructure\Notifications {
 }
 
 namespace {
-	require dirname( __DIR__ ) . '/vendor/autoload.php';
+	// As in WordPress: the plugin's own classes load by themselves, Composer's packages do not.
+	defined( 'ABSPATH' ) || define( 'ABSPATH', __DIR__ . '/' );
+	require dirname( __DIR__ ) . '/src/autoload.php';
 	require dirname( __DIR__ ) . '/src/Domain/Capture/CaptureManifest.php';
 	require dirname( __DIR__ ) . '/src/Domain/Note/NoteInput.php';
 	require dirname( __DIR__ ) . '/src/Application/Task/TaskDescriptionService.php';

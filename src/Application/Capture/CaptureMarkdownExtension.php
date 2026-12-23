@@ -22,6 +22,8 @@ use League\CommonMark\Parser\Inline\NewlineParser;
 use League\CommonMark\Renderer as CoreRenderer;
 use League\Config\ConfigurationBuilderInterface;
 
+require_once dirname( __DIR__, 3 ) . '/vendor/autoload.php';
+
 /**
  * CommonMark without the parts that would swallow typed text: HTML, images,
  * entities and indented code are left as the characters the person wrote.

@@ -14,7 +14,7 @@ to the actor's Inbox as an untriaged task, and a capture with a computer name
 shows it as "Computer" in the Note's Capture context.
 
 Before rolling back to the previous plugin version, expire every pending capture
-that uses `title`, `destination` or `client_name`: in the `capture_ingest` table
+that uses `title`, `destination`, `client_name` or `content_format`: in the `capture_ingest` table
 its `state` must be `expired` and its `manifest_json` null, because the previous
 manifest parser rejects those stored fields and cannot read the row. The desktop
 client keeps the original capture and does not change its request, so such a
