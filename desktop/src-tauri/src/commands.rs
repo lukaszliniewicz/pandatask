@@ -415,7 +415,20 @@ pub async fn start_audio_capture<R: Runtime>(
             .lock()
             .map_err(|_| CaptureError::StorageUnavailable)?
             .audio_recording_context()?;
-        state.audio.start(&spool_parent, &key)
+        let status = state.audio.start(&spool_parent, &key)?;
+        // The panel can be opened by shortcut while the toolbar is hidden, and
+        // can then be closed. A live microphone always shows on the toolbar.
+        if capture_windows::toolbar(&app)
+            .and_then(|toolbar| {
+                toolbar
+                    .is_visible()
+                    .map_err(|_| CaptureError::StorageUnavailable)
+            })
+            .is_ok_and(|visible| !visible)
+        {
+            let _ = show_window(&app);
+        }
+        Ok(status)
     })
     .await
     .map_err(|_| command_error(CaptureError::StorageUnavailable))?
@@ -502,11 +515,14 @@ fn recover_audio_after_failed_finalize<K: crate::key_store::KeyProvider>(
 }
 
 static SCREENSHOT_PENDING: AtomicBool = AtomicBool::new(false);
+/// The panel was asked for while a screenshot was being taken.
+static PANEL_WANTED: AtomicBool = AtomicBool::new(false);
 
 /// Restores the visible windows on success, cancellation, error or future drop.
 /// Keeping the lease for the entire native operation prevents overlapping
 /// screenshot commands from restoring a window into each other's capture.
 struct ScreenshotWindowGuard<R: Runtime> {
+    app: AppHandle<R>,
     restore: Vec<tauri::WebviewWindow<R>>,
 }
 
@@ -518,6 +534,7 @@ impl<R: Runtime> ScreenshotWindowGuard<R> {
         #[cfg(target_os = "linux")]
         crate::kwin::suspend();
         let mut guard = Self {
+            app: app.clone(),
             restore: Vec::new(),
         };
         for window in [capture_windows::toolbar(app)?, capture_windows::panel(app)?] {
@@ -564,6 +581,12 @@ impl<R: Runtime> Drop for ScreenshotWindowGuard<R> {
             }
         }
         SCREENSHOT_PENDING.store(false, Ordering::Release);
+        if PANEL_WANTED.swap(false, Ordering::AcqRel) {
+            let app = self.app.clone();
+            let _ = self.app.run_on_main_thread(move || {
+                let _ = open_panel(&app);
+            });
+        }
     }
 }
 
@@ -1355,6 +1378,19 @@ pub(crate) fn quit_from_tray<R: Runtime>(app: &AppHandle<R>) {
         Ok(status) if status.state != crate::audio_capture::AudioRecordingState::Idle => {
             let _ = capture_windows::tell_panel(app, "capture-tray-quit-blocked", ());
         }
+        // A panel that never started has no draft to protect and cannot answer.
+        Ok(_)
+            if app
+                .state::<AppState>()
+                .toolbar_state
+                .lock()
+                .is_ok_and(|toolbar| toolbar.is_none()) =>
+        {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = complete_exit(app).await;
+            });
+        }
         Ok(_) => {
             let _ = capture_windows::tell_panel(app, "capture-lifecycle-request", "quit");
         }
@@ -1660,11 +1696,13 @@ pub(crate) fn open_panel_with_token<R: Runtime>(
 }
 
 fn open_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
-    // A screenshot in progress restores the windows it hid; opening one now
-    // would put it in the picture.
+    // Opened during a screenshot, the panel would be in the picture. Ask first
+    // and look second, so that a screenshot ending in between is not missed.
+    PANEL_WANTED.store(true, Ordering::Release);
     if SCREENSHOT_PENDING.load(Ordering::Acquire) {
         return Ok(());
     }
+    PANEL_WANTED.store(false, Ordering::Release);
     let window = capture_windows::panel(app)?;
     let opening = !window
         .is_visible()
@@ -1684,6 +1722,7 @@ fn open_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
 }
 
 fn close_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    PANEL_WANTED.store(false, Ordering::Release);
     let window = capture_windows::panel(app)?;
     if window
         .is_visible()

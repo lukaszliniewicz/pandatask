@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 import { joinWindows } from '../fixtures/join-windows';
@@ -14,6 +14,7 @@ import type {
   SelectionDraftResult,
   OrdinaryDraft,
   ToolbarApi,
+  ToolbarState,
 } from './lib/types';
 
 const receipt: CaptureReceipt = {
@@ -450,6 +451,33 @@ describe('Capture capture surface', () => {
     await fireEvent.click(await panel().findByRole('button', { name: 'Replace' }));
     await waitFor(() => expect(panel().getByText(/300 × 100/)).toBeDefined());
     expect(vi.mocked(api.pasteImageIntoDraft).mock.calls.map((call) => call[2])).toEqual([false, false, false, true]);
+  });
+
+  it('takes no typing or saving while a pasted image waits for the draft to be protected', async () => {
+    let protect: (() => void) | undefined;
+    let slow = false;
+    const quick = apiWith();
+    const api: CaptureApi = {
+      ...quick,
+      updateOrdinaryDraft: async (...change) => {
+        if (slow) await new Promise<void>((resolve) => { protect = resolve; });
+        return quick.updateOrdinaryDraft(...change);
+      },
+    };
+    await renderCapture(api);
+    await openPanel();
+    const editor = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    slow = true;
+    await fireEvent.input(editor, { target: { value: 'Typed just before' } });
+    await pasteEvent(editor, {}, [new File(['png'], 'image.png', { type: 'image/png' })]);
+    await waitFor(() => expect(protect).toBeDefined());
+    expect(editor.disabled).toBe(true);
+    expect((panel().getByRole('button', { name: 'Save capture' }) as HTMLButtonElement).disabled).toBe(true);
+    slow = false;
+    protect?.();
+    await waitFor(() => expect(panel().getByText(/200 × 100/)).toBeDefined());
+    expect(editor.value).toBe('Typed just before');
+    expect(editor.disabled).toBe(false);
   });
 
   it('leaves a paste of text to the editor and does nothing for an empty clipboard', async () => {
@@ -1892,6 +1920,30 @@ describe('Capture capture surface', () => {
 
     await waitFor(() => expect(api.importRecovery).toHaveBeenCalledWith('password'));
     await waitFor(() => expect(panel().getByRole('status', { name: 'Recovery status' }).textContent).toContain('added 2 captures and skipped 1 duplicate'));
+  });
+});
+
+describe('Capture toolbar', () => {
+  it('keeps a state that arrived while the first one was still on its way', async () => {
+    let answer: ((state: ToolbarState) => void) | undefined;
+    let show: ((state: ToolbarState) => void) | undefined;
+    const state = (ready: boolean): ToolbarState => ({
+      ready, busy: false, selecting: false, screenshotBusy: false, screenshotFailed: false, audioBusy: false,
+      audioState: 'idle', audioElapsed: '', audioLabel: 'Start voice note', hideLabel: 'Hide Capture',
+      canHide: true, canOpenSettings: ready, problem: null,
+    });
+    const { toolbar: commands } = joinWindows(apiWith(), {
+      onToolbarState: async (handler) => { show = handler; return () => undefined; },
+      getToolbarState: () => new Promise((resolve) => { answer = resolve; }),
+    });
+    render(Toolbar, { props: { api: commands } });
+    await waitFor(() => expect(answer).toBeDefined());
+    show?.(state(true));
+    answer?.(state(false));
+    const pencil = screen.getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement;
+    await waitFor(() => expect(pencil.disabled).toBe(false));
+    await Promise.resolve();
+    expect(pencil.disabled).toBe(false);
   });
 });
 

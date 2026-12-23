@@ -651,7 +651,7 @@
     let selectionCommandStarted = false;
     try {
       if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
-        const result = await protectedDraft.importSelection((id, revision) => {
+      const result = await protectedDraft.importSelection((id, revision) => {
         selectionCommandStarted = true;
         return requestId
           ? api.captureSelectionForNote(id, revision, requestId)
@@ -1120,10 +1120,11 @@
       feedback = 'Finish the voice note before pasting an image.';
       return;
     }
-    if (!(await flushOrdinaryDraft())) return;
+    // Busy from the start: typing or saving during the flush would be overtaken.
     screenshotBusy = true;
     let occupied = false;
     try {
+      if (!(await flushOrdinaryDraft())) return;
       const attached = await protectedDraft.mutate(async (id, revision) => {
         const pasted = await api.pasteImageIntoDraft(id, revision, replace);
         occupied = pasted.status === 'occupied';

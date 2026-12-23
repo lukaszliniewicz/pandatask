@@ -10,7 +10,7 @@ use std::{
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{Manager, Runtime, WebviewWindow};
 
@@ -18,6 +18,8 @@ use crate::capture_windows::{PANEL, TOOLBAR};
 
 static SUSPENDED: AtomicBool = AtomicBool::new(false);
 static SOURCE_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// `run` returns before KWin has evaluated the script; it needs this long.
+const SCRIPT_TURN: Duration = Duration::from_millis(80);
 
 /// KWin allocates script IDs from its current script count. Keep our source
 /// query and own-window policy mutually exclusive; out-of-order removal can
@@ -52,7 +54,14 @@ struct Policy {
     panel: Request,
     above: bool,
     unavailable: bool,
-    flight: Option<(&'static str, InFlight)>,
+    flight: Option<Flight>,
+}
+
+/// The one running script, and the window it is for.
+struct Flight {
+    label: &'static str,
+    started: Instant,
+    _script: InFlight,
 }
 
 impl Policy {
@@ -128,7 +137,10 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
             (
                 policy.above,
                 policy.of(label).beside_toolbar,
-                policy.flight.is_some(),
+                policy
+                    .flight
+                    .as_ref()
+                    .is_some_and(|flight| flight.started.elapsed() < SCRIPT_TURN),
             )
         });
         if SUSPENDED.load(Ordering::Acquire)
@@ -142,6 +154,10 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
             request(&window, Some(above), activate);
             return;
         }
+        // The other window's script has had its turn. Its cleanup is not due
+        // yet, and waiting for that would hold this window back visibly.
+        let finished = POLICY.with_borrow_mut(|policy| policy.flight.take());
+        drop(finished);
         #[cfg(feature = "native-fixture")]
         eprintln!(
             "[fixture] compositor policy request: window={label} above={above} activate={activate} beside={beside_toolbar}"
@@ -162,14 +178,18 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
         if let Ok(flight) = apply(&script) {
             POLICY.with_borrow_mut(|policy| {
                 policy.of(label).beside_toolbar = false;
-                policy.flight = Some((label, flight));
+                policy.flight = Some(Flight {
+                    label,
+                    started: Instant::now(),
+                    _script: flight,
+                });
             });
             // Script.run loads/evaluates asynchronously in KWin. Retain the
             // script until that turn has completed; it installs no listeners.
             let cleanup = glib::timeout_add_local_once(Duration::from_millis(500), move || {
                 let flight = POLICY.with_borrow_mut(|policy| {
                     policy.of(label).pending = None;
-                    policy.flight.take()
+                    policy.flight.take_if(|flight| flight.label == label)
                 });
                 drop(flight);
             });
@@ -198,7 +218,7 @@ fn cancel_script(label: &'static str) {
         if let Some(timer) = policy.of(label).pending.take() {
             timer.remove();
         }
-        policy.flight.take_if(|(owner, _)| *owner == label)
+        policy.flight.take_if(|flight| flight.label == label)
     });
     drop(flight);
 }

@@ -182,15 +182,7 @@ struct ProbeOutcome {
     reason: Option<SourceUnavailableReason>,
 }
 
-impl ProbeOutcome {
-    fn empty() -> Self {
-        Self {
-            anchor: None,
-            native: None,
-            reason: None,
-        }
-    }
-}
+impl ProbeOutcome {}
 
 struct AnchorProbe {
     started: Instant,
@@ -306,13 +298,15 @@ async fn resolve_probe(probe: AnchorProbe) -> ProbeOutcome {
     }
 }
 
-async fn take_anchor<R: Runtime>(app: &AppHandle<R>) -> ProbeOutcome {
+/// Returns `None` when the pointer entered the toolbar from Capture itself, or
+/// never entered it: then nothing says that another app holds a selection.
+async fn take_anchor<R: Runtime>(app: &AppHandle<R>) -> Option<ProbeOutcome> {
     let probe = app
         .try_state::<SourceAnchorState>()
         .and_then(|state| state.0.lock().ok().and_then(|mut slot| slot.take()));
     match probe {
-        Some(probe) => resolve_probe(probe).await,
-        None => ProbeOutcome::empty(),
+        Some(probe) => Some(resolve_probe(probe).await),
+        None => None,
     }
 }
 
@@ -425,7 +419,11 @@ pub(crate) async fn read_for_note<R: Runtime>(
     // Never mistake Capture's own editor for the app the user selected from.
     // Some compositors can also activate a toolbar despite its non-focusable hint.
     if capture_windows::any_focused(app) {
-        let probe = take_anchor(app).await;
+        // PRIMARY outlives its selection. Without a hover it may be old text, or
+        // words selected in the panel, so opening the editor must not add it.
+        let Some(probe) = take_anchor(app).await else {
+            return Ok(NoteSelection::Empty);
+        };
         let mut lookup_reason = probe.reason;
         let context = if let Some(native) = probe.native {
             match source_context::observe(app, Some(native), true).await {

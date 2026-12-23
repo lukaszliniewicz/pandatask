@@ -50,7 +50,8 @@
         const unlisten = await api.onToolbarState(show);
         if (disposed) unlisten(); else stop = unlisten;
         const current = await api.getToolbarState();
-        if (current && !disposed) show(current);
+        // An update that arrived first is newer than this answer.
+        if (current && !disposed && !connected) show(current);
       } catch {
         failed = true;
       }

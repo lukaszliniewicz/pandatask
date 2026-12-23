@@ -18,6 +18,10 @@
 - A screenshot whose protected file could not be put in place is repaired
   at once, as voice notes already were. Before, a note with such an image
   could not be saved until Capture was started again.
+- Clicking the pencil while Capture's own panel has the keyboard opens the
+  editor without adding text that was selected earlier somewhere else.
+- Starting a voice note brings back a hidden toolbar, so that a live
+  microphone is always visible.
 - Relicensed from MIT to GPL-3.0-or-later, so the desktop client shares
   the one licence of the whole public repository. Releases made before
   this change remain available under MIT. See `LICENSE` and

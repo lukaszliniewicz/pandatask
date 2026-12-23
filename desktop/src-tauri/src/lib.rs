@@ -116,6 +116,11 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(
             "capture-media",
             |context, request, responder| {
+                // The toolbar's page has no business with captured media.
+                if context.webview_label() != capture_windows::PANEL {
+                    responder.respond(local_media::refused(tauri::http::StatusCode::NOT_FOUND));
+                    return;
+                }
                 let app = context.app_handle().clone();
                 tauri::async_runtime::spawn_blocking(move || {
                     responder.respond(local_media::respond(

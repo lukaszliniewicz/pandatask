@@ -6,17 +6,19 @@ use tauri::http::{Method, Request, Response, StatusCode, header};
 const MAX_BODY: u64 = 8 * 1024 * 1024;
 const MAX_IMAGE: u64 = 5 * 1024 * 1024;
 
+pub(crate) fn refused(status: StatusCode) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(status)
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Vec::new())
+        .expect("fixed response")
+}
+
 pub(crate) fn respond<K: KeyProvider>(
     spool: &std::sync::Mutex<Spool<K>>,
     request: Request<Vec<u8>>,
 ) -> Response<Vec<u8>> {
-    let failure = |status| {
-        Response::builder()
-            .status(status)
-            .header(header::CACHE_CONTROL, "no-store")
-            .body(Vec::new())
-            .expect("fixed response")
-    };
+    let failure = refused;
     if request.method() != Method::GET && request.method() != Method::HEAD {
         return failure(StatusCode::METHOD_NOT_ALLOWED);
     }
