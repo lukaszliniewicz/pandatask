@@ -9,6 +9,15 @@
   the ones that were open.
 - The toolbar's window can only pass on clicks and show status. It has no
   access to captures, drafts, settings or the vault.
+- Paste an image into the panel to attach it to the draft, for example one
+  you have marked up in Spectacle. A draft holds one image, so Capture asks
+  before replacing it. Only pixels are kept, without the metadata of the
+  application it came from.
+- When a screenshot is too large for Pandatask, Capture says so at once and
+  offers the smaller copy, instead of leaving it to be found in Recent.
+- A screenshot whose protected file could not be put in place is repaired
+  at once, as voice notes already were. Before, a note with such an image
+  could not be saved until Capture was started again.
 - Relicensed from MIT to GPL-3.0-or-later, so the desktop client shares
   the one licence of the whole public repository. Releases made before
   this change remain available under MIT. See `LICENSE` and

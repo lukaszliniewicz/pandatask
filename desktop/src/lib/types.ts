@@ -272,6 +272,7 @@ export interface CaptureApi {
   captureSelectionForNote(draftId: string, expectedRevision: number, requestId?: string): Promise<SelectionDraftResult>;
   loadOrdinaryDraft(): Promise<OrdinaryDraft>;
   attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;
+  pasteImageIntoDraft(draftId: string, expectedRevision: number, replace: boolean): Promise<{ status: 'empty' | 'occupied' } | { status: 'attached'; draft: OrdinaryDraft }>;
   removeDraftScreenshot(draftId: string, expectedRevision: number): Promise<OrdinaryDraft>;
   updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null): Promise<OrdinaryDraft>;
   commitOrdinaryDraft(draftId: string, expectedRevision: number): Promise<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>;

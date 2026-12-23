@@ -79,6 +79,12 @@ const api: CaptureApi = {
     report('Screenshot attached to draft (simulated); no Note saved.');
     return { status: 'attached', draft: draftSnapshot() };
   },
+  pasteImageIntoDraft: async (id, revision, replace) => {
+    if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
+    if (draft.screenshot && !replace) return { status: 'occupied' };
+    const attached = await api.attachScreenshotToDraft(id, revision);
+    return attached.status === 'attached' ? attached : { status: 'empty' };
+  },
   removeDraftScreenshot: async (id, revision) => {
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
     draft = { ...draft, revision: revision + 1, screenshot: null };

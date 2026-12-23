@@ -149,6 +149,7 @@ fn main() {
                 "get_audio_recording_status",
                 "take_screenshot",
                 "attach_screenshot_to_draft",
+                "paste_image_into_draft",
                 "remove_draft_screenshot",
                 "take_screenshot_with_annotation",
                 "save_annotation_text",

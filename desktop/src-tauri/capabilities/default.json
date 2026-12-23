@@ -40,6 +40,7 @@
     "allow-get-audio-recording-status",
     "allow-take-screenshot",
     "allow-attach-screenshot-to-draft",
+    "allow-paste-image-into-draft",
     "allow-remove-draft-screenshot",
     "allow-take-screenshot-with-annotation",
     "allow-save-annotation-text",

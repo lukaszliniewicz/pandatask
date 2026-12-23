@@ -1739,6 +1739,13 @@ mod tests {
         );
         assert!(!unknown.has_known_source());
         assert!(validate_source_observation_capture(&unknown, "selected passage").is_ok());
+        let encoded = encode_source_observation_capture("selected passage", unknown)
+            .expect("encode unknown-source capture");
+        let text = std::str::from_utf8(&encoded[CAPTURE_ENVELOPE_MAGIC.len() + 1..])
+            .expect("envelope JSON");
+        assert!(!text.contains("reason"));
+        assert!(!text.contains("no_names"));
+        assert!(!text.contains("process_mismatch"));
     }
 
     #[test]

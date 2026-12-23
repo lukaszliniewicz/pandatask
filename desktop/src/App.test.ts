@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 import { joinWindows } from '../fixtures/join-windows';
@@ -48,6 +48,12 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn(async (draftId, revision) => {
       protectedState = { ...protectedState, revision: revision + 1, screenshot: { captureId: '01993a2c-0d40-7000-9000-000000000022', attachment: { attachmentId: '01993a2c-0d40-7000-9000-000000000023', role: 'screenshot', mediaType: 'image/png', expectedSize: 200, sha256: 'b'.repeat(64), dimensions: { width: 800, height: 600 } } } };
+      return { status: 'attached' as const, draft: { ...protectedState, draftId } };
+    }),
+    pasteImageIntoDraft: vi.fn(async (draftId, revision, replace) => {
+      if (protectedState.screenshot && !replace) return { status: 'occupied' as const };
+      const size = { width: replace ? 300 : 200, height: 100 };
+      protectedState = { ...protectedState, revision: revision + 1, screenshot: { captureId: '01993a2c-0d40-7000-9000-000000000023', attachment: { attachmentId: '01993a2c-0d40-7000-9000-000000000033', role: 'screenshot', mediaType: 'image/png', expectedSize: 900, sha256: 'b'.repeat(64), dimensions: size } } };
       return { status: 'attached' as const, draft: { ...protectedState, draftId } };
     }),
     removeDraftScreenshot: vi.fn(async (_draftId, revision) => {
@@ -421,6 +427,87 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(panel().getByLabelText('Capture status').textContent).toContain('cancelled'));
     expect((input as HTMLTextAreaElement).value).toBe('Keep this text');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
+  });
+
+  it('attaches a pasted image and asks before it replaces one', async () => {
+    const api = apiWith();
+    await renderCapture(api);
+    await openPanel();
+    const editor = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await fireEvent.input(editor, { target: { value: 'With an arrow on it' } });
+    await pasteEvent(editor, {}, [new File(['png'], 'image.png', { type: 'image/png' })]);
+    await waitFor(() => expect(panel().getByText(/200 × 100/)).toBeDefined());
+    expect(editor.value).toBe('With an arrow on it');
+
+    await pasteEvent(editor, {});
+    const question = await panel().findByRole('group', { name: 'Replace the attached image?' });
+    expect(panel().getByText(/200 × 100/)).toBeDefined();
+    await fireEvent.click(within(question).getByRole('button', { name: 'Keep' }));
+    expect(panel().queryByRole('group', { name: 'Replace the attached image?' })).toBeNull();
+    expect(panel().getByText(/200 × 100/)).toBeDefined();
+
+    await pasteEvent(editor, {});
+    await fireEvent.click(await panel().findByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(panel().getByText(/300 × 100/)).toBeDefined());
+    expect(vi.mocked(api.pasteImageIntoDraft).mock.calls.map((call) => call[2])).toEqual([false, false, false, true]);
+  });
+
+  it('leaves a paste of text to the editor and does nothing for an empty clipboard', async () => {
+    const api = apiWith({ pasteImageIntoDraft: vi.fn().mockResolvedValue({ status: 'empty' }) });
+    await renderCapture(api);
+    await openPanel();
+    const editor = panel().getByLabelText('What do you want to remember?');
+    expect(await pasteEvent(editor, { 'text/plain': 'words' }, [new File(['png'], 'image.png', { type: 'image/png' })])).toBe(true);
+    expect(api.pasteImageIntoDraft).not.toHaveBeenCalled();
+    expect(await pasteEvent(editor, {})).toBe(false);
+    await waitFor(() => expect(api.pasteImageIntoDraft).toHaveBeenCalledOnce());
+    expect(panel().queryByLabelText('Draft screenshot attachment')).toBeNull();
+    expect(captureStatus().textContent).not.toContain('Couldn’t');
+  });
+
+  it('offers a smaller copy at once when a screenshot is too large to send', async () => {
+    const paired: DeliveryStatus = { ...unpairedDelivery, state: 'paired', activeProfile: { profileId: '01993a2c-0d40-7000-9000-000000000002', restRoot: 'https://pandatask.example/wp-json/pandatask/v1/', actorUserId: 1, username: 'fixture' } };
+    const captureId = '01993a2c-0d40-7000-9000-000000000140';
+    const api = apiWith({
+      getDeliveryStatus: vi.fn().mockResolvedValue(paired),
+      takeScreenshot: vi.fn().mockResolvedValue({ status: 'saved', captureId, bytes: 7 * 1024 * 1024, width: 3840, height: 2160, state: 'saved' }),
+    });
+    await renderCapture(api);
+    await waitFor(() => expect(api.getDeliveryStatus).toHaveBeenCalled());
+    await clickToolbar('Choose screenshot action');
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot only' }));
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    const question = panel().getByRole('group', { name: 'Screenshot too large to send' });
+    expect(question.textContent).toContain('7.0 MiB');
+    const copy = within(question).getByRole('button', { name: 'Make a smaller copy' });
+    await waitFor(() => expect((copy as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(copy);
+    await waitFor(() => expect(api.createScreenshotUploadCopy).toHaveBeenCalledExactlyOnceWith(captureId));
+    expect(panel().getByRole('button', { name: 'Recent' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps the panel open for a saved draft whose image is too large, and says nothing without a connection', async () => {
+    const big = { captureId: '01993a2c-0d40-7000-9000-000000000024', attachment: { attachmentId: '01993a2c-0d40-7000-9000-000000000034', role: 'screenshot' as const, mediaType: 'image/png', expectedSize: 6 * 1024 * 1024, sha256: 'c'.repeat(64), dimensions: { width: 3000, height: 2000 } } };
+    const paired: DeliveryStatus = { ...unpairedDelivery, state: 'paired', activeProfile: { profileId: '01993a2c-0d40-7000-9000-000000000002', restRoot: 'https://pandatask.example/wp-json/pandatask/v1/', actorUserId: 1, username: 'fixture' } };
+    for (const connected of [true, false]) {
+      const api = apiWith({
+        getDeliveryStatus: vi.fn().mockResolvedValue(connected ? paired : unpairedDelivery),
+        loadOrdinaryDraft: vi.fn().mockResolvedValue({ draftId: receipt.captureId, revision: 3, text: 'Look at this', pasteHint: null, screenshot: big }),
+      });
+      await renderCapture(api);
+      await waitFor(() => expect(api.getDeliveryStatus).toHaveBeenCalled());
+      await openPanel();
+      await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
+      await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
+      if (connected) {
+        await panel().findByRole('group', { name: 'Screenshot too large to send' });
+        expect(panelWindow().hidden).toBe(false);
+        await fireEvent.click(panel().getByRole('button', { name: 'Keep it here' }));
+      } else await panelClosed();
+      expect(panel().queryByRole('group', { name: 'Screenshot too large to send' })).toBeNull();
+      cleanup();
+      document.querySelectorAll('[data-window]').forEach((element) => element.remove());
+    }
   });
 
   it('saves a screenshot-only composing draft without demanding text', async () => {

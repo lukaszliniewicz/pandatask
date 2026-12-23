@@ -41,6 +41,7 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     forgetSelectionSource: async () => undefined,
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn().mockResolvedValue({ status: 'cancelled' }),
+    pasteImageIntoDraft: vi.fn().mockResolvedValue({ status: 'empty' }),
     removeDraftScreenshot: vi.fn(),
     loadOrdinaryDraft: vi.fn(async () => ({ ...protectedState })),
     updateOrdinaryDraft: vi.fn(async (draftId, expectedRevision, text, pasteHint) => {

@@ -410,7 +410,12 @@ mod tests {
             application: Some("fixture.desktop".into()),
             caption: Some("Fixture window".into()),
         };
-        let json = serde_json::to_string(&context).expect("context JSON");
+        let json = serde_json::json!({
+            "reference": { "id": context.reference.id, "pid": context.reference.pid },
+            "application": "fixture.desktop",
+            "caption": "Fixture window",
+        })
+        .to_string();
         assert_eq!(parse_script_reply(&json, None, true), Some(Ok(context)));
         assert_eq!(
             parse_script_reply(r#"{"unavailable":"own_window"}"#, None, true),

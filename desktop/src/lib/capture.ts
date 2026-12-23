@@ -35,6 +35,7 @@ export const tauriCaptureApi: CaptureApi = {
   captureSelectionForNote: (draftId, expectedRevision, requestId) => invoke<SelectionDraftResult>('capture_selection_for_note', { draftId, expectedRevision, requestId: requestId ?? null }),
   loadOrdinaryDraft: () => invoke<OrdinaryDraft>('load_ordinary_draft'),
   attachScreenshotToDraft: (draftId, expectedRevision) => invoke('attach_screenshot_to_draft', { draftId, expectedRevision }),
+  pasteImageIntoDraft: (draftId, expectedRevision, replace) => invoke('paste_image_into_draft', { draftId, expectedRevision, replace }),
   removeDraftScreenshot: (draftId, expectedRevision) => invoke<OrdinaryDraft>('remove_draft_screenshot', { draftId, expectedRevision }),
   updateOrdinaryDraft: (draftId, expectedRevision, text, pasteHint) => invoke<OrdinaryDraft>('update_ordinary_draft', { draftId, expectedRevision, text, pasteHint }),
   commitOrdinaryDraft: (draftId, expectedRevision) => invoke<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>('commit_ordinary_draft', { draftId, expectedRevision }),

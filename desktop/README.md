@@ -17,7 +17,8 @@ Third-party software is listed in
   review. Selected passages can keep their original wording and source
   details as a quotation while you add comments.
 - Record audio with the default microphone, or take a screenshot of a
-  screen area and add written or spoken annotation.
+  screen area and add written or spoken annotation. An image on the
+  clipboard can be pasted into the panel.
 - Save explicitly. Nothing is delivered before you save.
 - Deliver saved captures to Pandatask over its REST interface, in bounded
   chunks, with automatic retry for temporary failures. A response lost in
@@ -186,7 +187,8 @@ credentials, and it is off by default.
 Selection reading is explicit. Capture tries accessibility text first,
 then a reviewable primary selection fallback where the desktop supports
 it. Unsupported applications keep the ordinary paste path. Capture does
-not monitor the clipboard and does not synthesise a copy shortcut.
+not monitor the clipboard and does not synthesise a copy shortcut. It
+reads an image from the clipboard only when you paste into the panel.
 
 While the pointer rests on the toolbar, Capture remembers one
 foreground window reference (window ID and process ID only) so an explicit

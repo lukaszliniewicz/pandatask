@@ -6,6 +6,8 @@ pub mod audio_capture;
 pub mod capture;
 #[cfg(any(feature = "desktop", feature = "desktop-commands"))]
 mod capture_windows;
+#[cfg(all(target_os = "linux", feature = "desktop-commands"))]
+mod clipboard_image;
 #[cfg(any(feature = "desktop", feature = "desktop-commands"))]
 mod commands;
 pub mod crypto;
@@ -319,6 +321,7 @@ pub fn run() {
             commands::get_audio_recording_status,
             commands::take_screenshot,
             commands::attach_screenshot_to_draft,
+            commands::paste_image_into_draft,
             commands::remove_draft_screenshot,
             commands::take_screenshot_with_annotation,
             commands::save_annotation_text,

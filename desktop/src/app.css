@@ -476,6 +476,11 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 .draft-attachment small { display: block; font-size: 11px; color: #b9afc6; line-height: 1.4; }
 .draft-attachment button { width: 28px; height: 28px; padding: 0; flex: 0 0 auto; border: 0; border-radius: 6px; color: #ddd2ea; background: transparent; font-size: 21px; }
 .draft-attachment button:hover { background: #493951; }
+.capture-question { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: 0 0 auto; margin: 0; padding: 8px 10px; border-left: 3px solid #e3c676; border-radius: 4px 8px 8px 4px; color: #e8dfc9; background: rgb(227 198 118 / 10%); font-size: 12px; line-height: 1.45; }
+.capture-question > span { flex: 1 1 200px; }
+.capture-question button { min-height: 30px; border: 0; border-radius: 6px; padding: 5px 11px; color: #f1ebdc; background: rgb(255 255 255 / 10%); font-size: 12px; cursor: pointer; }
+.capture-question button:hover { background: rgb(255 255 255 / 18%); }
+.expanded-content > .capture-question { margin-top: 10px; }
 
 .composer:has(.draft-attachment) textarea { min-height: 56px; }
 

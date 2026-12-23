@@ -632,32 +632,39 @@ pub async fn take_screenshot_with_annotation<R: Runtime>(
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum DraftScreenshotResult {
     Cancelled,
+    /// There is no image to paste.
+    Empty,
+    /// The draft holds one image and has another already; ask before replacing it.
+    Occupied,
     Attached {
         draft: Box<crate::spool::OrdinaryDraft>,
     },
 }
 
-#[tauri::command]
-pub async fn attach_screenshot_to_draft<R: Runtime>(
-    app: AppHandle<R>,
+/// Read the draft the renderer means, or refuse if it has moved on.
+fn current_draft<R: Runtime>(
+    app: &AppHandle<R>,
+    draft_id: &str,
+    expected_revision: u64,
+) -> Result<crate::spool::OrdinaryDraft> {
+    let state = app.state::<AppState>();
+    let mut spool = state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    let current = spool.load_ordinary_draft()?;
+    if current.draft_id != draft_id || current.revision != expected_revision {
+        return Err(CaptureError::DraftConflict);
+    }
+    Ok(current)
+}
+
+async fn stage_in_draft<R: Runtime>(
+    app: &AppHandle<R>,
+    file: std::fs::File,
     draft_id: String,
     expected_revision: u64,
-) -> std::result::Result<DraftScreenshotResult, String> {
-    {
-        let state = app.state::<AppState>();
-        let mut spool = state
-            .spool
-            .lock()
-            .map_err(|_| command_error(CaptureError::StorageUnavailable))?;
-        let current = spool.load_ordinary_draft().map_err(command_error)?;
-        if current.draft_id != draft_id || current.revision != expected_revision {
-            return Err(command_error(CaptureError::DraftConflict));
-        }
-    }
-    let _guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
-    let Some(file) = request_screenshot_file(&app).await.map_err(command_error)? else {
-        return Ok(DraftScreenshotResult::Cancelled);
-    };
+) -> Result<DraftScreenshotResult> {
     let worker = app.clone();
     let draft = tauri::async_runtime::spawn_blocking(move || {
         worker
@@ -675,11 +682,58 @@ pub async fn attach_screenshot_to_draft<R: Runtime>(
             })
     })
     .await
-    .map_err(|_| command_error(CaptureError::ScreenshotCaptureFailed))?
-    .map_err(command_error)?;
+    .map_err(|_| CaptureError::ScreenshotCaptureFailed)??;
     Ok(DraftScreenshotResult::Attached {
         draft: Box::new(draft),
     })
+}
+
+/// Attach the clipboard's image to the draft after an explicit paste.
+#[tauri::command]
+pub async fn paste_image_into_draft<R: Runtime>(
+    app: AppHandle<R>,
+    draft_id: String,
+    expected_revision: u64,
+    replace: bool,
+) -> std::result::Result<DraftScreenshotResult, String> {
+    let current = current_draft(&app, &draft_id, expected_revision).map_err(command_error)?;
+    let Some(file) = request_clipboard_image(&app).await.map_err(command_error)? else {
+        return Ok(DraftScreenshotResult::Empty);
+    };
+    if current.screenshot.is_some() && !replace {
+        return Ok(DraftScreenshotResult::Occupied);
+    }
+    stage_in_draft(&app, file, draft_id, expected_revision)
+        .await
+        .map_err(command_error)
+}
+
+async fn request_clipboard_image<R: Runtime>(app: &AppHandle<R>) -> Result<Option<std::fs::File>> {
+    #[cfg(target_os = "linux")]
+    {
+        crate::clipboard_image::read(app).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Err(CaptureError::ClipboardUnavailable)
+    }
+}
+
+#[tauri::command]
+pub async fn attach_screenshot_to_draft<R: Runtime>(
+    app: AppHandle<R>,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<DraftScreenshotResult, String> {
+    current_draft(&app, &draft_id, expected_revision).map_err(command_error)?;
+    let _guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
+    let Some(file) = request_screenshot_file(&app).await.map_err(command_error)? else {
+        return Ok(DraftScreenshotResult::Cancelled);
+    };
+    stage_in_draft(&app, file, draft_id, expected_revision)
+        .await
+        .map_err(command_error)
 }
 
 #[tauri::command]
@@ -2094,38 +2148,66 @@ mod tests {
     }
 
     #[test]
-    fn widget_expansion_keeps_compact_size_and_clamps_expanded_size() {
-        let compact = widget_size(false);
-        let expanded = widget_size(true);
-        assert_eq!((compact.width, compact.height), (238.0, 44.0));
-        assert_eq!((expanded.width, expanded.height), (352.0, 252.0));
-        assert!(compact.height < expanded.height);
+    fn the_panel_size_is_kept_within_its_limits() {
         assert_eq!(
             clamp_expanded_size(LogicalSize::new(480.0, 360.0)),
             LogicalSize::new(480.0, 360.0)
         );
-        assert_eq!(clamp_expanded_size(LogicalSize::new(1.0, 1.0)), expanded);
-
-        let source = include_str!("commands.rs");
-        assert!(source.contains("pub async fn set_widget_expanded"));
-        assert!(source.contains("set_resizable(expanded)"));
-        assert!(source.contains("remember_expanded_size"));
-        assert!(source.contains("pub fn hide_capture_window"));
-        assert!(source.contains(".while_idle(||"));
-        assert!(source.contains(".as_ref()"));
+        assert_eq!(
+            clamp_expanded_size(LogicalSize::new(1.0, 1.0)),
+            LogicalSize::new(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT)
+        );
     }
 
     #[test]
-    fn widget_config_disables_resize_in_compact_mode_without_an_expanded_cap() {
+    fn both_windows_start_hidden_and_only_the_panel_can_be_resized() {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid Tauri config");
-        let window = &config["app"]["windows"][0];
-        assert_eq!(window["width"], 238.0);
-        assert_eq!(window["height"], 44.0);
-        assert_eq!(window["resizable"], false);
-        assert_eq!(window["visible"], false);
-        assert!(window.get("maxWidth").is_none());
-        assert!(window.get("maxHeight").is_none());
+        let windows = config["app"]["windows"].as_array().expect("windows");
+        assert_eq!(windows.len(), 2);
+        for (window, label, resizable) in [
+            (&windows[0], capture_windows::TOOLBAR, false),
+            (&windows[1], capture_windows::PANEL, true),
+        ] {
+            assert_eq!(window["label"], label);
+            assert_eq!(window["resizable"], resizable);
+            assert_eq!(window["visible"], false);
+            assert!(window.get("maxWidth").is_none());
+            assert!(window.get("maxHeight").is_none());
+        }
+        assert_eq!(windows[0]["width"], COMPACT_WIDGET_WIDTH);
+        assert_eq!(windows[0]["height"], COMPACT_WIDGET_HEIGHT);
+        // The compositor tells the two apart by title.
+        assert_ne!(windows[0]["title"], windows[1]["title"]);
+    }
+
+    #[test]
+    fn the_toolbar_cannot_reach_captures_settings_or_the_vault() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/toolbar.json"))
+                .expect("valid capability");
+        assert_eq!(
+            capability["windows"],
+            serde_json::json!([capture_windows::TOOLBAR])
+        );
+        let mut allowed = capability["permissions"]
+            .as_array()
+            .expect("permissions")
+            .iter()
+            .filter_map(|permission| permission.as_str()?.strip_prefix("allow-"))
+            .collect::<Vec<_>>();
+        allowed.sort_unstable();
+        assert_eq!(
+            allowed,
+            [
+                "forget-selection-source",
+                "get-toolbar-state",
+                "prime-selection-source",
+                "request-panel-action",
+                "set-toolbar-menu",
+                "start-widget-drag",
+            ]
+        );
     }
 
     #[test]

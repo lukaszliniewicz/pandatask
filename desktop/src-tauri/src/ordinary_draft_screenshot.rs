@@ -690,6 +690,7 @@ mod tests {
     fn draft_image_stage_postcommit_failure_returns_durable_draft_and_restart_repairs() {
         let (_directory, path, mut spool) = fixture();
         let initial = spool.load_ordinary_draft().expect("draft");
+        spool.fail_attachment_repair_for_test(true);
         spool.fail_next_attachment_publication_for_test();
         let draft = stage(&mut spool, &initial);
         assert_eq!(spool.load_ordinary_draft().expect("durable"), draft);
@@ -700,9 +701,7 @@ mod tests {
         );
         assert_eq!(spool.load_ordinary_draft().expect("image retained"), draft);
         assert_eq!(counts(&spool), (1, 1));
-        spool.fail_attachment_repair_for_test(true);
         assert!(spool.repair_attachment_publication().is_err());
-        spool.fail_attachment_repair_for_test(false);
         drop(spool);
         let mut reopened =
             Spool::open(path, TestKeyProvider::new([41; 32])).expect("repair on reopen");
@@ -710,6 +709,24 @@ mod tests {
         reopened
             .commit_ordinary_draft(&draft.draft_id, draft.revision)
             .expect("save repaired draft");
+    }
+
+    #[test]
+    fn draft_image_publication_failures_are_repaired_without_a_restart() {
+        let (_directory, _path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("draft");
+        spool.fail_next_attachment_publication_for_test();
+        let draft = stage(&mut spool, &initial);
+        spool.fail_next_attachment_publication_for_test();
+        let saved = spool
+            .commit_ordinary_draft(&draft.draft_id, draft.revision)
+            .expect("the image and the note are both repaired at once");
+        let capture = spool.get_capture(&saved.receipt.capture_id).expect("note");
+        let descriptor = capture.attachment_capture.expect("image").attachments[0].clone();
+        assert_eq!(
+            image_bytes(&spool, &saved.receipt.capture_id, descriptor),
+            BYTES
+        );
     }
 
     #[test]
@@ -748,6 +765,7 @@ mod tests {
         let (_directory, path, mut spool) = fixture();
         let initial = spool.load_ordinary_draft().expect("draft");
         let draft = stage(&mut spool, &initial);
+        spool.fail_attachment_repair_for_test(true);
         spool.fail_next_attachment_publication_for_test();
         assert!(
             spool

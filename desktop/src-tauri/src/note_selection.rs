@@ -95,9 +95,7 @@ fn fill_missing_kwin_names(
     accessibility_pid: Option<u32>,
     context: Option<&WindowContext>,
 ) -> Option<SourceUnavailableReason> {
-    let Some(context) = context else {
-        return None;
-    };
+    let context = context?;
     let context_application = if application.is_none() {
         context.application.clone().and_then(application_label)
     } else {
@@ -739,7 +737,7 @@ mod tests {
             Instant::now(),
             ProbeOutcome {
                 anchor: None,
-                native: Some(first),
+                native: Some(first.clone()),
                 reason: None,
             },
         ));

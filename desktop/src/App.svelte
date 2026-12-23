@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
 
   import { tauriCaptureApi } from './lib/capture';
+  import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
   import { ProtectedDraft } from './lib/ordinary-draft';
   import type {
     AnnotationIntentMode,
@@ -118,6 +119,9 @@
   let draftSelectionSourceUnknown = $state(false);
   let draftScreenshot = $state<OrdinaryDraft['screenshot']>(null);
   let screenshotState = $state<'idle' | 'error'>('idle');
+  /** A saved screenshot that Pandatask would refuse, until the person decides about it. */
+  let oversizedScreenshot = $state<{ captureId: string; bytes: number } | null>(null);
+  let pasteWouldReplace = $state(false);
   let annotationIntent = $state<PendingAnnotationIntent | null>(null);
   let annotationDraft = $state('');
   let annotationDraftPersisted = $state('');
@@ -342,10 +346,6 @@
     try { await api.assignCaptureProfile(captureId, profile.profileId); assignReview = null; await refreshReceipts(); await refreshDeliveryStatus(); }
     catch { recentFeedback = 'Could not assign this capture. An existing destination is kept.'; }
     finally { recentBusy = false; }
-  }
-
-  function screenshotNeedsCopy(capture: DecryptedCapture) {
-    return capture.attachmentCapture?.kind === 'screenshot' && capture.attachmentCapture.attachments.some((asset) => asset.role === 'screenshot' && asset.mediaType === 'image/png' && (asset.expectedSize > 5242880 || (asset.dimensions && (asset.dimensions.width > 8192 || asset.dimensions.height > 8192 || asset.dimensions.width * asset.dimensions.height > 32000000))));
   }
 
   async function createUploadCopy(captureId: string) {
@@ -950,9 +950,12 @@
 
     try {
       if (draftTimer !== undefined) window.clearTimeout(draftTimer);
+      const image = draftScreenshot?.attachment;
       const receipt = await protectedDraft.commit(submittedDraft, submittedPasteHint ?? null);
+      const refused = image ? noteOversizedScreenshot(receipt.captureId, image.expectedSize, image.dimensions?.width, image.dimensions?.height) : false;
       draftProtection = 'saved';
       draftScreenshot = null;
+      pasteWouldReplace = false;
       draftSelectionSource = null;
       draftSelectionSourceUnknown = false;
       void refreshDeliveryStatus();
@@ -962,7 +965,8 @@
         draft = '';
         pendingPasteHint = null;
         feedback = 'Saved';
-        const closed = await setPanelOpen(false, '');
+        // A refused image needs a decision, so the panel stays for it.
+        const closed = refused || await setPanelOpen(false, '');
         if (!closed) {
           feedbackKind = 'saved';
           feedback = 'Saved locally; couldn’t close the panel.';
@@ -1107,6 +1111,64 @@
     }
   }
 
+  /** Attaches the clipboard's image after a paste. The native side says whether there is one. */
+  async function pasteImage(replace = false) {
+    pasteWouldReplace = false;
+    if (screenshotBusy || saving || selectionBusy || !draftReady) return;
+    if (audioStatus.state !== 'idle') {
+      feedbackKind = 'error';
+      feedback = 'Finish the voice note before pasting an image.';
+      return;
+    }
+    if (!(await flushOrdinaryDraft())) return;
+    screenshotBusy = true;
+    let occupied = false;
+    try {
+      const attached = await protectedDraft.mutate(async (id, revision) => {
+        const pasted = await api.pasteImageIntoDraft(id, revision, replace);
+        occupied = pasted.status === 'occupied';
+        return pasted.status === 'attached' ? pasted.draft : null;
+      });
+      if (attached) {
+        draft = attached.text;
+        pendingPasteHint = attached.pasteHint;
+        rememberDraftSource(attached);
+        draftProtection = 'saved';
+        feedbackKind = 'idle';
+        feedback = 'Image attached to this draft. Save note when ready.';
+      } else if (occupied) pasteWouldReplace = true;
+      else if (replace) {
+        feedbackKind = 'idle';
+        feedback = 'The clipboard no longer holds an image. Nothing was replaced.';
+      }
+    } catch {
+      try {
+        const restored = await protectedDraft.reload();
+        draft = restored.text; pendingPasteHint = restored.pasteHint; rememberDraftSource(restored);
+      } catch { /* Keep the visible composing state if protection cannot be read. */ }
+      feedbackKind = 'error';
+      feedback = 'Couldn’t attach the pasted image. Your draft is kept.';
+    } finally {
+      screenshotBusy = false;
+      await focusDraftInput(true);
+    }
+  }
+
+  function noteOversizedScreenshot(captureId: string, bytes: number, width?: number, height?: number): boolean {
+    const refused = Boolean(deliveryStatus.activeProfile) && tooLargeToSend(bytes, width, height);
+    oversizedScreenshot = refused ? { captureId, bytes } : null;
+    return refused;
+  }
+
+  async function shrinkOversizedScreenshot() {
+    const captureId = oversizedScreenshot?.captureId;
+    if (!captureId) return;
+    await changeView('recent');
+    if (view !== 'recent') return;
+    oversizedScreenshot = null;
+    await createUploadCopy(captureId);
+  }
+
   async function takeScreenshot(annotationMode?: AnnotationIntentMode) {
     if (screenshotBusy || audioStatus.state !== 'idle') return;
     screenshotBusy = true;
@@ -1143,6 +1205,8 @@
       void refreshDeliveryStatus();
       // A plain screenshot leaves the panel as it was. A paired one opens it, so
       // that its already durable intent can be completed or discarded.
+      const refused = noteOversizedScreenshot(result.captureId, result.bytes, result.width, result.height);
+      if (refused && !result.annotationIntent) await setPanelOpen(true, 'Screenshot saved; open the panel to make a copy small enough to send.');
       if (result.annotationIntent) {
         await setPanelOpen(true, 'Screenshot saved; open the panel to finish its annotation.');
         await tick();
@@ -1252,7 +1316,13 @@
     // Browser-native paste remains completely untouched; this merely snapshots
     // bounded format evidence while the browser has it synchronously exposed.
     const pastedFragment = normalizeTextareaText(data.getData('text/plain'));
-    if (!pastedFragment || utf8Bytes(pastedFragment) > MAX_CAPTURE_BYTES) return;
+    // Without text there is nothing for the editor to insert, but there may be an image.
+    if (!pastedFragment) {
+      event.preventDefault();
+      void pasteImage();
+      return;
+    }
+    if (utf8Bytes(pastedFragment) > MAX_CAPTURE_BYTES) return;
     const start = target.selectionStart;
     const end = target.selectionEnd;
     if (start === null || end === null || start > end) return;
@@ -1508,6 +1578,13 @@
   <div class="expanded-content">
     {#if deliveryStatus.recoveryProfile}<p class="inline-status recovery-profile">Recovery vault · {deliveryStatus.recoveryProfile.slice(0, 8)} · reopen using the recovery launcher</p>{/if}
 
+  {#if oversizedScreenshot && !annotationIntent && view === 'write'}
+    <div class="capture-question" role="group" aria-label="Screenshot too large to send">
+      <span>That screenshot is saved here, but at {formatBytes(oversizedScreenshot.bytes)} it is too large to send to Pandatask.</span>
+      <button type="button" onclick={() => void shrinkOversizedScreenshot()} disabled={recentBusy || audioDecisionPending()}>Make a smaller copy</button>
+      <button type="button" onclick={() => { oversizedScreenshot = null; }}>Keep it here</button>
+    </div>
+  {/if}
   {#if annotationIntent && view === 'write'}
     <section class="annotation-panel" aria-label="Pending screenshot annotation">
       {#if annotationIntent.mode === 'write'}
@@ -1581,6 +1658,16 @@
           <span><strong>Screenshot attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this note</small></span>
           <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove draft screenshot" title="Remove screenshot">×</button>
         </div>
+        {#if pasteWouldReplace}
+          <div class="capture-question" role="group" aria-label="Replace the attached image?">
+            <span>A draft holds one image. Replace the attached one with the image you pasted?</span>
+            <button type="button" onclick={() => void pasteImage(true)}>Replace</button>
+            <button type="button" onclick={() => { pasteWouldReplace = false; void focusDraftInput(); }}>Keep</button>
+          </div>
+        {/if}
+        {#if tooLargeToSend(draftScreenshot.attachment.expectedSize, draftScreenshot.attachment.dimensions?.width, draftScreenshot.attachment.dimensions?.height) && deliveryStatus.activeProfile}
+          <p class="capture-question">This image is too large to send. After you save, Capture offers a smaller copy.</p>
+        {/if}
       {/if}
       <div class="composer-actions">
         <div class="composer-tools">
