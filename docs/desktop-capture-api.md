@@ -32,6 +32,16 @@ Required manifest fields (use JSON `null` for unavailable optional values):
 | `parent_note_version` | Positive integer only for an annotation; otherwise `null`. |
 | `assets` | Ordered array, at most 20 descriptors and 512 MiB total. |
 
+Three optional top-level fields may also be present. A client leaves a field out when it has nothing to say; JSON `null` is not accepted, and unknown fields remain rejected.
+
+| Field | Type and limits |
+| --- | --- |
+| `title` | Plain single-line text, not blank, without line breaks or other control characters, at most 255 characters. Stored as the Note's title. |
+| `destination` | Exactly `"task"`. A Note is the default and is never named. Refused on `audio`. |
+| `client_name` | Same rules as `title`, at most 64 characters. |
+
+All three are refused (`manifest`, 400) on `annotation`. A `screenshot` with `destination: "task"` requires a `title` or non-blank `text`, because a task needs a name. Task captures go to the authenticated actor's own Inbox (`user_<actor>`, state `untriaged`), never to a board. Their `capture_source` is `desktop` (shown as "Desktop app"). `capture_url` is the observation's `document_uri` when it is HTTP(S); for a screenshot it is the Note's own page, as creating a task from a Note does, and the task carries the same link attachment as an Inbox capture. The task name is the title, otherwise the first non-blank line of the text cut to the task name limit at a word boundary where possible. The description is the whole text, sanitised as an Inbox capture keeps paragraphs, and left empty when the text is only the name. `client_name` is stored next to `created_at_ms` in the manual source locator and shown as "Computer" in the Note's Capture context. A text-only task creates no source row, so its `client_name` is dropped.
+
 Text/selection captures require nonblank text and no assets. Audio and screenshot
 captures require exactly one corresponding asset. An annotation contains text,
 one audio asset, or both; its parent must be a committed capture of the same actor.
@@ -39,7 +49,8 @@ An annotation appends to the existing private Note at `parent_note_version` and
 never overwrites intervening edits. A conflict requires explicit resolution and
 a new annotation identity; an already accepted annotation always replays its
 original receipt. A missing parent receipt defers delivery. Trashed or purged
-parent Notes cannot receive an annotation.
+parent Notes cannot receive an annotation. An annotation whose parent capture was a
+text-only task has no Note to append to and answers `parent_conflict` (409).
 
 Every asset descriptor contains `asset_id`, `kind`, `mime_type`, `filename`,
 `byte_length`, `sha256`, `width`, `height`, `duration_ms`, `sample_rate` and
@@ -84,6 +95,10 @@ carry this new field.
 verifies this authenticated actor before storing a destination profile.
 Pandatask 1.7.5 adds `source_excerpts: true`, `primary_context: true` and
 `max_quoted_manifest_bytes: 393216`, retaining the old version/128 KiB fields.
+Capture titles, client names and task destinations add `capture_titles: true`,
+`capture_client_names: true` and `capture_task_kinds: ["text", "selection", "screenshot"]`.
+Existing clients ignore unknown capability fields, and receipts for unmodified
+manifests keep their original eight keys.
 Before freezing or sending a quote-aware capture the client requires those
 capabilities (PRIMARY also requires `primary_context`). Pairing and old frozen
 requests remain compatible with older capability responses. Unsupported new
@@ -119,6 +134,23 @@ All successful capture state responses have these fields:
 {"protocol_version":1,"capture_id":"0199a000-0000-7000-8000-000000000001","request_digest":"<64 lowercase hex>","state":"committed","note_id":123,"note_version":1,"missing_chunks":[],"replayed":false}
 ```
 
+A manifest with `destination: "task"` adds `task_id` (integer or null) as a ninth
+key. Every other receipt keeps exactly these eight keys. The ledger row records
+the task destination and ID, so a receipt stays complete after the pending
+manifest is removed. Task receipts have these states:
+
+- text or selection: `committed`, `note_id` null, `note_version` null, `task_id` set;
+- screenshot: `committed`, `note_id`, `note_version` and `task_id` set, with
+  `note_version` the Note's version after the task was linked to it;
+- Note saved but task not yet linked: `uploading`, all IDs null and
+  `missing_chunks` empty. Calling commit again resumes at the missing step.
+
+A text or selection task accepts together with the ledger receipt in one
+transaction. A screenshot Note commits first in its own transaction, then the
+task links to it in another; retrying after a lost response or a crash between
+the steps leaves one Note and one task. An accepted row stays accepted while the
+Note or the task it made still exists, and becomes `purged` when neither does.
+
 `state` is `uploading`, `committed`, `expired` or `purged`. Note fields are null
 until committed. Missing chunks are an ordered array of objects containing
 `asset_id` and integer `indices`. Server receipts retain the originally committed
@@ -152,8 +184,11 @@ inline retrieval remains bounded (images 5 MiB, audio 1 MiB) and returns 413 whe
 the original exceeds that bound. Note JSON export is metadata, not a media backup.
 
 Publishing with sources strips desktop application/window/document/file context
-by default. A separate explicit `include_device_context` choice controls sharing
-that structured context. Body text and quotations are never silently rewritten.
+and the computer name by default. A separate explicit `include_device_context`
+choice controls sharing that structured context. Body text and quotations are
+never silently rewritten. The personal-data export of a capture includes its
+`task_id`; erasing a capture leaves the task to the task privacy path and does
+not delete it.
 
 ## Client destination and durability
 

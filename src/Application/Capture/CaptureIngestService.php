@@ -8,11 +8,15 @@
 namespace Pandatask\Application\Capture;
 
 use Pandatask\Application\Note\NoteWriter;
+use Pandatask\Application\Task\TaskDescriptionService;
+use Pandatask\Application\Task\TaskMutationService;
 use Pandatask\Domain\Capture\CaptureManifest;
 use Pandatask\Domain\Note\NoteInput;
 use Pandatask\Infrastructure\Media\CaptureStagingStore;
 use Pandatask\Infrastructure\Media\NoteAssetStorage;
+use Pandatask\Infrastructure\Notifications\TaskBoardUrlResolver;
 use Pandatask\Infrastructure\Persistence\CaptureIngestRepository;
+use Pandatask\Infrastructure\Persistence\NoteActionRepository;
 use Pandatask\Infrastructure\Persistence\NoteAssetRepository;
 use Pandatask\Infrastructure\Persistence\NoteRepository;
 use RuntimeException;
@@ -29,13 +33,17 @@ final class CaptureIngestService {
 	 * @param NoteAssetStorage|null        $storage Protected originals.
 	 * @param NoteWriter|null              $writer Canonical Note transactions.
 	 * @param NoteRepository|null          $notes Canonical Note reads.
+	 * @param TaskMutationService|null     $mutations Task transaction owner.
+	 * @param NoteActionRepository|null    $actions Durable Note task receipts.
 	 */
-	public function __construct( private ?CaptureIngestRepository $ledger = null, private ?CaptureStagingStore $staging = null, private ?NoteAssetStorage $storage = null, private ?NoteWriter $writer = null, private ?NoteRepository $notes = null ) {
-		$this->ledger  = $ledger ?? new CaptureIngestRepository();
-		$this->storage = $storage ?? new NoteAssetStorage();
-		$this->staging = $staging ?? new CaptureStagingStore( $this->storage );
-		$this->writer  = $writer ?? new NoteWriter();
-		$this->notes   = $notes ?? new NoteRepository();
+	public function __construct( private ?CaptureIngestRepository $ledger = null, private ?CaptureStagingStore $staging = null, private ?NoteAssetStorage $storage = null, private ?NoteWriter $writer = null, private ?NoteRepository $notes = null, private ?TaskMutationService $mutations = null, private ?NoteActionRepository $actions = null ) {
+		$this->ledger    = $ledger ?? new CaptureIngestRepository();
+		$this->storage   = $storage ?? new NoteAssetStorage();
+		$this->staging   = $staging ?? new CaptureStagingStore( $this->storage );
+		$this->writer    = $writer ?? new NoteWriter();
+		$this->notes     = $notes ?? new NoteRepository();
+		$this->mutations = $mutations ?? new TaskMutationService();
+		$this->actions   = $actions ?? new NoteActionRepository();
 	}
 
 	/**
@@ -56,6 +64,9 @@ final class CaptureIngestService {
 			'max_manifest_bytes'          => 131072,
 			'source_excerpts'             => true,
 			'primary_context'             => true,
+			'capture_titles'              => true,
+			'capture_client_names'        => true,
+			'capture_task_kinds'          => array( 'text', 'selection', 'screenshot' ),
 			'max_quoted_manifest_bytes'   => 393216,
 			'max_text_bytes'              => 65536,
 			'max_assets'                  => 20,
@@ -119,6 +130,8 @@ final class CaptureIngestService {
 							'generation'     => bin2hex( random_bytes( 24 ) ),
 							'reserved_bytes' => $bytes,
 							'journal_json'   => '{}',
+							'task_id'        => null,
+							'destination'    => $manifest['destination'] ?? null,
 						)
 					);
 				}
@@ -364,16 +377,22 @@ final class CaptureIngestService {
 				}
 			}
 		}
-		return array(
+		$is_task   = 'task' === ( $row['destination'] ?? null );
+		$unsettled = in_array( $row['state'], array( 'uploading', 'expired' ), true );
+		$receipt   = array(
 			'protocol_version' => 1,
 			'capture_id'       => $row['capture_id'],
 			'request_digest'   => $row['request_digest'],
 			'state'            => $row['state'],
-			'note_id'          => null === $row['note_id'] ? null : (int) $row['note_id'],
-			'note_version'     => null === $row['note_version'] ? null : (int) $row['note_version'],
+			'note_id'          => $unsettled || null === $row['note_id'] ? null : (int) $row['note_id'],
+			'note_version'     => $unsettled || null === $row['note_version'] ? null : (int) $row['note_version'],
 			'missing_chunks'   => $missing,
 			'replayed'         => $replayed,
 		);
+		if ( $is_task ) {
+			$receipt['task_id'] = $unsettled || null === ( $row['task_id'] ?? null ) ? null : (int) $row['task_id'];
+		}
+		return $receipt;
 	}
 
 	/**
@@ -385,11 +404,14 @@ final class CaptureIngestService {
 	 */
 	private function reconcile( array $row ): array {
 		if ( 'committed' === $row['state'] ) {
-			$note = $this->notes->find_note( (int) $row['note_id'] );
-			if ( NoteRepository::query_failed() ) {
+			$note = null === $row['note_id'] ? null : $this->notes->find_note( (int) $row['note_id'] );
+			if ( null !== $row['note_id'] && NoteRepository::query_failed() ) {
 				throw new RuntimeException( 'Capture storage unavailable.' );
 			}
-			if ( null === $note ) {
+			$task_id = null === ( $row['task_id'] ?? null ) ? null : (int) $row['task_id'];
+			if ( null === $task_id && null === $note ) {
+				$row = $this->ledger->update( $row, array( 'state' => 'purged' ) );
+			} elseif ( null !== $task_id && null === $note && ! $this->ledger->task_exists( $task_id ) ) {
 				$row = $this->ledger->update( $row, array( 'state' => 'purged' ) );
 			}
 		}
@@ -477,49 +499,21 @@ final class CaptureIngestService {
 		if ( $receipt['missing_chunks'] ) {
 			return CaptureManifest::error( 'incomplete', 409 );
 		}
+		if ( 'task' === ( $manifest['destination'] ?? null ) ) {
+			return $this->commit_task( $row, $manifest, $replayed );
+		}
 		$result = $this->writer->with_graph_locks(
 			function () use ( &$row, $manifest ): array|WP_Error {
-				$prepared = array();
-				$journal  = $this->journal( $row );
-				foreach ( $manifest['assets'] as $descriptor ) {
-					try {
-						$path = $this->staging->assemble( $row['generation'], $descriptor );
-					} catch ( \UnexpectedValueException $exception ) {
-						return CaptureManifest::error( 'media', 400 );
-					}
-						$metadata = $this->storage->validate_file( $path, $descriptor['filename'], '', $descriptor['kind'] );
-					if ( is_wp_error( $metadata ) || ! $this->media_matches( $descriptor, $metadata ) ) {
-						return CaptureManifest::error( 'media', 400 );
-					}
-					$id = $descriptor['asset_id'];
-					if ( ! isset( $journal[ $id ] ) ) {
-						$key = $this->storage->allocate_key( $metadata['mime_type'] );
-						if ( is_wp_error( $key ) ) {
-							return CaptureManifest::error( 'storage', 500 );
-						}
-						$journal[ $id ] = $key;
-						$row            = $this->ledger->update( $row, array( 'journal_json' => wp_json_encode( (object) $journal ) ) );
-					}
-					$written = $this->storage->write_file( $path, $metadata['mime_type'], $journal[ $id ] );
-					if ( is_wp_error( $written ) ) {
-						return CaptureManifest::error( 'storage', 500 );
-					}
-					$metadata['storage_key']  = $journal[ $id ];
-					$metadata['capture_id']   = 'desktop:' . $id;
-					$metadata['capture_hash'] = $descriptor['sha256'];
-					$prepared[]               = $metadata;
+				$prepared = $this->prepare_assets( $row, $manifest );
+				if ( is_wp_error( $prepared ) ) {
+					return $prepared;
 				}
 				$actor = (int) $row['actor_user_id'];
 				if ( 'annotation' === $manifest['kind'] ) {
 					return $this->annotate( $row, $manifest, $prepared );
 				}
 				return $this->writer->capture_prepared(
-					array(
-						'capture_id' => 'desktop:' . $manifest['capture_id'],
-						'scope'      => 'private',
-						'content'    => $manifest['text'],
-						'sources'    => array( CaptureManifest::source( $manifest ) ),
-					),
+					$this->note_input( $manifest ),
 					$prepared,
 					$actor,
 					function ( int $id, int $version ) use ( &$row ): bool {
@@ -541,8 +535,80 @@ final class CaptureIngestService {
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
+		return $this->accepted( (int) $row['actor_user_id'], $row, $replayed );
+	}
+
+	/**
+	 * Publish the staged originals and build their immutable metadata.
+	 *
+	 * @param array $row Row, updated when a journal key is reserved.
+	 * @param array $manifest Manifest.
+	 * @return array|WP_Error Prepared asset metadata.
+	 */
+	private function prepare_assets( array &$row, array $manifest ): array|WP_Error {
+		$prepared = array();
+		$journal  = $this->journal( $row );
+		foreach ( $manifest['assets'] as $descriptor ) {
+			try {
+				$path = $this->staging->assemble( $row['generation'], $descriptor );
+			} catch ( \UnexpectedValueException $exception ) {
+				return CaptureManifest::error( 'media', 400 );
+			}
+			$metadata = $this->storage->validate_file( $path, $descriptor['filename'], '', $descriptor['kind'] );
+			if ( is_wp_error( $metadata ) || ! $this->media_matches( $descriptor, $metadata ) ) {
+				return CaptureManifest::error( 'media', 400 );
+			}
+			$id = $descriptor['asset_id'];
+			if ( ! isset( $journal[ $id ] ) ) {
+				$key = $this->storage->allocate_key( $metadata['mime_type'] );
+				if ( is_wp_error( $key ) ) {
+					return CaptureManifest::error( 'storage', 500 );
+				}
+				$journal[ $id ] = $key;
+				$row            = $this->ledger->update( $row, array( 'journal_json' => wp_json_encode( (object) $journal ) ) );
+			}
+			$written = $this->storage->write_file( $path, $metadata['mime_type'], $journal[ $id ] );
+			if ( is_wp_error( $written ) ) {
+				return CaptureManifest::error( 'storage', 500 );
+			}
+			$metadata['storage_key']  = $journal[ $id ];
+			$metadata['capture_id']   = 'desktop:' . $id;
+			$metadata['capture_hash'] = $descriptor['sha256'];
+			$prepared[]               = $metadata;
+		}
+		return $prepared;
+	}
+
+	/**
+	 * Build the canonical private Note input for a capture manifest.
+	 *
+	 * @param array $manifest Manifest.
+	 * @return array Note input.
+	 */
+	private function note_input( array $manifest ): array {
+		$input = array(
+			'capture_id' => 'desktop:' . $manifest['capture_id'],
+			'scope'      => 'private',
+			'content'    => $manifest['text'],
+			'sources'    => array( CaptureManifest::source( $manifest ) ),
+		);
+		if ( array_key_exists( 'title', $manifest ) ) {
+			$input['title'] = $manifest['title'];
+		}
+		return $input;
+	}
+
+	/**
+	 * Finish a durable acceptance: re-read the receipt and remove staging.
+	 *
+	 * @param int   $actor Actor.
+	 * @param array $row Accepted row identity.
+	 * @param bool  $replayed Replay marker.
+	 * @return array|WP_Error Receipt.
+	 */
+	private function accepted( int $actor, array $row, bool $replayed ): array|WP_Error {
 		// Re-read ledger acceptance: a post-commit Note read failure never reapplies it.
-		$accepted = $this->ledger->find( (int) $row['actor_user_id'], $row['capture_id'] );
+		$accepted = $this->ledger->find( $actor, $row['capture_id'] );
 		if ( null === $accepted || 'committed' !== $accepted['state'] ) {
 			return CaptureManifest::error( 'storage', 500 );
 		}
@@ -553,6 +619,294 @@ final class CaptureIngestService {
 			return $this->receipt( $accepted, $replayed );
 		}
 		return $this->receipt( $accepted, $replayed );
+	}
+
+	/**
+	 * Accept a capture whose manifest asks for an Inbox task.
+	 *
+	 * @param array $row Row.
+	 * @param array $manifest Manifest.
+	 * @param bool  $replayed Replay marker.
+	 * @return array|WP_Error Receipt.
+	 * @throws RuntimeException On failed storage reads.
+	 */
+	private function commit_task( array $row, array $manifest, bool $replayed ): array|WP_Error {
+		$actor = (int) $row['actor_user_id'];
+		if ( 'screenshot' !== $manifest['kind'] ) {
+			$result = $this->create_inbox_task(
+				$manifest,
+				$actor,
+				null,
+				function ( int $task_id ) use ( &$row ): bool {
+					$row = $this->ledger->update(
+						$row,
+						array(
+							'state'          => 'committed',
+							'note_id'        => null,
+							'note_version'   => null,
+							'task_id'        => $task_id,
+							'reserved_bytes' => 0,
+						)
+					);
+					return true;
+				}
+			);
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			return $this->accepted( $actor, $row, $replayed );
+		}
+		if ( null === $row['note_id'] ) {
+			$result = $this->writer->with_graph_locks(
+				function () use ( &$row, $manifest, $actor ): array|WP_Error {
+					$prepared = $this->prepare_assets( $row, $manifest );
+					if ( is_wp_error( $prepared ) ) {
+						return $prepared;
+					}
+					return $this->writer->capture_prepared(
+						$this->note_input( $manifest ),
+						$prepared,
+						$actor,
+						function ( int $id, int $version ) use ( &$row ): bool {
+							$row = $this->ledger->update(
+								$row,
+								array(
+									'note_id'      => $id,
+									'note_version' => $version,
+								)
+							);
+							return true;
+						},
+						$row['request_digest']
+					);
+				}
+			);
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			$note_id      = (int) ( $result['note']['id'] ?? 0 );
+			$note_version = (int) ( $result['note']['version'] ?? 0 );
+			if ( $note_id <= 0 || $note_version <= 0 ) {
+				return CaptureManifest::error( 'storage', 500 );
+			}
+			$row = $this->ledger->update(
+				$row,
+				array(
+					'note_id'      => $note_id,
+					'note_version' => $note_version,
+				)
+			);
+		}
+		$note_id = (int) $row['note_id'];
+		$note    = $this->notes->find_note( $note_id );
+		if ( NoteRepository::query_failed() ) {
+			throw new RuntimeException( 'Capture storage unavailable.' );
+		}
+		if ( null === $note || null !== $note['trashed_at'] ) {
+			return CaptureManifest::error( 'purged', 410 );
+		}
+		$expected = (int) $note['version'];
+		$result   = $this->writer->with_graph_locks(
+			function () use ( &$row, $manifest, $actor, $note, $note_id, $expected ): array|WP_Error {
+				$task_id = $this->create_inbox_task(
+					$manifest,
+					$actor,
+					$note,
+					function ( int $task_id ) use ( &$row, $actor, $note_id, $expected, $manifest ): bool|WP_Error {
+						$locked = $this->notes->lock_note( $note_id );
+						if ( NoteRepository::query_failed() ) {
+							return NoteRepository::storage_error();
+						}
+						if ( null === $locked || null !== $locked['trashed_at'] ) {
+							return CaptureManifest::error( 'purged', 410 );
+						}
+						if ( (int) $locked['version'] !== $expected ) {
+							return new WP_Error(
+								'pandatask_note_conflict',
+								__( 'The note changed. Reload before retrying.', 'pandatask' ),
+								array(
+									'status'          => 409,
+									'current_version' => (int) $locked['version'],
+								)
+							);
+						}
+						if ( ! $this->notes->add_reference( $note_id, 'task', $task_id, 'related', $actor ) || ! $this->notes->update_note( $note_id, array(), $actor ) || ! $this->notes->record_revision( $note_id, $actor, 'user', 'task_created' ) || ! $this->actions->insert( $note_id, $actor, 'desktop:' . $manifest['capture_id'], $row['request_digest'], $task_id ) ) {
+							return NoteRepository::storage_error();
+						}
+						$row = $this->ledger->update(
+							$row,
+							array(
+								'state'          => 'committed',
+								'note_id'        => $note_id,
+								'note_version'   => $expected + 1,
+								'task_id'        => $task_id,
+								'reserved_bytes' => 0,
+							)
+						);
+						return true;
+					}
+				);
+				return is_wp_error( $task_id ) ? $task_id : array( 'task_id' => $task_id );
+			}
+		);
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return $this->accepted( $actor, $row, $replayed );
+	}
+
+	/**
+	 * Create an untriaged desktop Inbox task through the canonical mutation service.
+	 *
+	 * @param array      $manifest      Manifest.
+	 * @param int        $actor         Actor.
+	 * @param array|null $note          Note row for a screenshot task link.
+	 * @param callable   $before_commit Atomic ledger/link callback.
+	 * @return int|WP_Error Task ID or error.
+	 */
+	private function create_inbox_task( array $manifest, int $actor, ?array $note, callable $before_commit ): int|WP_Error {
+		$task_id = $this->mutations->createTask(
+			$this->task_data( $manifest, $actor, $note ),
+			array(
+				'actor_id'      => $actor,
+				'creator_id'    => $actor,
+				'before_commit' => $before_commit,
+			)
+		);
+		if ( is_wp_error( $task_id ) ) {
+			return $task_id;
+		}
+		if ( ! is_int( $task_id ) || $task_id <= 0 ) {
+			return CaptureManifest::error( 'storage', 500 );
+		}
+		return $task_id;
+	}
+
+	/**
+	 * Build task input with the same fields an Inbox capture writes.
+	 *
+	 * @param array      $manifest Manifest.
+	 * @param int        $actor Actor.
+	 * @param array|null $note Note row for a screenshot task.
+	 * @return array Task data.
+	 */
+	private function task_data( array $manifest, int $actor, ?array $note ): array {
+		$name        = self::task_name( $manifest );
+		$description = self::task_description( $manifest, $name );
+		$url         = null === $note ? self::observation_url( $manifest ) : TaskBoardUrlResolver::resolve_note( (string) $note['board_name'], (int) $note['id'] );
+		$capture_url = is_string( $url ) && '' !== $url ? esc_url_raw( $url ) : '';
+		$data        = array(
+			'board_name'     => 'user_' . $actor,
+			'name'           => $name,
+			'description'    => TaskDescriptionService::sanitize( $description ),
+			'status'         => 'pending',
+			'priority'       => 5,
+			'task_type'      => 'task',
+			'inbox_state'    => 'untriaged',
+			'capture_source' => 'desktop',
+			'capture_url'    => '' !== $capture_url ? $capture_url : null,
+			'is_recurring'   => false,
+		);
+		if ( '' !== $capture_url ) {
+			$data['attachment_type']     = 'link';
+			$data['attachment_url']      = $capture_url;
+			$data['attachment_filename'] = $name;
+		}
+		return $data;
+	}
+
+	/**
+	 * Derive the task name from the title or first non-blank text line.
+	 *
+	 * @param array $manifest Manifest.
+	 * @return string Task name.
+	 */
+	private static function task_name( array $manifest ): string {
+		if ( array_key_exists( 'title', $manifest ) ) {
+			$name = sanitize_text_field( $manifest['title'] );
+		} else {
+			$line = '';
+			foreach ( (array) preg_split( '/\R/u', (string) $manifest['text'] ) as $candidate ) {
+				if ( 1 === preg_match( '/\S/u', $candidate ) ) {
+					$line = $candidate;
+					break;
+				}
+			}
+			$name = sanitize_text_field( $line );
+		}
+		return self::cut_name( $name, 255 );
+	}
+
+	/**
+	 * Derive the task description, omitting text that is only the name.
+	 *
+	 * @param array  $manifest Manifest.
+	 * @param string $name Task name.
+	 * @return string Raw description for sanitization.
+	 */
+	private static function task_description( array $manifest, string $name ): string {
+		$text      = (string) $manifest['text'];
+		$collapsed = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
+		if ( '' === $collapsed || $collapsed === $name ) {
+			return '';
+		}
+		return $text;
+	}
+
+	/**
+	 * Read an HTTP(S) observation URI, ignoring local file context.
+	 *
+	 * @param array $manifest Manifest.
+	 * @return string|null URI.
+	 */
+	private static function observation_url( array $manifest ): ?string {
+		$observation = $manifest['observation'] ?? null;
+		if ( ! $observation instanceof \stdClass || ! isset( $observation->document_uri ) || ! is_string( $observation->document_uri ) ) {
+			return null;
+		}
+		$parts  = wp_parse_url( $observation->document_uri );
+		$scheme = is_array( $parts ) ? strtolower( (string) ( $parts['scheme'] ?? '' ) ) : '';
+		return in_array( $scheme, array( 'http', 'https' ), true ) ? $observation->document_uri : null;
+	}
+
+	/**
+	 * Cut a task name at a word boundary where possible.
+	 *
+	 * @param string $name Name.
+	 * @param int    $max Maximum characters.
+	 * @return string Cut name.
+	 */
+	private static function cut_name( string $name, int $max ): string {
+		if ( self::length( $name ) <= $max ) {
+			return $name;
+		}
+		$cut   = self::slice( $name, $max );
+		$space = strrpos( $cut, ' ' );
+		if ( false !== $space && $space > 0 ) {
+			$cut = rtrim( substr( $cut, 0, $space ) );
+		}
+		return $cut;
+	}
+
+	/**
+	 * Count Unicode characters.
+	 *
+	 * @param string $value Value.
+	 * @return int Length.
+	 */
+	private static function length( string $value ): int {
+		return function_exists( 'mb_strlen' ) ? mb_strlen( $value, 'UTF-8' ) : (int) preg_match_all( '/./us', $value );
+	}
+
+	/**
+	 * Slice Unicode characters.
+	 *
+	 * @param string $value Value.
+	 * @param int    $max Maximum characters.
+	 * @return string Slice.
+	 */
+	private static function slice( string $value, int $max ): string {
+		return function_exists( 'mb_substr' ) ? mb_substr( $value, 0, $max, 'UTF-8' ) : implode( '', array_slice( (array) preg_split( '//u', $value, -1, PREG_SPLIT_NO_EMPTY ), 0, $max ) );
 	}
 
 	/**
@@ -591,7 +945,7 @@ final class CaptureIngestService {
 	private function annotate( array $row, array $manifest, array $prepared ): array|WP_Error {
 		$actor  = (int) $row['actor_user_id'];
 		$parent = $this->ledger->find( $actor, $manifest['parent_capture_id'] );
-		if ( null === $parent || ! in_array( $parent['state'], array( 'committed', 'purged' ), true ) ) {
+		if ( null === $parent || ! in_array( $parent['state'], array( 'committed', 'purged' ), true ) || null === $parent['note_id'] ) {
 			return CaptureManifest::error( 'parent_conflict', 409 );
 		}
 		$parent = $this->reconcile( $parent );

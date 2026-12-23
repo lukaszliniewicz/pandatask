@@ -313,7 +313,8 @@ final class CapturePrivacyRegistrar {
 
 		$note_id      = $this->nullable_integer( $row['note_id'] ?? null );
 		$note_version = $this->nullable_integer( $row['note_version'] ?? null );
-		if ( is_wp_error( $note_id ) || is_wp_error( $note_version ) ) {
+		$task_id      = $this->nullable_integer( $row['task_id'] ?? null );
+		if ( is_wp_error( $note_id ) || is_wp_error( $note_version ) || is_wp_error( $task_id ) ) {
 			return $this->privacy_error();
 		}
 		$manifest = null;
@@ -334,6 +335,7 @@ final class CapturePrivacyRegistrar {
 			'updated_at'       => $row['updated_at'],
 			'note_id'          => $note_id,
 			'note_version'     => $note_version,
+			'task_id'          => $task_id,
 			'digest'           => $digest,
 			'pending_manifest' => $manifest,
 		);

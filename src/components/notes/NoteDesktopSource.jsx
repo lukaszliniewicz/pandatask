@@ -17,6 +17,7 @@ const NoteDesktopSource = ({ source }) => {
   const time = Number.isSafeInteger(observed) && observed >= 0 && observed <= 253402300799999
     ? formatDateTimeWithZone(new Date(observed)) : null;
   const fields = [
+    [__( 'Computer', 'pandatask' ), source.locator.client_name],
     [__( 'Application', 'pandatask' ), observation.application],
     [__( 'Window', 'pandatask' ), observation.window],
     [__( 'Document', 'pandatask' ), observation.document_title],

@@ -10,7 +10,7 @@ use Pandatask\Infrastructure\Persistence\DatabaseContext;
 
 final class DatabaseLifecycle {
 
-	private const DB_VERSION = '1.0.33';
+	private const DB_VERSION = '1.0.34';
 
     public static function activate() {
 		OAuthScopeSetting::install_default();

@@ -65,7 +65,7 @@ $references = $prefix . 'project_task_references';
 $assignments = $prefix . 'project_assignments';
 
 ph_assert( DatabaseLifecycle::verifySchema(), 'Activated schema invalid.' );
-ph_assert( '1.0.33' === get_option( 'pandat69_db_version' ), 'Activation version mismatch.' );
+ph_assert( '1.0.34' === get_option( 'pandat69_db_version' ), 'Activation version mismatch.' );
 
 // Simulate the old project table within this disposable database, then upgrade it.
 ph_assert( 1 === $wpdb->insert( $projects, array( 'board_name' => $board, 'name' => 'Legacy root' ), array( '%s', '%s' ) ), 'Legacy row fixture insert failed.' );
@@ -74,10 +74,10 @@ ph_assert( false !== $wpdb->query( "ALTER TABLE {$projects} DROP INDEX parent_pr
 update_option( 'pandat69_db_version', '1.0.26' );
 DatabaseLifecycle::updateDbCheck();
 ph_assert( DatabaseLifecycle::verifySchema(), 'Migration did not restore hierarchy schema.' );
-ph_assert( '1.0.33' === get_option( 'pandat69_db_version' ), 'Migration version mismatch.' );
+ph_assert( '1.0.34' === get_option( 'pandat69_db_version' ), 'Migration version mismatch.' );
 ph_assert( null === $wpdb->get_var( $wpdb->prepare( "SELECT parent_project_id FROM {$projects} WHERE id = %d", $legacy_id ) ), 'Legacy project was not preserved as a root.' );
 DatabaseLifecycle::updateDbCheck();
-ph_assert( DatabaseLifecycle::verifySchema() && '1.0.33' === get_option( 'pandat69_db_version' ), 'Repeated version check changed schema state.' );
+ph_assert( DatabaseLifecycle::verifySchema() && '1.0.34' === get_option( 'pandat69_db_version' ), 'Repeated version check changed schema state.' );
 
 wp_set_current_user( (int) $admin->ID );
 ph_assert_options( $path, 'POST' );
