@@ -94,8 +94,6 @@
       pressed = true;
       return;
     }
-    // Moving the toolbar is not the start of a selection.
-    forget();
     void api.startWidgetDrag().catch(() => undefined);
   }
 

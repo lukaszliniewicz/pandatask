@@ -326,14 +326,17 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
   });
 
-  it('forgets the hovered window as soon as the toolbar is dragged', async () => {
+  it('keeps the hovered window while the toolbar is dragged, so the pencil still finds the selection', async () => {
     const api = apiWith();
     await renderCapture(api);
     const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
     await fireEvent.pointerEnter(strip);
     await fireEvent.pointerDown(strip, { button: 0 });
-    expect(api.forgetSelectionSource).toHaveBeenCalledOnce();
     expect(api.startWidgetDrag).toHaveBeenCalledOnce();
+    // The compositor takes the pointer over and gives it back without a release.
+    await fireEvent.pointerLeave(strip, { buttons: 1 });
+    await fireEvent.pointerEnter(strip);
+    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
   });
 
   it('forgets the hovered window when a click cannot read the selection', async () => {

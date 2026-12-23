@@ -27,6 +27,8 @@
   could not be saved until Capture was started again.
 - Clicking the pencil while Capture's own panel has the keyboard opens the
   editor without adding text that was selected earlier somewhere else.
+- Dragging the toolbar, or opening and closing its screenshot choices, no
+  longer loses the selected text you were about to add.
 - Starting a voice note brings back a hidden toolbar, so that a live
   microphone is always visible.
 - Relicensed from MIT to GPL-3.0-or-later, so the desktop client shares

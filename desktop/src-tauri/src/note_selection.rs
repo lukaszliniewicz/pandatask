@@ -268,9 +268,14 @@ pub(crate) fn prime_source<R: Runtime>(app: &AppHandle<R>) {
     drop(previous);
 }
 
-/// The toolbar left, or a non-selection click ended the hover. Drop the
-/// remembered window so an older hover never names the next capture's app.
+/// The pointer left the toolbar. Drop the remembered window so an older hover
+/// never names the next capture's app. KWin gives the toolbar the focus when it
+/// is dragged or its camera is clicked: until that changes, no other window can
+/// have been used, and the remembered one is still where the text is selected.
 pub(crate) fn forget_source<R: Runtime>(app: &AppHandle<R>) {
+    if capture_windows::toolbar(app).is_ok_and(|toolbar| toolbar.is_focused().unwrap_or(false)) {
+        return;
+    }
     let Some(state) = app.try_state::<SourceAnchorState>() else {
         return;
     };
