@@ -47,11 +47,12 @@ A capture with `content_format` is stored as formatted text, in the Note and in
 a task's description. Bold, italic, links, bulleted and numbered lists, quotes,
 headings, rules and code follow CommonMark, with two differences: a single line
 break stays a line break, and web and email addresses become links by themselves.
-Everything else stays the text that was typed, including HTML, images, entities
-and indented lines. A link that is not to `http`, `https`, `mailto` or `tel`
-becomes its words followed by the address in brackets. Text that cannot be
-converted whole, for example because it holds link definitions, which CommonMark
-does not show, is stored as plain text: formatting never causes a refusal. The
+Everything else stays the text that was typed, including HTML, entities and
+indented lines. The address of an image becomes a link, after its `!`. A link
+that is not to `http`, `https`, `mailto` or `tel` becomes its words followed by
+the address in brackets. Text that cannot be converted whole, for example
+because it holds link definitions, which CommonMark does not show, is stored as
+plain text: formatting never causes a refusal. The
 source excerpt keeps `text` as it was typed. A task without a title is named
 after the first line of the converted text, without its signs.
 

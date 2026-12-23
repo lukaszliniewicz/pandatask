@@ -19,6 +19,9 @@ its `state` must be `expired` and its `manifest_json` null, because the previous
 manifest parser rejects those stored fields and cannot read the row. The desktop
 client keeps the original capture and does not change its request, so such a
 capture waits on the device and is accepted once the plugin is upgraded again.
+An accepted capture whose `manifest_json` is still there has not been cleaned up
+yet. Let the current version's daily maintenance finish it before the rollback,
+and leave its `state` alone.
 The previous version ignores the new nullable `task_id` and `destination`
 columns, and it will mark accepted text-task rows as `purged` during
 reconciliation, which removes no Note, task or media.

@@ -43,7 +43,7 @@ final class CaptureMarkdown {
 					'max_delimiters_per_line' => 1000,
 				)
 			);
-			$environment->addExtension( new CaptureMarkdownExtension() );
+			$environment->addExtension( new CaptureMarkdownExtension( $manifest['text'] ) );
 			$rendered = ( new MarkdownConverter( $environment ) )->convert( $manifest['text'] );
 		} catch ( Throwable ) {
 			return null;

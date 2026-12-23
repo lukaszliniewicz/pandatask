@@ -21,6 +21,7 @@ use League\CommonMark\Node as CoreNode;
 use League\CommonMark\Parser\Inline\NewlineParser;
 use League\CommonMark\Renderer as CoreRenderer;
 use League\Config\ConfigurationBuilderInterface;
+use UnexpectedValueException;
 
 require_once dirname( __DIR__, 3 ) . '/vendor/autoload.php';
 
@@ -29,6 +30,13 @@ require_once dirname( __DIR__, 3 ) . '/vendor/autoload.php';
  * entities and indented code are left as the characters the person wrote.
  */
 final class CaptureMarkdownExtension implements ConfigurableExtensionInterface {
+	/**
+	 * Construct.
+	 *
+	 * @param string $source The text as it was typed.
+	 */
+	public function __construct( private string $source ) {}
+
 	/**
 	 * Reuse the core options, which the list and link classes read.
 	 *
@@ -74,15 +82,16 @@ final class CaptureMarkdownExtension implements ConfigurableExtensionInterface {
 			->addRenderer( Node\Inline\Emphasis::class, new Renderer\Inline\EmphasisRenderer() )
 			->addRenderer( Node\Inline\Link::class, new Renderer\Inline\LinkRenderer() )
 			->addRenderer( Node\Inline\Strong::class, new Renderer\Inline\StrongRenderer() )
-			->addEventListener( DocumentParsedEvent::class, array( self::class, 'write_out_other_links' ) );
+			->addEventListener( DocumentParsedEvent::class, array( $this, 'write_out_other_links' ) );
 	}
 
 	/**
 	 * A link a note cannot hold, such as one to a local file, keeps its address as text.
 	 *
 	 * @param DocumentParsedEvent $event Parsed text.
+	 * @throws UnexpectedValueException When the address cannot be shown as it was typed.
 	 */
-	public static function write_out_other_links( DocumentParsedEvent $event ): void {
+	public function write_out_other_links( DocumentParsedEvent $event ): void {
 		$links = array();
 		foreach ( $event->getDocument()->iterator() as $node ) {
 			if ( $node instanceof Node\Inline\Link && 1 !== preg_match( '#^(?:https?://|mailto:|tel:)#i', $node->getUrl() ) ) {
@@ -93,6 +102,10 @@ final class CaptureMarkdownExtension implements ConfigurableExtensionInterface {
 			if ( 1 === preg_match( '#^www\.#i', $link->getUrl() ) ) {
 				$link->setUrl( 'https://' . $link->getUrl() );
 				continue;
+			}
+			// The parser decodes some addresses, and a link's title has no place here.
+			if ( ! str_contains( $this->source, '(' . $link->getUrl() . ')' ) ) {
+				throw new UnexpectedValueException( 'The address was typed differently.' );
 			}
 			if ( '' !== $link->getUrl() ) {
 				$link->insertAfter( new CoreNode\Inline\Text( ' (' . $link->getUrl() . ')' ) );

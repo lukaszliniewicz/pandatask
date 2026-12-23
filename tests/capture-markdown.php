@@ -37,6 +37,9 @@ foreach ( array(
 $same( null, CaptureMarkdown::html( array( 'text' => '**x**' ) ), 'Unmarked text is not converted.' );
 $same( null, $html( " \n" ), 'Blank text is not converted.' );
 $same( null, $html( "[todo]: call\n\n**x**" ), 'A link definition would vanish, so the text stays plain.' );
+foreach ( array( '[a](x&amp;y)', '[a](x\_y)', '[a](<local file.txt>)', '[a](file:///synthetic/a.odt "The plan")' ) as $typed ) {
+	$same( null, $html( $typed ), 'An address that would read differently leaves the text plain: ' . $typed );
+}
 
 $same( array( 'Buy milk', 'one', 'two & three' ), array_values( array_filter( array_map( 'trim', CaptureMarkdown::lines( (string) $html( "**Buy** milk\n- one\n- two & *three*" ) ) ) ) ), 'Lines hold the words only.' );
 
