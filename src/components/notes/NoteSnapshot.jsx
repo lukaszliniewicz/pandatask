@@ -9,8 +9,8 @@ import { interpolateTextParts } from '../../utils.js';
 
 const isDesktopCapture = (source) => source.namespace === 'pandatask-capture:v1';
 
-/** Words typed into Capture are the note itself. The method says that they were taken from somewhere else. */
-const quotation = (source) => isDesktopCapture(source) && !source.locator?.observation?.method ? '' : source.excerpt;
+/** Words typed or pasted into Capture are the note itself. Only a selection in another application is a quotation. */
+const quotation = (source) => !isDesktopCapture(source) || [ 'accessibility', 'primary' ].includes(source.locator?.observation?.method) ? source.excerpt : '';
 
 /** One complete presentation for current, historical and conflict snapshots. */
 const NoteSnapshot = ({ note, children, showAssets = true }) => {

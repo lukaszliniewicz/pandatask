@@ -121,7 +121,7 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 == Changelog ==
 
 = 1.9.15 =
-* A note from a desktop capture no longer shows its own text again under Sources. Text taken from another application is still quoted there.
+* A note from a desktop capture no longer shows its own text again under Sources. Text selected in another application is still quoted there.
 
 = 1.9.14 =
 * Desktop captures can carry formatted text: bold, italic, links, lists and quotes written as Markdown arrive formatted in the note or the task. Whatever cannot be converted is kept as it was typed, and captures without formatting are stored as before.
