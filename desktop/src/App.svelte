@@ -1932,7 +1932,7 @@
               maxlength="64"
               placeholder="As the system calls it"
             />
-            <small>Shown with each new capture in Pandatask, so you can tell your computers apart.</small>
+            <small>Sent with each new capture, so you can tell your computers apart in Pandatask.</small>
           </label>
         {:else}
           <p class="empty">Settings are unavailable.</p>

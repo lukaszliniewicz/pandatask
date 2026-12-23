@@ -168,7 +168,9 @@ main.expanded {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 0 2px 16px 0;
+  /* Room for a focus ring at the edges, which this box would cut off. */
+  margin: 0 -3px;
+  padding: 0 5px 16px 3px;
 }
 
 .window-bar {
@@ -403,6 +405,7 @@ textarea:focus { border-color: #b49ae9; }
 .resize-handle svg { width: 14px; height: 14px; }
 
 section { padding: 0 1px 9px; }
+.recent-panel { padding-top: 12px; }
 .recent-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 .recent-heading span, .empty { color: #858da2; font-size: 12px; }
