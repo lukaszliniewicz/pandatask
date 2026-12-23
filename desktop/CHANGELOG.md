@@ -8,6 +8,8 @@
   for a quote. The text box shows Markdown signs; Pandatask shows the result.
 - Shift+Enter goes on with a list or a quote while formatting is on. On an
   empty item it ends the list.
+- Ctrl+Z takes back typing and formatting in every text box, and Ctrl+Shift+Z or
+  Ctrl+Y brings it back. These keys did nothing before.
 - Formatting needs Pandatask 1.9.14. An older plugin gets the same text with
   its signs, and nothing waits.
 - The local database changes again, so 0.3.0 and earlier refuse to open it. The

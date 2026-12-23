@@ -1445,6 +1445,16 @@
     }
   }
 
+  /** WebKitGTK remembers typing but gives no keys to take it back. */
+  function undoTyping(event: KeyboardEvent) {
+    if (!(event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)) return;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && (key !== 'y' || event.shiftKey)) return;
+    event.preventDefault();
+    document.execCommand?.(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+  }
+
   function toggleFormatting() {
     draftFormatted = !draftFormatted;
     scheduleOrdinaryDraft();
@@ -1740,6 +1750,8 @@
     }
   }
 </script>
+
+<svelte:window onkeydown={undoTyping} />
 
 <main class="expanded" inert={lifecycleBusy || selectionBusy} aria-label="Pandatask Capture panel">
   <header class="window-bar" aria-label="Capture window controls" role="toolbar" tabindex="-1" onpointerdown={startWidgetDrag}>

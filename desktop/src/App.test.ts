@@ -984,6 +984,8 @@ describe('Capture capture surface', () => {
       await fireEvent.click(sheet, { clientX: 100, clientY: 100 });
       const words = await panel().findByRole('textbox', { name: 'Words on the picture' });
       await fireEvent.input(words, { target: { value: 'Not this one' } });
+      // Undo is for the words here, not for the marks on the picture.
+      await fireEvent.keyDown(words, { key: 'z', ctrlKey: true });
       await fireEvent.keyDown(words, { key: 'Enter' });
       expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
       await fireEvent.click(sheet, { clientX: 100, clientY: 200 });
@@ -1128,6 +1130,26 @@ describe('Capture capture surface', () => {
       await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
       await panelClosed();
       expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), '2 * 3 = 6', null, null, null, null);
+    });
+
+    it('takes back typing and formatting in every text box', async () => {
+      const execCommand = vi.fn();
+      Object.assign(document, { execCommand });
+      try {
+        await renderCapture(apiWith());
+        await openPanel();
+        for (const box of [editor(), panel().getByRole('textbox', { name: 'Title (optional)' })]) {
+          execCommand.mockClear();
+          for (const keys of [{ key: 'z' }, { key: 'Z', shiftKey: true }, { key: 'y' }]) await fireEvent.keyDown(box, { ...keys, ctrlKey: true });
+          await fireEvent.keyDown(box, { key: 'z' });
+          expect(execCommand.mock.calls).toEqual([['undo'], ['redo'], ['redo']]);
+        }
+        execCommand.mockClear();
+        await fireEvent.keyDown(toggle(), { key: 'z', ctrlKey: true });
+        expect(execCommand).not.toHaveBeenCalled();
+      } finally {
+        Reflect.deleteProperty(document, 'execCommand');
+      }
     });
 
     it('comes back with a protected draft', async () => {

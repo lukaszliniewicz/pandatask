@@ -181,6 +181,8 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
+    // In the words box the same keys have already taken back typing.
+    if (event.defaultPrevented) return;
     if (event.key.toLowerCase() === 'z' && (event.ctrlKey || event.metaKey) && !event.shiftKey) { event.preventDefault(); undo(); }
     else if (event.key === 'Escape' && stroke) { event.preventDefault(); release(false); }
   }

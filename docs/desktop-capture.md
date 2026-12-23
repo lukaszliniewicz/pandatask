@@ -53,6 +53,7 @@ any of them turns formatting on. The text box shows Markdown signs, such as
 list or a quote, and on an empty item ends it. With formatting off, signs are
 sent as ordinary characters. Pandatask formats captures since 1.9.14; an older
 plugin gets the same text with its signs. Annotations are always plain text.
+Ctrl+Z takes back typing and formatting, and Ctrl+Shift+Z brings it back.
 
 The **task button** on the toolbar works like the pencil: it adds highlighted
 text and opens the editor as a Task. If a note is already started there, it
