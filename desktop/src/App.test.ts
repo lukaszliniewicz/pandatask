@@ -941,7 +941,7 @@ describe('Capture capture surface', () => {
     it('puts the marked picture in the place of the plain one and keeps the draft', async () => {
       const api = withImage();
       await openEditor(api);
-      expect(api.setPanelMarkup).toHaveBeenLastCalledWith(true, 632, 550);
+      expect(api.setPanelMarkup).toHaveBeenLastCalledWith(true, 632, 554);
       await draw([20, 20], [200, 100]);
       expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
       await fireEvent.click(panel().getByRole('button', { name: 'Done' }));
@@ -1022,7 +1022,7 @@ describe('Capture capture surface', () => {
       await clickToolbar('Add a task');
       await waitFor(() => expect(panelWindow().hidden).toBe(false));
       expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
-      expect(api.setPanelMarkup).toHaveBeenLastCalledWith(true, 632, 550);
+      expect(api.setPanelMarkup).toHaveBeenLastCalledWith(true, 632, 554);
       expect(api.captureSelectionForNote).not.toHaveBeenCalled();
     });
 

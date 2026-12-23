@@ -79,7 +79,7 @@ export function averageBlocks(pixels: Uint8ClampedArray, { width, height }: Size
  * The native side keeps it within the screen. */
 export function markupPanelSize({ width, height }: Size, pixelRatio: number): Size {
   const ratio = pixelRatio > 0 ? pixelRatio : 1;
-  return { width: Math.max(560, Math.ceil(width / ratio) + 32), height: Math.max(420, Math.ceil(height / ratio) + 150) };
+  return { width: Math.max(560, Math.ceil(width / ratio) + 32), height: Math.max(420, Math.ceil(height / ratio) + 154) };
 }
 
 function blur(pen: Pen, area: Area) {

@@ -47,8 +47,8 @@ describe('marks on a screenshot', () => {
   });
 
   it('asks for a panel that shows the picture at its own size', () => {
-    expect(markupPanelSize({ width: 1600, height: 1000 }, 2)).toEqual({ width: 832, height: 650 });
+    expect(markupPanelSize({ width: 1600, height: 1000 }, 2)).toEqual({ width: 832, height: 654 });
     expect(markupPanelSize({ width: 80, height: 40 }, 1)).toEqual({ width: 560, height: 420 });
-    expect(markupPanelSize(picture, 0)).toEqual({ width: 1232, height: 950 });
+    expect(markupPanelSize(picture, 0)).toEqual({ width: 1232, height: 954 });
   });
 });
