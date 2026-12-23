@@ -2241,6 +2241,106 @@ fn unsupported_title_or_task_waits_an_hour_and_leaves_after_upgrade() {
 }
 
 #[test]
+fn frozen_client_name_requires_capability_and_resumes_unchanged_after_upgrade() {
+    let updated = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&updated);
+    let server = Server::start(6, move |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            let mut capabilities = caps_with_capture_features(7);
+            if !flag.load(Ordering::SeqCst) {
+                capabilities["capture_client_names"] = serde_json::json!(false);
+            }
+            return reply(200, capabilities);
+        }
+        if r.method == "GET" {
+            return reply(404, serde_json::json!({"code": "not_found"}));
+        }
+        let manifest: Manifest = serde_json::from_slice(&r.body).unwrap();
+        assert_eq!(manifest.client_name.as_deref(), Some("Synthetic laptop"));
+        reply(
+            200,
+            serde_json::json!({
+                "protocol_version":1,
+                "capture_id":manifest.capture_id,
+                "request_digest":format!("{:x}",Sha256::digest(&r.body)),
+                "state":"committed","note_id":68,"note_version":1,
+                "missing_chunks":[],"replayed":false
+            }),
+        )
+    });
+    let (_dir, driver, profile) = setup(&server.root);
+    driver
+        .spool
+        .lock()
+        .unwrap()
+        .set_client_name(Some("Synthetic laptop".into()))
+        .unwrap();
+    let id = driver
+        .spool
+        .lock()
+        .unwrap()
+        .save_text_capture("Synthetic frozen named capture")
+        .unwrap()
+        .capture_id;
+    let pending = {
+        let spool = driver.spool.lock().unwrap();
+        PendingCaptureDelivery {
+            destination: spool.destination_for_capture(&id).unwrap(),
+            profile: profile.clone(),
+            capture: spool.get_capture(&id).unwrap(),
+            manifest: None,
+            parent_capture_id: None,
+            parent_receipt: None,
+        }
+    };
+    let bytes = serde_json::to_vec(&driver.build_manifest(&pending).unwrap()).unwrap();
+    let digest = driver
+        .spool
+        .lock()
+        .unwrap()
+        .freeze_capture_request(&id, &profile.profile_id, &bytes)
+        .unwrap();
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    {
+        let spool = driver.spool.lock().unwrap();
+        let destination = spool.destination_for_capture(&id).unwrap();
+        assert_eq!(destination.state, "queued");
+        assert_eq!(destination.error_code.as_deref(), Some("upgrade_required"));
+        assert_eq!(destination.request_digest.as_deref(), Some(digest.as_str()));
+        assert!(destination.next_retry_at_ms.is_some());
+    }
+    updated.store(true, Ordering::SeqCst);
+    driver
+        .spool
+        .lock()
+        .unwrap()
+        .retry_capture_delivery()
+        .unwrap();
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    let spool = driver.spool.lock().unwrap();
+    let destination = spool.destination_for_capture(&id).unwrap();
+    assert_eq!(destination.state, "accepted");
+    assert_eq!(destination.note_id, Some(68));
+    assert_eq!(destination.request_digest.as_deref(), Some(digest.as_str()));
+    drop(spool);
+    let requests = server.finish();
+    assert_eq!(requests.len(), 6);
+    let posts: Vec<_> = requests
+        .iter()
+        .filter(|request| request.method == "POST")
+        .collect();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(posts[0].body, bytes);
+}
+
+#[test]
 fn task_kind_capability_checks_the_made_kind_and_client_name_is_omitted_not_blocking() {
     for (fixture, kinds) in [
         (

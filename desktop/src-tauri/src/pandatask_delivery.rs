@@ -563,6 +563,7 @@ struct SourceFeatures {
     primary: bool,
     title: bool,
     task_kind: Option<String>,
+    client_name: bool,
 }
 
 impl SourceFeatures {
@@ -572,6 +573,7 @@ impl SourceFeatures {
             primary: observation.is_some_and(|o| o.method == "primary"),
             title: false,
             task_kind: None,
+            client_name: false,
         }
     }
 }
@@ -585,6 +587,8 @@ fn verify_source_features(caps: &Value, required: SourceFeatures) -> DeliveryRes
                 != Some(MAX_QUOTED_MANIFEST as u64)))
         || (required.primary && caps.get("primary_context").and_then(Value::as_bool) != Some(true))
         || (required.title && caps.get("capture_titles").and_then(Value::as_bool) != Some(true))
+        || (required.client_name
+            && caps.get("capture_client_names").and_then(Value::as_bool) != Some(true))
     {
         return Err(DeliveryError::new("upgrade_required"));
     }
@@ -1306,6 +1310,9 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
         };
         required.title = title_required;
         required.task_kind = task_required.then_some(kind);
+        required.client_name = frozen
+            .as_ref()
+            .is_some_and(|manifest| manifest.client_name.is_some());
         let verified = verify_actor(
             client,
             &root,
