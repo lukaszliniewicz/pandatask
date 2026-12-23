@@ -513,7 +513,7 @@ namespace Pandatask\Application\Task {
 					if ( is_wp_error( $result ) ) {
 						$current_notes = \CaptureTasksHarness::$notes;
 						\CaptureTasksHarness::restore( $snapshot );
-						if ( in_array( $result->get_error_code(), array( 'pandatask_note_conflict', 'pandatask_capture_note_missing' ), true ) ) {
+						if ( in_array( $result->get_error_code(), array( 'pandatask_note_conflict', 'pandatask_capture_note_missing', 'pandatask_capture_note_full' ), true ) ) {
 							\CaptureTasksHarness::$notes = $current_notes;
 						}
 						return $result;
@@ -1018,6 +1018,23 @@ namespace {
 	$same( 10, $gone_row['note_id'], 'Ledger keeps gone note ID.' );
 	$same( 1, $gone_row['note_version'], 'Ledger keeps last known gone note version.' );
 	$same( $gone_receipt['task_id'], $gone_row['task_id'], 'Ledger keeps unlinked task ID.' );
+
+	// A Note that already has every link it may have keeps them, and the task still opens its page.
+	foreach ( array( 99 => 100, 100 => 100 ) as $before => $after ) {
+		CaptureTasksHarness::reset();
+		$service = $make();
+		$full_manifest = $manifest( array( 'kind' => 'screenshot', 'text' => '', 'title' => 'Task for full note', 'destination' => 'task', 'assets' => array( $descriptor( $png ) ) ) );
+		$submit( $service, $full_manifest );
+		$chunk( $service, $full_manifest, $png );
+		\CaptureTasksHarness::$fail_next_task = new WP_Error( 'pandatask_create_failed', 'The task could not be created.', array( 'status' => 500 ) );
+		$check( is_wp_error( $service->commit( $full_manifest['capture_id'], 7 ) ), 'Full note fixture saved its note first.' );
+		\CaptureTasksHarness::$note_references[10] = array_fill( 0, $before, array( 'target_type' => 'task', 'target_id' => 1, 'relation_type' => 'related', 'created_by' => 7 ) );
+		$full_receipt = $service->commit( $full_manifest['capture_id'], 7 );
+		$check( is_array( $full_receipt ) && 'committed' === $full_receipt['state'] && 10 === $full_receipt['note_id'] && is_int( $full_receipt['task_id'] ), "Task commits for a note with $before links." );
+		$same( $after, count( \CaptureTasksHarness::$note_references[10] ), "A note with $before links ends with $after." );
+		$check( is_string( \CaptureTasksHarness::$tasks[ $full_receipt['task_id'] ]['capture_url'] ), "The task still opens a note with $before links." );
+		$same( 1, count( \CaptureTasksHarness::$tasks ), 'One task is made.' );
+	}
 
 	// Expiry of a half-finished row keeps the note and resumes the task on resubmission.
 	CaptureTasksHarness::reset();

@@ -736,6 +736,10 @@ final class CaptureIngestService {
 			}
 			return $this->commit_unlinked_task( $row, $manifest, $actor, $note_id, $replayed, $last_version );
 		}
+		if ( is_wp_error( $result ) && 'pandatask_capture_note_full' === $result->get_error_code() ) {
+			$url = TaskBoardUrlResolver::resolve_note( (string) $note['board_name'], $note_id );
+			return $this->commit_unlinked_task( $row, $manifest, $actor, $note_id, $replayed, (int) $note['version'], is_string( $url ) ? $url : null );
+		}
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -779,6 +783,13 @@ final class CaptureIngestService {
 								)
 							);
 						}
+						$references = $this->notes->references( $note_id );
+						if ( NoteRepository::query_failed() ) {
+							return NoteRepository::storage_error();
+						}
+						if ( count( array_filter( $references, static fn( array $ref ): bool => 'related' === $ref['relation_type'] ) ) >= 100 ) {
+							return new WP_Error( 'pandatask_capture_note_full', __( 'The note cannot take another link.', 'pandatask' ), array( 'status' => 409 ) );
+						}
 						if ( ! $this->notes->add_reference( $note_id, 'task', $task_id, 'related', $actor ) || ! $this->notes->update_note( $note_id, array(), $actor ) || ! $this->notes->record_revision( $note_id, $actor, 'user', 'task_created' ) || ! $this->actions->insert( $note_id, $actor, 'desktop:' . $manifest['capture_id'], $row['request_digest'], $task_id ) ) {
 							return NoteRepository::storage_error();
 						}
@@ -801,23 +812,24 @@ final class CaptureIngestService {
 	}
 
 	/**
-	 * Accept a task when its Note is in the bin or gone, without linking it.
+	 * Accept a task whose Note is in the bin, gone, or full of links, without linking it.
 	 *
-	 * @param array $row Row.
-	 * @param array $manifest Manifest.
-	 * @param int   $actor Actor.
-	 * @param int   $note_id Recorded Note ID.
-	 * @param bool  $replayed Replay marker.
-	 * @param int   $last_version Last known Note version.
+	 * @param array       $row          Row.
+	 * @param array       $manifest     Manifest.
+	 * @param int         $actor        Actor.
+	 * @param int         $note_id      Recorded Note ID.
+	 * @param bool        $replayed     Replay marker.
+	 * @param int         $last_version Last known Note version.
+	 * @param string|null $url          Page of a Note that can still be opened.
 	 * @return array|WP_Error Receipt.
 	 */
-	private function commit_unlinked_task( array &$row, array $manifest, int $actor, int $note_id, bool $replayed, int $last_version ): array|WP_Error {
+	private function commit_unlinked_task( array &$row, array $manifest, int $actor, int $note_id, bool $replayed, int $last_version, ?string $url = null ): array|WP_Error {
 		$result = $this->writer->with_graph_locks(
-			function () use ( &$row, $manifest, $actor, $note_id, $last_version ): array|WP_Error {
+			function () use ( &$row, $manifest, $actor, $note_id, $last_version, $url ): array|WP_Error {
 				$task_id = $this->create_inbox_task(
 					$manifest,
 					$actor,
-					null,
+					$url,
 					function ( int $task_id ) use ( &$row, $note_id, $last_version ): bool {
 						$row = $this->ledger->update(
 							$row,

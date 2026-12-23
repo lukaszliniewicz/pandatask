@@ -17,10 +17,11 @@ Before rolling back to the previous plugin version, expire every pending capture
 that uses `title`, `destination` or `client_name`: in the `capture_ingest` table
 its `state` must be `expired` and its `manifest_json` null, because the previous
 manifest parser rejects those stored fields and cannot read the row. The desktop
-client keeps the original capture and submits it again after a rollback or
-upgrade. The previous version ignores the new nullable `task_id` and
-`destination` columns, and it will mark accepted text-task rows as `purged`
-during reconciliation, which removes no Note, task or media.
+client keeps the original capture and does not change its request, so such a
+capture waits on the device and is accepted once the plugin is upgraded again.
+The previous version ignores the new nullable `task_id` and `destination`
+columns, and it will mark accepted text-task rows as `purged` during
+reconciliation, which removes no Note, task or media.
 
 ## Capture and connection
 
