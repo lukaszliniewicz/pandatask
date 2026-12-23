@@ -283,6 +283,12 @@ main.expanded {
 
 .composer { display: flex; flex-direction: column; flex: 1 0 114px; min-height: 0; gap: 7px; }
 .composer textarea { flex: 1 1 auto; height: auto; }
+.composer-tools > .format-toggle[aria-pressed="true"] { color: #1a1523; background: #cbb8f3; }
+.formatting { display: flex; flex: 0 0 auto; gap: 2px; }
+.formatting button { display: grid; place-items: center; width: 30px; height: 26px; border: 0; border-radius: 6px; padding: 0; color: #c9bfd8; background: transparent; cursor: pointer; }
+.formatting button:hover { color: #fff; background: rgb(255 255 255 / 8%); }
+.formatting button:disabled { opacity: .56; cursor: progress; }
+.formatting svg { width: 17px; height: 17px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; }
 .composer-tools { position: relative; display: flex; align-items: center; gap: 5px; }
 .composer-tools > .toolbar-button { width: 34px; height: 34px; border: 1px solid #4d445c; }
@@ -505,6 +511,11 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 
 .capture-form:has(.draft-attachment) { min-height: 322px; flex-basis: 322px; }
 .composer:has(.draft-attachment) { flex-basis: 160px; }
+/* The formatting row takes its height from the panel, never from the editor. */
+.capture-form:has(.formatting) { min-height: 285px; flex-basis: 285px; }
+.composer:has(.formatting) { flex-basis: 147px; }
+.capture-form:has(.formatting):has(.draft-attachment) { min-height: 355px; flex-basis: 355px; }
+.composer:has(.formatting):has(.draft-attachment) { flex-basis: 193px; }
 
 .markup { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 0 14px; }
 .markup-tools, .markup-end { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }

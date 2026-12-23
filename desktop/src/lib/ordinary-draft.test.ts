@@ -7,9 +7,9 @@ function fixture() {
   const accepted = new Map<string, CaptureReceipt>();
   const api = {
     loadOrdinaryDraft: vi.fn(async () => structuredClone(record)),
-    updateOrdinaryDraft: vi.fn(async (id, revision, text, pasteHint, title = null, destination = null) => {
+    updateOrdinaryDraft: vi.fn(async (id, revision, text, pasteHint, title = null, destination = null, contentFormat = null) => {
       if (id !== record.draftId || revision !== record.revision) throw new Error('CAS');
-      record = { ...record, revision: revision + 1, text, pasteHint, title, destination };
+      record = { ...record, revision: revision + 1, text, pasteHint, title, destination, contentFormat };
       return structuredClone(record);
     }),
     commitOrdinaryDraft: vi.fn(async (id, revision) => {
@@ -25,7 +25,7 @@ function fixture() {
   return { api, accepted, reconciled, controller: new ProtectedDraft(api, reconciled), current: () => structuredClone(record) };
 }
 
-const words = (text: string, more: Partial<DraftEdit> = {}): DraftEdit => ({ text, pasteHint: null, title: null, destination: null, ...more });
+const words = (text: string, more: Partial<DraftEdit> = {}): DraftEdit => ({ text, pasteHint: null, title: null, destination: null, contentFormat: null, ...more });
 
 describe('protected draft serialization', () => {
   it('serializes a selection import after protection and uses its returned revision', async () => {
@@ -101,10 +101,19 @@ describe('protected draft serialization', () => {
     f.api.commitOrdinaryDraft.mockImplementationOnce(async (...args) => { await commit(...args); throw new Error('lost reply'); });
     const task = words('', { title: 'Call the printer', destination: 'task' });
     await expect(f.controller.commit(task)).rejects.toThrow('lost reply');
-    expect(f.api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), 0, 'Call the printer', null, null, 'task');
+    expect(f.api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), 0, 'Call the printer', null, null, 'task', null);
     await f.controller.commit(task);
     expect(f.accepted.size).toBe(1);
     expect(f.reconciled).toHaveBeenCalledWith(expect.anything(), task);
+  });
+
+  it('protects the choice of formatting, and never reads a name as Markdown', async () => {
+    const f = fixture();
+    await f.controller.protect(words('**Chairs**', { contentFormat: 'markdown' }));
+    await f.controller.protect(words('**Chairs**'));
+    expect(f.current()).toMatchObject({ revision: 2, text: '**Chairs**', contentFormat: null });
+    await f.controller.commit(words('', { title: '*Chairs*', destination: 'task', contentFormat: 'markdown' }));
+    expect(f.api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), 2, '*Chairs*', null, null, 'task', null);
   });
 
   it('keeps the title of a draft that only has a screenshot', async () => {
@@ -112,6 +121,6 @@ describe('protected draft serialization', () => {
     f.api.loadOrdinaryDraft.mockResolvedValueOnce({ ...f.current(), screenshot: { captureId: 'x' } } as unknown as OrdinaryDraft);
     f.api.updateOrdinaryDraft.mockImplementationOnce(async (id, revision, text, pasteHint, title = null, destination = null) => ({ draftId: id, revision: revision + 1, text, pasteHint, title, destination }));
     await f.controller.protect(words('', { title: 'Broken page', destination: 'task' }));
-    expect(f.api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), 0, '', null, 'Broken page', 'task');
+    expect(f.api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), 0, '', null, 'Broken page', 'task', null);
   });
 });

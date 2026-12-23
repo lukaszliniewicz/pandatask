@@ -1,4 +1,4 @@
-import type { CaptureApi, CaptureDestinationKind, CaptureReceipt, OrdinaryDraft, PasteHint, SelectionDraftResult } from './types';
+import type { CaptureApi, CaptureDestinationKind, CaptureReceipt, CaptureTextFormat, OrdinaryDraft, PasteHint, SelectionDraftResult } from './types';
 
 type DraftApi = Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft'>;
 type PendingCommit = { draft: OrdinaryDraft; edit: DraftEdit };
@@ -9,24 +9,26 @@ export interface DraftEdit {
   pasteHint: PasteHint | null;
   title: string | null;
   destination: CaptureDestinationKind | null;
+  contentFormat: CaptureTextFormat | null;
 }
 
 /** The same words for the same place, whatever hint came with a paste. */
 export function sameContent(a: DraftEdit, b: DraftEdit): boolean {
-  return a.text === b.text && a.title === b.title && a.destination === b.destination;
+  return a.text === b.text && a.title === b.title && a.destination === b.destination && a.contentFormat === b.contentFormat;
 }
 
 /** Text is what a capture needs. When only the title field was filled in, its
- * words go as the text, and Pandatask names the note or task after them. */
+ * words go as the text, and Pandatask names the note or task after them. A title
+ * is never Markdown. */
 function nameAsText(edit: DraftEdit, draft: OrdinaryDraft): DraftEdit {
   return edit.title && !edit.text.trim() && !draft.screenshot
-    ? { ...edit, text: edit.title, title: null, pasteHint: null }
+    ? { ...edit, text: edit.title, title: null, pasteHint: null, contentFormat: null }
     : edit;
 }
 
 function holds(draft: OrdinaryDraft, edit: DraftEdit): boolean {
   return draft.text === edit.text && (draft.title ?? null) === edit.title && (draft.destination ?? null) === edit.destination
-    && JSON.stringify(draft.pasteHint) === JSON.stringify(edit.pasteHint);
+    && (draft.contentFormat ?? null) === edit.contentFormat && JSON.stringify(draft.pasteHint) === JSON.stringify(edit.pasteHint);
 }
 
 /** Serializes native writes. A lost local commit response is replayed by its
@@ -109,7 +111,7 @@ export class ProtectedDraft {
     if (holds(draft, edit)) return draft;
     let saved: OrdinaryDraft;
     try {
-      saved = await this.api.updateOrdinaryDraft(draft.draftId, draft.revision, edit.text, edit.pasteHint, edit.title, edit.destination);
+      saved = await this.api.updateOrdinaryDraft(draft.draftId, draft.revision, edit.text, edit.pasteHint, edit.title, edit.destination, edit.contentFormat);
     } catch (error) {
       // A SQLite write can commit before its local IPC response is lost.
       const actual = await this.api.loadOrdinaryDraft();
