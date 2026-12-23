@@ -366,6 +366,8 @@ fn start(
         include_str!("kwin_source.js").replace("__PANDATASK_SOURCE_INTERFACE__", INTERFACE);
     output.write_all(script.as_bytes()).map_err(|_| Failed)?;
     drop(output);
+    // KWin may hold the script even if its answer comes too late.
+    flight.loaded = true;
     let reply = call(
         &flight.bus,
         "org.kde.KWin",
@@ -379,7 +381,6 @@ fn start(
     if id < 0 {
         return Err(Failed);
     }
-    flight.loaded = true;
     call(
         &flight.bus,
         "org.kde.KWin",

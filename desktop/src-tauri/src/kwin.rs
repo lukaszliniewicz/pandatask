@@ -20,6 +20,11 @@ static SUSPENDED: AtomicBool = AtomicBool::new(false);
 static SOURCE_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// `run` returns before KWin has evaluated the script; it needs this long.
 const SCRIPT_TURN: Duration = Duration::from_millis(80);
+/// A busy desktop can miss the 250 ms call limit now and then. Ask again a few
+/// times, and then leave KWin alone for a while, so that a broken one does not
+/// hold up GTK's main thread with every click.
+const ATTEMPTS: u8 = 4;
+const REST: Duration = Duration::from_secs(60);
 
 /// KWin allocates script IDs from its current script count. Keep our source
 /// query and own-window policy mutually exclusive; out-of-order removal can
@@ -64,7 +69,8 @@ struct Policy {
     /// The toolbar is being shown again and belongs in `toolbar_place`.
     toolbar_returns: bool,
     above: bool,
-    unavailable: bool,
+    failures: u8,
+    resting_until: Option<Instant>,
     flight: Option<Flight>,
 }
 
@@ -76,6 +82,26 @@ struct Flight {
 }
 
 impl Policy {
+    /// Whether to ask again now.
+    fn failed(&mut self, now: Instant) -> bool {
+        self.failures += 1;
+        if self.failures < ATTEMPTS {
+            return true;
+        }
+        self.failures = 0;
+        self.resting_until = Some(now + REST);
+        false
+    }
+
+    fn answered(&mut self) {
+        self.failures = 0;
+        self.resting_until = None;
+    }
+
+    fn resting(&self, now: Instant) -> bool {
+        self.resting_until.is_some_and(|until| now < until)
+    }
+
     fn of(&mut self, label: &'static str) -> &mut Request {
         if label == PANEL {
             &mut self.panel
@@ -97,7 +123,7 @@ thread_local! {
     static POLICY: RefCell<Policy> = const { RefCell::new(Policy {
         toolbar: Request { pending: None, beside_toolbar: false },
         panel: Request { pending: None, beside_toolbar: false },
-        toolbar_place: None, toolbar_returns: false, above: true, unavailable: false, flight: None,
+        toolbar_place: None, toolbar_returns: false, above: true, failures: 0, resting_until: None, flight: None,
     }) };
 }
 
@@ -142,13 +168,13 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
     }
     let label = label_of(window);
     cancel_script(label);
-    let unavailable = POLICY.with_borrow_mut(|policy| {
+    let resting = POLICY.with_borrow_mut(|policy| {
         if let Some(above) = above {
             policy.above = above;
         }
-        policy.unavailable
+        policy.resting(Instant::now())
     });
-    if unavailable || SUSPENDED.load(Ordering::Acquire) {
+    if resting || SUSPENDED.load(Ordering::Acquire) {
         return;
     }
     let window = window.clone();
@@ -204,6 +230,7 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
         };
         if let Ok(flight) = apply(&script) {
             POLICY.with_borrow_mut(|policy| {
+                policy.answered();
                 policy.of(label).beside_toolbar = false;
                 if label == TOOLBAR {
                     policy.toolbar_returns = false;
@@ -227,9 +254,12 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
         } else {
             // Optional compositor support must not block capture or generate
             // repeated D-Bus timeout loops. Ordinary GTK/paste remains usable.
+            let again = POLICY.with_borrow_mut(|policy| policy.failed(Instant::now()));
             #[cfg(feature = "native-fixture")]
-            eprintln!("[fixture] compositor policy unavailable");
-            POLICY.with_borrow_mut(|policy| policy.unavailable = true);
+            eprintln!("[fixture] compositor policy failed; asking again: {again}");
+            if again {
+                request(&window, Some(above), activate);
+            }
         }
     });
     POLICY.with_borrow_mut(|policy| policy.of(label).pending = Some(timer));
@@ -349,6 +379,13 @@ fn apply(script: &Script) -> Result<InFlight, ()> {
         use glib::variant::ToVariant;
         let name = format!("pandatask-capture-{}", uuid::Uuid::now_v7());
         let args = (file.to_str().ok_or(())?, name.as_str()).to_variant();
+        // From here on KWin may hold the script even if its answer is late, so
+        // whatever happens next also unloads it.
+        let flight = InFlight {
+            bus: bus.clone(),
+            name,
+            root: root.clone(),
+        };
         let reply = call(
             "/Scripting",
             "org.kde.kwin.Scripting",
@@ -359,11 +396,6 @@ fn apply(script: &Script) -> Result<InFlight, ()> {
         if id < 0 {
             return Err(());
         }
-        let flight = InFlight {
-            bus: bus.clone(),
-            name,
-            root: root.clone(),
-        };
         if !SUSPENDED.load(Ordering::Acquire) {
             call(
                 &format!("/Scripting/Script{id}"),
@@ -384,6 +416,33 @@ fn apply(script: &Script) -> Result<InFlight, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slow_answer_is_asked_again_and_a_broken_compositor_is_left_alone_for_a_while() {
+        let mut policy = Policy {
+            toolbar: Request::default(),
+            panel: Request::default(),
+            toolbar_place: None,
+            toolbar_returns: false,
+            above: true,
+            failures: 0,
+            resting_until: None,
+            flight: None,
+        };
+        let now = Instant::now();
+        for _ in 1..ATTEMPTS {
+            assert!(policy.failed(now));
+        }
+        policy.answered();
+        for _ in 1..ATTEMPTS {
+            assert!(policy.failed(now));
+            assert!(!policy.resting(now));
+        }
+        assert!(!policy.failed(now));
+        assert!(policy.resting(now));
+        assert!(!policy.resting(now + REST));
+        assert!(policy.failed(now + REST));
+    }
 
     #[test]
     fn compositor_adapter_is_scoped_to_kde_wayland_sessions() {
