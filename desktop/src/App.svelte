@@ -41,6 +41,7 @@
     if (!saving && draft === submittedText) {
       draft = '';
       draftSelectionSource = null;
+      draftSelectionSourceUnknown = false;
       draftScreenshot = null;
       pendingPasteHint = null;
       feedbackKind = 'saved';
@@ -111,8 +112,14 @@
   let screenshotBusy = $state(false);
   let selectionBusy = $state(false);
   let draftSelectionSource = $state<{label: string; location?: string; unverified: boolean} | null>(null);
+  let draftSelectionSourceUnknown = $state(false);
   let draftScreenshot = $state<OrdinaryDraft['screenshot']>(null);
   let screenshotState = $state<'idle' | 'error'>('idle');
+  let toolbarSourcePrimed = false;
+  let toolbarPointerPressed = false;
+  let toolbarLeavePending = false;
+  let toolbarSelectionClaimed = false;
+  let leaveForgetTimer: number | undefined;
   let snapMenu = $state(false);
   let screenshotActions = $state<HTMLDivElement>();
   let screenshotTrigger: HTMLButtonElement | null = null;
@@ -588,15 +595,73 @@
     draftSelectionSource = source ? { label: label || 'application selection', location: source.url ?? source.fileLocator, unverified: source.confidence === 'low' } : null;
   }
 
+  function clearLeaveForgetTimer() {
+    if (leaveForgetTimer !== undefined) {
+      window.clearTimeout(leaveForgetTimer);
+      leaveForgetTimer = undefined;
+    }
+  }
+
+  function forgetToolbarSource() {
+    toolbarSourcePrimed = false;
+    void api.forgetSelectionSource().catch(() => undefined);
+  }
+
+  function primeToolbarSource() {
+    toolbarSourcePrimed = true;
+    void api.primeSelectionSource().catch(() => undefined);
+  }
+
+  function startToolbarPointerPress(event: PointerEvent) {
+    if (event.button === 0) toolbarPointerPressed = true;
+    startWidgetDrag(event);
+  }
+
+  function leaveToolbar(event: PointerEvent) {
+    if (toolbarPointerPressed || selectionBusy || event.buttons !== 0) {
+      toolbarLeavePending = true;
+      return;
+    }
+    clearLeaveForgetTimer();
+    toolbarLeavePending = false;
+    forgetToolbarSource();
+  }
+
+  function releaseToolbarPointer() {
+    if (!toolbarPointerPressed && !toolbarLeavePending) return;
+    toolbarPointerPressed = false;
+    if (!toolbarLeavePending && !toolbarSourcePrimed) return;
+    clearLeaveForgetTimer();
+    // A click raised by this release takes the remembered reference first;
+    // this fallback forgets a press that ended without a selection click.
+    leaveForgetTimer = window.setTimeout(() => {
+      leaveForgetTimer = undefined;
+      if (toolbarSelectionClaimed || selectionBusy) return;
+      if (!toolbarLeavePending && !toolbarSourcePrimed) return;
+      toolbarLeavePending = false;
+      forgetToolbarSource();
+    }, 0);
+  }
+
   async function openNoteForReview(requestId?: string) {
     if (selectionBusy || saving || resizingWidget || screenshotBusy || lifecycleBusy || !draftReady) return;
+    if (!requestId) {
+      toolbarSelectionClaimed = true;
+      toolbarPointerPressed = false;
+      toolbarLeavePending = false;
+      clearLeaveForgetTimer();
+    }
     selectionBusy = true;
+    let selectionCommandStarted = false;
     try {
       if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
       if (snapMenu && !(await setSnapMenu(false, false))) return;
-      const result = await protectedDraft.importSelection((id, revision) => requestId
-        ? api.captureSelectionForNote(id, revision, requestId)
-        : api.captureSelectionForNote(id, revision));
+      const result = await protectedDraft.importSelection((id, revision) => {
+        selectionCommandStarted = true;
+        return requestId
+          ? api.captureSelectionForNote(id, revision, requestId)
+          : api.captureSelectionForNote(id, revision);
+      });
       if (result.status === 'imported') {
         const alreadyPresent = result.draft.text === draft;
         draft = result.draft.text;
@@ -604,6 +669,7 @@
         pendingPasteHint = result.draft.pasteHint;
         draftProtection = 'saved';
         rememberDraftSource(result.draft);
+        draftSelectionSourceUnknown = result.sourceUnknown;
         feedbackKind = 'idle';
         feedback = alreadyPresent ? 'This selection is already in your draft. Review it, then save.' : result.primary
           ? 'Linux primary selection added. Review it before saving; its source cannot be verified.'
@@ -625,6 +691,10 @@
       feedback = 'Couldn’t add selected text safely. Your draft is kept; retry or paste into the editor.';
     } finally {
       selectionBusy = false;
+      if (toolbarLeavePending) {
+        toolbarLeavePending = false;
+        if (!selectionCommandStarted) forgetToolbarSource();
+      }
       await setWidgetExpanded(true, 'Couldn’t open the note; your draft is kept.');
     }
   }
@@ -896,6 +966,7 @@
       draftProtection = 'saved';
       draftScreenshot = null;
       draftSelectionSource = null;
+      draftSelectionSourceUnknown = false;
       void refreshDeliveryStatus();
       receipts = [receipt, ...receipts.filter((item) => item.captureId !== receipt.captureId)].slice(0, 20);
       feedbackKind = 'saved';
@@ -1290,7 +1361,10 @@
     const value = event.currentTarget instanceof HTMLTextAreaElement
       ? event.currentTarget.value
       : draft;
-    if (!value) draftSelectionSource = null;
+    if (!value) {
+      draftSelectionSource = null;
+      draftSelectionSourceUnknown = false;
+    }
     const candidate = pendingPasteCandidate;
     pendingPasteCandidate = null;
     if (candidate && value === candidate.expectedDraft) {
@@ -1493,7 +1567,7 @@
   }
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} onpointerdown={dismissSnapMenu} onblur={() => { if (snapMenu) void setSnapMenu(false, false); }} />
+<svelte:window onkeydown={handleWindowKeydown} onpointerdown={dismissSnapMenu} onpointerup={releaseToolbarPointer} onpointercancel={releaseToolbarPointer} onblur={() => { if (snapMenu) void setSnapMenu(false, false); }} />
 
 {#snippet snapActions()}
   <div id="screenshot-actions" class="snap-menu" role="toolbar" aria-label="Screenshot actions" tabindex="-1" bind:this={screenshotActions} onkeydown={handleSnapMenuKeydown} onfocusout={dismissSnapMenu}>
@@ -1514,7 +1588,7 @@
 
 <main class:expanded inert={lifecycleBusy || selectionBusy} aria-label="Pandatask Capture widget">
   {#if !expanded}
-    <div class="toolbar" aria-label="Capture toolbar" role="toolbar" onpointerenter={() => void api.primeSelectionSource().catch(() => undefined)} tabindex="-1" onpointerdown={startWidgetDrag}>
+    <div class="toolbar" aria-label="Capture toolbar" role="toolbar" onpointerenter={primeToolbarSource} onpointerleave={leaveToolbar} tabindex="-1" onpointerdown={startToolbarPointerPress} onpointerup={releaseToolbarPointer}>
       <div class="toolbar-start">
         <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void openSettingsFromToolbar()}
           disabled={saving || resizingWidget || selectionBusy || screenshotBusy || audioDecisionPending() || !draftReady}
@@ -1726,6 +1800,9 @@
         {#if draftSelectionSource.location}
           <p class="capture-selection-location" aria-label="Selection source URL or document">{draftSelectionSource.location}</p>
         {/if}
+      {/if}
+      {#if draftSelectionSourceUnknown}
+        <p class="capture-selection-hint" role="status">Couldn't tell which app this came from.</p>
       {/if}
       <p class="draft-status" role="status" aria-label="Draft protection">{draftProtection === 'saved' ? 'Draft protected locally' : draftProtection === 'saving' ? 'Protecting draft…' : draftProtection === 'error' ? 'Draft needs protection — keep this window open' : 'Draft changes waiting to be protected'}</p>
       {#if !feedback}

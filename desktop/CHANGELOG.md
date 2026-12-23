@@ -10,3 +10,7 @@
   (`desktop-capture-release.yml`; see `RELEASING.md`), with
   `scripts/sign-release.sh` and the local dry run
   `scripts/test-release-signing.sh`.
+- Kept the hovered window reference while the pointer rests on the
+  selection toolbar, gave each KWin source query call up to 250 ms, filled
+  missing accessibility application or window names only from the same
+  process, and told you in the draft when a selection's source is unknown.

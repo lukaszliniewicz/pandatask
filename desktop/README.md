@@ -185,6 +185,15 @@ then a reviewable primary selection fallback where the desktop supports
 it. Unsupported applications keep the ordinary paste path. Capture does
 not monitor the clipboard and does not synthesise a copy shortcut.
 
+While the pointer rests on the compact toolbar, Capture remembers one
+foreground window reference (window ID and process ID only) so an explicit
+click can still ask KWin for its application and window names after the
+toolbar takes focus. Leaving the toolbar, a newer observation or the click
+discards it, and the lookup never falls back to another window. When a
+selection carries no application, window, title or address, the draft
+says that Capture could not tell which app it came from and stays
+editable.
+
 Use `PANDATASK_CAPTURE_GDK_BACKEND=x11` when launching Capture to select
 the XWayland compatibility backend. `wayland` and `auto` are also
 accepted. Device recordings, focus and stacking, portal permissions and

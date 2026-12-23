@@ -42,6 +42,7 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
   let protectedState: OrdinaryDraft = { draftId: receipt.captureId, revision: 0, text: '', pasteHint: null as import('./lib/types').PasteHint | null };
   const api: CaptureApi = {
     primeSelectionSource: vi.fn().mockResolvedValue(undefined),
+    forgetSelectionSource: vi.fn().mockResolvedValue(undefined),
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn(async (draftId, revision) => {
       protectedState = { ...protectedState, revision: revision + 1, screenshot: { captureId: '01993a2c-0d40-7000-9000-000000000022', attachment: { attachmentId: '01993a2c-0d40-7000-9000-000000000023', role: 'screenshot', mediaType: 'image/png', expectedSize: 200, sha256: 'b'.repeat(64), dimensions: { width: 800, height: 600 } } } };
@@ -235,6 +236,87 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledOnce());
   });
 
+  it('forgets the hovered window when the pointer leaves the toolbar', async () => {
+    const api = apiWith();
+    render(App, { props: { api } });
+    const toolbar = await screen.findByRole('toolbar', { name: 'Capture toolbar' });
+    await fireEvent.pointerEnter(toolbar);
+    await fireEvent.pointerLeave(toolbar);
+    await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
+  });
+
+  it('keeps the hovered window when a press leaves the toolbar before the click', async () => {
+    const imported = { draftId: receipt.captureId, revision: 1, text: 'Shifted toolbar selection.', pasteHint: null };
+    const api = apiWith({
+      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
+    });
+    render(App, { props: { api } });
+    const toolbar = await screen.findByRole('toolbar', { name: 'Capture toolbar' });
+    const pencil = screen.getByRole('button', { name: 'Open quick capture' });
+    await waitFor(() => expect((pencil as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.pointerEnter(toolbar);
+    await fireEvent.pointerDown(pencil, { button: 0 });
+    await fireEvent.pointerLeave(toolbar);
+    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
+    await fireEvent.click(pencil);
+    await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledOnce());
+    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
+  });
+
+  it('forgets a press that leaves the toolbar and ends without a click', async () => {
+    const api = apiWith();
+    render(App, { props: { api } });
+    const toolbar = await screen.findByRole('toolbar', { name: 'Capture toolbar' });
+    await fireEvent.pointerEnter(toolbar);
+    await fireEvent.pointerDown(toolbar, { button: 0 });
+    await fireEvent.pointerLeave(toolbar);
+    expect(api.forgetSelectionSource).not.toHaveBeenCalled();
+    await fireEvent.pointerUp(window);
+    await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
+  });
+
+  it('says when the selection source is unknown and clears the hint with the next selection', async () => {
+    const first = { draftId: receipt.captureId, revision: 1, text: 'A selection with no known source.', pasteHint: null };
+    const second = { draftId: receipt.captureId, revision: 2, text: 'A selection with no known source.\n\nA named selection.', pasteHint: null };
+    const api = apiWith({
+      captureSelectionForNote: vi.fn()
+        .mockResolvedValueOnce({ status: 'imported', draft: first, primary: false, sourceUnknown: true })
+        .mockResolvedValueOnce({ status: 'imported', draft: second, primary: false, sourceUnknown: false }),
+    });
+    render(App, { props: { api } });
+    await expandWidget();
+    expect(screen.getByText("Couldn't tell which app this came from.")).toBeDefined();
+    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
+    const pencil = await screen.findByRole('button', { name: 'Open quick capture' });
+    await waitFor(() => expect((pencil as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(pencil);
+    await waitFor(() => expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(second.text));
+    expect(screen.queryByText("Couldn't tell which app this came from.")).toBeNull();
+  });
+
+  it('clears the unknown-source hint when the draft is saved', async () => {
+    const imported = { draftId: receipt.captureId, revision: 1, text: 'A selection with no known source.', pasteHint: null };
+    const api = apiWith({
+      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: true }),
+    });
+    render(App, { props: { api } });
+    await expandWidget();
+    expect(screen.getByText("Couldn't tell which app this came from.")).toBeDefined();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save capture' }));
+    await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByText("Couldn't tell which app this came from.")).toBeNull());
+  });
+
+  it('does not show the unknown-source hint for a named selection source', async () => {
+    const imported = { draftId: receipt.captureId, revision: 1, text: 'A named selection.', pasteHint: null };
+    const api = apiWith({
+      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
+    });
+    render(App, { props: { api } });
+    await expandWidget();
+    expect(screen.queryByText("Couldn't tell which app this came from.")).toBeNull();
+  });
+
   it('attaches a screenshot to the open draft and saves one note with its text', async () => {
     const api = apiWith();
     render(App, { props: { api } });
@@ -353,7 +435,7 @@ describe('Capture capture surface', () => {
     const selected = { draftId: receipt.captureId, revision: 1, text: 'Keyboard selection.\nCafé 世界', pasteHint: null };
     const api = apiWith({
       consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce({ kind: 'selection', requestId: 'native-snapshot' }).mockResolvedValue(null),
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false }),
+      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false, sourceUnknown: false }),
     });
     render(App, { props: { api } });
     const editor = await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
@@ -379,7 +461,7 @@ describe('Capture capture surface', () => {
     const api = apiWith({
       consumeQuickCaptureRequest: vi.fn(async () => { const request = pending; pending = null; return request; }),
       onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false }),
+      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false, sourceUnknown: false }),
     });
     render(App, { props: { api } });
     const cog = await screen.findByRole('button', { name: 'Open Capture settings' });
@@ -431,7 +513,7 @@ describe('Capture capture surface', () => {
       consumeQuickCaptureRequest: vi.fn(async () => pending),
       onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
       captureSelectionForNote: vi.fn(async (id, revision, requestId): Promise<SelectionDraftResult> => requestId
-        ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'My unfinished thought.\n\nSelected elsewhere.', pasteHint: null }, primary: false }
+        ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'My unfinished thought.\n\nSelected elsewhere.', pasteHint: null }, primary: false, sourceUnknown: false }
         : { status: 'empty' }),
     });
     render(App, { props: { api } });
@@ -459,7 +541,7 @@ describe('Capture capture surface', () => {
       onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
       commitOrdinaryDraft: vi.fn(() => commit.promise),
       captureSelectionForNote: vi.fn(async (id, revision, requestId): Promise<SelectionDraftResult> => requestId
-        ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'Selection for the next Note.', pasteHint: null }, primary: false }
+        ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'Selection for the next Note.', pasteHint: null }, primary: false, sourceUnknown: false }
         : { status: 'empty' }),
     });
     render(App, { props: { api } });
@@ -493,7 +575,7 @@ describe('Capture capture surface', () => {
   it('stages selected text before opening the editor and waits for explicit Save', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'A selected passage.\nCafé 世界', pasteHint: null };
     const api = apiWith({
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false }),
+      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
       commitOrdinaryDraft: vi.fn().mockResolvedValue({ receipt, draft: { ...imported, revision: 0, text: '' } }),
     });
     render(App, { props: { api } });
@@ -523,7 +605,7 @@ describe('Capture capture surface', () => {
 
   it('reviews a primary selection without asserting an application source', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'Linux primary selection text.', pasteHint: null };
-    const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: true }) });
+    const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: true, sourceUnknown: false }) });
     render(App, { props: { api } });
     await expandWidget();
     expect((await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(imported.text);

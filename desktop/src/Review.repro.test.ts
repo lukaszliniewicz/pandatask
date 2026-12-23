@@ -39,6 +39,7 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
   let protectedState = { draftId: receipt.captureId, revision: 0, text: '', pasteHint: null as import('./lib/types').PasteHint | null };
   const api: CaptureApi = {
     primeSelectionSource: async () => undefined,
+    forgetSelectionSource: async () => undefined,
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn().mockResolvedValue({ status: 'cancelled' }),
     removeDraftScreenshot: vi.fn(),

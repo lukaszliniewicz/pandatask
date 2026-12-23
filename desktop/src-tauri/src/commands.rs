@@ -258,6 +258,8 @@ pub enum SelectionDraftResult {
     Imported {
         draft: Box<crate::spool::OrdinaryDraft>,
         primary: bool,
+        #[serde(rename = "sourceUnknown")]
+        source_unknown: bool,
     },
     Empty,
     Unavailable,
@@ -271,6 +273,15 @@ pub enum SelectionDraftResult {
 pub fn prime_selection_source<R: Runtime>(app: AppHandle<R>) {
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     crate::note_selection::prime_source(&app);
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    let _ = app;
+}
+
+/// Drop the remembered hover window when the pointer leaves the toolbar.
+#[tauri::command]
+pub fn forget_selection_source<R: Runtime>(app: AppHandle<R>) {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    crate::note_selection::forget_source(&app);
     #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
     let _ = app;
 }
@@ -352,17 +363,31 @@ fn stage_note_selection(
             text,
             source,
             primary,
-        } => match stage(&text, source.map(|source| *source)) {
-            Ok(draft) => SelectionDraftResult::Imported {
-                draft: Box::new(draft),
-                primary,
-            },
-            // The combined draft can exceed the limit even when the passage
-            // alone fits. This is terminal for this snapshot, so a subsequent
-            // shortcut can read a smaller selection instead of retrying it.
-            Err(CaptureError::CaptureTooLarge) => SelectionDraftResult::Oversize,
-            Err(error) => return Err(error),
-        },
+            source_reason,
+        } => {
+            let source_unknown = source
+                .as_deref()
+                .is_none_or(|source| !source.has_known_source());
+            match stage(&text, source.map(|source| *source)) {
+                Ok(draft) => {
+                    if source_unknown {
+                        source_reason
+                            .unwrap_or(crate::source_context::SourceUnavailableReason::NoNames)
+                            .report();
+                    }
+                    SelectionDraftResult::Imported {
+                        draft: Box::new(draft),
+                        primary,
+                        source_unknown,
+                    }
+                }
+                // The combined draft can exceed the limit even when the passage
+                // alone fits. This is terminal for this snapshot, so a subsequent
+                // shortcut can read a smaller selection instead of retrying it.
+                Err(CaptureError::CaptureTooLarge) => SelectionDraftResult::Oversize,
+                Err(error) => return Err(error),
+            }
+        }
         NoteSelection::Empty => SelectionDraftResult::Empty,
         NoteSelection::Unavailable => SelectionDraftResult::Unavailable,
         NoteSelection::Secure => SelectionDraftResult::Secure,
@@ -1787,6 +1812,7 @@ mod tests {
                 text: Zeroizing::new("  Café\n世界\n".to_owned()),
                 source: None,
                 primary: true,
+                source_reason: None,
             },
         }));
         assert!(pending_selection(&pending, "wrong").is_err());
@@ -1822,12 +1848,77 @@ mod tests {
 
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     #[test]
+    fn selection_result_marks_unknown_source_and_omits_the_reason_code() {
+        let unknown_source = crate::capture::SourceObservationCapture::desktop_accessibility_selection(
+            crate::capture::SourceCaptureAction::Save,
+            1,
+            None,
+            None,
+        );
+        let result = stage_note_selection(
+            NoteSelection::Text {
+                text: Zeroizing::new("Selected passage".to_owned()),
+                source: Some(Box::new(unknown_source.clone())),
+                primary: false,
+                source_reason: Some(crate::source_context::SourceUnavailableReason::ProcessMismatch),
+            },
+            |text, source| {
+                Ok(crate::spool::OrdinaryDraft {
+                    draft_id: "draft".to_owned(),
+                    revision: 1,
+                    text: text.to_owned(),
+                    paste_hint: None,
+                    selection_source: source,
+                    screenshot: None,
+                })
+            },
+        )
+        .unwrap();
+        let value = serde_json::to_value(&result).unwrap();
+        assert_eq!(value["status"], "imported");
+        assert_eq!(value["sourceUnknown"], true);
+        let serialized = serde_json::to_string(&value).unwrap();
+        assert!(!serialized.contains("process_mismatch"));
+        assert!(!serialized.contains("sourceReason"));
+
+        let known_source = crate::capture::SourceObservationCapture::desktop_accessibility_selection(
+            crate::capture::SourceCaptureAction::Save,
+            1,
+            Some("Synthetic Reader".to_owned()),
+            None,
+        );
+        let known = stage_note_selection(
+            NoteSelection::Text {
+                text: Zeroizing::new("Selected passage".to_owned()),
+                source: Some(Box::new(known_source)),
+                primary: false,
+                source_reason: None,
+            },
+            |text, source| {
+                Ok(crate::spool::OrdinaryDraft {
+                    draft_id: "draft".to_owned(),
+                    revision: 1,
+                    text: text.to_owned(),
+                    paste_hint: None,
+                    selection_source: source,
+                    screenshot: None,
+                })
+            },
+        )
+        .unwrap();
+        let value = serde_json::to_value(&known).unwrap();
+        assert_eq!(value["sourceUnknown"], false);
+    }
+
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    #[test]
     fn combined_draft_overflow_releases_the_snapshot_as_a_terminal_review_result() {
         let result = stage_note_selection(
             NoteSelection::Text {
                 text: Zeroizing::new("A passage that fits alone".to_owned()),
                 source: None,
                 primary: true,
+                source_reason: None,
             },
             |_, _| Err(CaptureError::CaptureTooLarge),
         )

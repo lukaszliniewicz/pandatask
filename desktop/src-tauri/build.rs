@@ -110,6 +110,7 @@ fn main() {
                 "save_text_capture",
                 "capture_selection_for_note",
                 "prime_selection_source",
+                "forget_selection_source",
                 "list_capture_receipts",
                 "list_pending_append_intents",
                 "acknowledge_append_intent",

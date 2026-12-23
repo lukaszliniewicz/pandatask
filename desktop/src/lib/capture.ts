@@ -31,6 +31,7 @@ import type {
 
 export const tauriCaptureApi: CaptureApi = {
   primeSelectionSource: () => invoke<void>('prime_selection_source'),
+  forgetSelectionSource: () => invoke<void>('forget_selection_source'),
   captureSelectionForNote: (draftId, expectedRevision, requestId) => invoke<SelectionDraftResult>('capture_selection_for_note', { draftId, expectedRevision, requestId: requestId ?? null }),
   loadOrdinaryDraft: () => invoke<OrdinaryDraft>('load_ordinary_draft'),
   attachScreenshotToDraft: (draftId, expectedRevision) => invoke('attach_screenshot_to_draft', { draftId, expectedRevision }),

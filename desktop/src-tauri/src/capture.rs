@@ -292,6 +292,18 @@ pub struct DesktopSelectionContext {
 }
 
 impl SourceObservationCapture {
+    /// Whether the observation names any application, window, document title
+    /// or address. A quote alone is selected text, not source identity.
+    pub fn has_known_source(&self) -> bool {
+        let source = &self.source;
+        source.application.is_some()
+            || source.window.is_some()
+            || source.title.is_some()
+            || source.url.is_some()
+            || source.frame_url.is_some()
+            || source.file_locator.is_some()
+    }
+
     /// Only an explicitly exposed Document attribute is eligible here. A
     /// window name is retained separately and never promoted into a filename.
     pub fn with_document_context(mut self, title: Option<String>, uri: Option<String>) -> Self {
@@ -1694,6 +1706,39 @@ mod tests {
         let decoded = decode_capture_payload_details(PayloadFormat::EnvelopeV1, &encoded)
             .expect("decode v4 source envelope");
         assert_eq!(decoded.source_observation, Some(source));
+    }
+
+    #[test]
+    fn accessibility_selection_accepts_filled_kwin_names_and_never_carries_a_reason() {
+        let mut source = SourceObservationCapture::desktop_accessibility_selection(
+            SourceCaptureAction::Save,
+            1,
+            Some("Synthetic Reader".to_owned()),
+            Some("Synthetic window".to_owned()),
+        );
+        source.source.quote = Some(SourceObservationQuote {
+            exact: "selected passage".to_owned(),
+        });
+        assert!(validate_source_observation_capture(&source, "edited note").is_ok());
+        assert!(source.has_known_source());
+        let encoded = encode_source_observation_capture("edited note", source.clone())
+            .expect("encode filled accessibility names");
+        let text = std::str::from_utf8(&encoded[CAPTURE_ENVELOPE_MAGIC.len() + 1..])
+            .expect("envelope JSON");
+        assert!(!text.contains("reason"));
+        assert!(!text.contains("process_mismatch"));
+        let decoded =
+            decode_capture_payload_details(PayloadFormat::EnvelopeV1, &encoded).expect("decode");
+        assert_eq!(decoded.source_observation, Some(source));
+
+        let unknown = SourceObservationCapture::desktop_accessibility_selection(
+            SourceCaptureAction::Save,
+            1,
+            None,
+            None,
+        );
+        assert!(!unknown.has_known_source());
+        assert!(validate_source_observation_capture(&unknown, "selected passage").is_ok());
     }
 
     #[test]

@@ -31,7 +31,7 @@ describe('protected draft serialization', () => {
     await f.controller.protect('Existing draft', null);
     const importer = vi.fn(async (draftId: string, revision: number) => {
       const draft = await f.api.updateOrdinaryDraft(draftId, revision, 'Existing draft\n\nSelected passage', null);
-      return { status: 'imported' as const, draft, primary: false };
+      return { status: 'imported' as const, draft, primary: false, sourceUnknown: false };
     });
     await f.controller.importSelection(importer);
     expect(importer).toHaveBeenCalledWith(f.current().draftId, 1);

@@ -13,6 +13,7 @@
     "allow-save-text-capture",
     "allow-capture-selection-for-note",
     "allow-prime-selection-source",
+    "allow-forget-selection-source",
     "allow-list-capture-receipts",
     "allow-list-pending-append-intents",
     "allow-acknowledge-append-intent",

@@ -115,7 +115,7 @@ interface SourceObservationCapture {
 export type QuickCaptureRequest = { kind: 'open' } | { kind: 'selection'; requestId: string } | null;
 
 export type SelectionDraftResult =
-  | { status: 'imported'; draft: OrdinaryDraft; primary: boolean }
+  | { status: 'imported'; draft: OrdinaryDraft; primary: boolean; sourceUnknown: boolean }
   | { status: 'unavailable' | 'empty' | 'oversize' | 'secure' | 'changed' };
 
 export interface DeleteReceipt {
@@ -229,6 +229,7 @@ export type ScreenshotCaptureResult =
 
 export interface CaptureApi {
   primeSelectionSource(): Promise<void>;
+  forgetSelectionSource(): Promise<void>;
   captureSelectionForNote(draftId: string, expectedRevision: number, requestId?: string): Promise<SelectionDraftResult>;
   loadOrdinaryDraft(): Promise<OrdinaryDraft>;
   attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;

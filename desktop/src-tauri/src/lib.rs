@@ -251,6 +251,7 @@ pub fn run() {
             commands::save_text_capture,
             commands::capture_selection_for_note,
             commands::prime_selection_source,
+            commands::forget_selection_source,
             commands::list_capture_receipts,
             commands::list_pending_append_intents,
             commands::acknowledge_append_intent,
