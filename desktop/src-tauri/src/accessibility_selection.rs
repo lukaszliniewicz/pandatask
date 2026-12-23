@@ -2316,12 +2316,14 @@ mod tests {
             AccessibilitySelectionResult::Unavailable
         );
         // What was established before the time ran out still counts.
-        for result in [
-            AccessibilitySelectionResult::Secure,
-            AccessibilitySelectionResult::Empty,
-        ] {
-            assert_eq!(unless_late(result, late), result);
-        }
+        assert_eq!(
+            unless_late(AccessibilitySelectionResult::Secure, late),
+            AccessibilitySelectionResult::Secure
+        );
+        assert_eq!(
+            unless_late(AccessibilitySelectionResult::Empty, late),
+            AccessibilitySelectionResult::Empty
+        );
     }
 
     #[test]
