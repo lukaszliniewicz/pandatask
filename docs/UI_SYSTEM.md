@@ -241,6 +241,10 @@ card is a StatusDot and label, not a coloured edge.
 - A dirty form asks before it closes (Escape, Close, backdrop): "Discard your changes?"
   with "Keep editing" focused and "Discard".
 - Escape closes the innermost thing first: a list, then a menu, then the dialog.
+- Images open in `ImageViewer`, a wide dialog showing one image at a time, never enlarged
+  past its own size. Left and right arrow keys move between images. A thumbnail is a
+  button named after what it opens, and its open icon shows on hover and focus, or always
+  where there is no hover.
 
 ## Form layout
 

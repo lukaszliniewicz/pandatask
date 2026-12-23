@@ -160,6 +160,20 @@ try {
 	$display_rows = array_column( $all_private['notes'], null, 'id' );
 	$expected_asset_label = 'Screenshot, ' . wp_date( (string) get_option( 'date_format' ), strtotime( '2026-01-01 00:00:00 UTC' ) );
 	$check( isset( $display_rows[ $display_asset_note ] ) && $expected_asset_label === $display_rows[ $display_asset_note ]['display_title'], 'Empty note summary derives display_title from its first asset.' );
+	$asset = static function ( int $note, string $kind, ?int $position, string $alt = '', ?string $override = null ) use ( $insert, $prefix, $actor ): int {
+		$id = $insert( $prefix . 'note_assets', array( 'note_id' => $note, 'capture_id' => wp_generate_uuid4(), 'capture_hash' => str_repeat( 'b', 64 ), 'storage_key' => wp_generate_uuid4(), 'kind' => $kind, 'filename' => $kind, 'alt' => $alt, 'mime_type' => 'audio' === $kind ? 'audio/wav' : 'image/png', 'bytes' => 1234, 'created_by' => $actor, 'created_at' => '2026-01-01 00:00:00' ) );
+		if ( null !== $position ) { $insert( $prefix . 'note_asset_links', array( 'note_id' => $note, 'asset_id' => $id, 'position' => $position, 'alt_override' => $override ) ); }
+		return $id;
+	};
+	$image_note = $make_note( 'with-images' );
+	$asset( $image_note, 'image', null, 'Detached' );
+	$asset( $image_note, 'image', 2, 'Later' );
+	$asset( $image_note, 'audio', 0 );
+	$first_image = $asset( $image_note, 'screenshot', 1, 'Original', 'Edited' );
+	$image_row = $list( array( 'search' => $marker . '-with-images' ) )['notes'][0];
+	$check( 2 === $image_row['image_count'] && array( $first_image, 'screenshot', 'Edited', 1234 ) === array( $image_row['image']['id'], $image_row['image']['kind'], $image_row['image']['alt'], $image_row['image']['bytes'] ), 'A summary names the first current image, with its edited text, and counts neither audio nor detached images.' );
+	$check( str_contains( $image_row['image']['download_url'], '/notes/' . $image_note . '/assets/' . $first_image . '/content' ), 'The summary image is served by the protected route.' );
+	$check( null === $source_page['notes'][0]['image'] && 0 === $source_page['notes'][0]['image_count'], 'A note without images says so.' );
 	$make_note( 'literal-100%_\\-needle' );
 	$make_note( 'literal-100AB-needle' );
 	$check( 1 === $list( array( 'search' => '100%_\\-needle' ) )['total'], 'LIKE metacharacters remain literal.' );

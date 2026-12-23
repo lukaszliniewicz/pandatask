@@ -47,6 +47,7 @@ $check( 3 === count( $wpdb->queries ), 'Inventory/count/page have constant query
 $check( ! str_contains( $wpdb->queries[2], 'SELECT *' ) && ! str_contains( $wpdb->queries[2], 'n.content,' ) && ! str_contains( $wpdb->queries[2], 'instructions' ), 'No full note fields are selected.' );
 $check( str_contains( $wpdb->queries[2], "NULLIF(n.content_text,'')" ) && str_contains( $wpdb->queries[2], "s.excerpt <> ''" ) && str_contains( $wpdb->queries[2], 'ORDER BY s.position ASC,s.id ASC LIMIT 1' ), 'Excerpt fallback has stable source order.' );
 $check( str_contains( $wpdb->queries[2], 'LEFT(n.content_text,400) AS display_text' ) && str_contains( $wpdb->queries[2], "s.title REGEXP '[^[:space:]]'" ) && str_contains( $wpdb->queries[2], 'AS display_source_title' ) && str_contains( $wpdb->queries[2], 'FROM fixture_pandat69_note_asset_links l' ) && str_contains( $wpdb->queries[2], 'AS display_asset_kind' ), 'Display title inputs come from the same summary query.' );
+$check( str_contains( $wpdb->queries[2], "a.kind <> 'audio' ORDER BY l.position ASC,a.id ASC LIMIT 1) AS image_id" ) && ! str_contains( $wpdb->queries[2], 'storage_key' ), 'The first current image comes in the page query, in display order and without its storage key.' );
 $check( array( 3, 'custom_project_only', 1, 0 ) === $wpdb->prepared[1][1], 'Personal boards never enter board-note audience; limit and offset are bound.' );
 
 foreach ( array( array(), $boards ) as $readable ) {

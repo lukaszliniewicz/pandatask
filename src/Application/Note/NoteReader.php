@@ -235,7 +235,8 @@ final class NoteReader {
 	 * @return array Result.
 	 */
 	private function summary( array $note ): array {
-		$excerpt = (string) $note['excerpt'];
+		$excerpt  = (string) $note['excerpt'];
+		$image_id = (int) ( $note['image_id'] ?? 0 );
 		return array(
 			'id'            => (int) $note['id'],
 			'scope'         => $note['scope'],
@@ -255,6 +256,14 @@ final class NoteReader {
 			'created_at'    => $note['created_at'],
 			'updated_at'    => $note['updated_at'],
 			'trashed_at'    => $note['trashed_at'],
+			'image'         => $image_id > 0 ? array(
+				'id'           => $image_id,
+				'kind'         => $note['image_kind'],
+				'alt'          => (string) $note['image_alt'],
+				'bytes'        => (int) $note['image_bytes'],
+				'download_url' => NoteAssetProjection::download_url( (int) $note['id'], $image_id ),
+			) : null,
+			'image_count'   => (int) ( $note['image_count'] ?? 0 ),
 		);
 	}
 

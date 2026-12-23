@@ -126,6 +126,77 @@
 	}
 }
 
+.pandat69-note-list-with-image {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--pandatask-space-3);
+
+	> .pandat69-note-list-button {
+		flex: 1;
+		min-width: 0;
+	}
+}
+
+.pandat69-note-list .pandat69-note-list-image {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 112px;
+	height: 80px;
+	min-height: 0;
+	margin-block: 18px;
+	margin-inline-end: 12px;
+	padding: 0;
+	overflow: hidden;
+	color: var(--pandatask-secondary);
+	background: var(--pandatask-surface-alt);
+	border: 1px solid var(--pandatask-border);
+	border-radius: 6px;
+	cursor: zoom-in;
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+}
+
+.pandat69-note-list-image-open,
+.pandat69-note-list-image-count {
+	position: absolute;
+	inset-inline-end: 4px;
+	display: grid;
+	place-items: center;
+	min-width: 24px;
+	height: 24px;
+	color: var(--pandatask-color-text);
+	background: var(--pandatask-color-surface);
+	border: 1px solid var(--pandatask-border);
+	border-radius: 6px;
+}
+
+.pandat69-note-list-image-open {
+	top: 4px;
+	opacity: 0;
+
+	.pandat69-note-list-image:is(:hover, :focus-visible) & {
+		opacity: 1;
+	}
+
+	/* Without a pointer that hovers there is nothing to reveal it. */
+	@media (hover: none) {
+		opacity: 1;
+	}
+}
+
+.pandat69-note-list-image-count {
+	bottom: 4px;
+	padding-inline: 4px;
+	font-size: var(--pandatask-text-xs);
+	font-weight: 600;
+}
+
 .pandat69-note-list-title {
 	font-size: 16px;
 	font-weight: 600;
@@ -200,6 +271,16 @@
 .pandat69-note-image-input {
 	margin: 0 0 var(--pandatask-space-4);
 	color: var(--pandatask-secondary);
+}
+
+.pandat69-note-gallery .pandat69-note-image-button {
+	display: block;
+	width: 100%;
+	padding: 0;
+	background: transparent;
+	border: 0;
+	border-radius: 4px;
+	cursor: zoom-in;
 }
 
 .pandat69-note-gallery {
@@ -334,6 +415,12 @@
 
 /* Narrow containers: note filters, rows and forms stack in one column. */
 @container pandatask-board (max-width: 599px) {
+
+	.pandat69-note-list .pandat69-note-list-image {
+		width: 80px;
+		height: 72px;
+		margin-inline-end: 0;
+	}
 
 	.pandat69-note-filters > .pandat69-ui-field {
 		flex: 1 1 100%;

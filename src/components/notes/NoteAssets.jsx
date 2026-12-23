@@ -8,6 +8,8 @@ import Button from '../ui/Button';
 import TextInput from '../ui/TextInput';
 import Field from '../ui/Field';
 import FileInput from '../ui/FileInput';
+import ImageViewer from '../ui/ImageViewer';
+import {noteImages} from '../../notes/noteImages.mjs';
 import { __, sprintf } from '@wordpress/i18n';
 import {noteName} from '../../notes/noteName.mjs';
 const store=createPendingCaptureStore();
@@ -18,7 +20,8 @@ const AssetAlternativeText=({asset,disabled,onSave})=>{
 };
 const NoteAssets=({note,onChanged,initialCapture=null,disabled=false,onBusyChange})=>{
   const {apiClient,captureAccount}=useConfig(),id=useId();
-  const [pending,setPending]=useState(initialCapture),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [pending,setPending]=useState(initialCapture),[busy,setBusy]=useState(false),[error,setError]=useState(''),[viewing,setViewing]=useState(null);
+  const images=noteImages(note);
   const working=(value)=>{setBusy(value);onBusyChange?.(value);};
   const draft=pending?.payload.phase==='draft';
   const editable=note.can_edit && !note.trashed_at;
@@ -75,17 +78,18 @@ const NoteAssets=({note,onChanged,initialCapture=null,disabled=false,onBusyChang
           asset.description
         ) : __( 'Original WAV', 'pandatask' )}</p>
         <a href={asset.download_url} download={asset.filename}>{__( 'Download original recording', 'pandatask' )}</a>
-      </> : <a href={asset.download_url} target="_blank" rel="noopener noreferrer" aria-label={sprintf(
-            /* translators: %s: image filename. */
-            __( 'Open image: %s', 'pandatask' ),
-            asset.filename
-          )}><img src={asset.download_url} loading="lazy" alt={asset.alt || ''} width={asset.width} height={asset.height}/></a>}
+      </> : <button type="button" className="pandat69-note-image-button" onClick={()=>setViewing(asset.id)} aria-label={sprintf(
+            /* translators: %s: image description or filename. */
+            __( 'View image: %s', 'pandatask' ),
+            asset.alt || asset.filename
+          )}><img src={asset.download_url} loading="lazy" alt={asset.alt || ''} width={asset.width} height={asset.height}/></button>}
       <figcaption><span>{asset.filename}</span>{editable && <button type="button" disabled={busy || disabled || Boolean(pending)} onClick={()=>mutate('delete',asset,{expected_version:note.version})}>{__( 'Remove', 'pandatask' )}</button>}</figcaption>
       {editable && asset.kind!=='audio' && <AssetAlternativeText key={`${asset.id}-${asset.alt}`} asset={asset} disabled={busy || disabled || Boolean(pending)} onSave={(alt)=>mutate('patch',asset,{expected_version:note.version,alt})}/>}</figure>)}</div>}
     {draft && <section className="pandat69-note-gallery" aria-label={__( 'Images ready to save', 'pandatask' )}>{pending.payload.assets.map((asset)=><figure key={asset.asset_capture_id}>{noteImagePreview(asset) && <img src={noteImagePreview(asset)} alt={asset.alt || ''}/>}<figcaption>{asset.filename}<button type="button" disabled={busy || disabled} onClick={()=>changeDraft(pending.payload.assets.filter((row)=>row!==asset))}>{__( 'Remove', 'pandatask' )}</button></figcaption><AssetAlternativeText asset={asset} disabled={busy || disabled} onSave={(alt)=>changeDraft(pending.payload.assets.map((row)=>row===asset?{...row,alt}:row))}/></figure>)}</section>}
     {editable && <FileInput id={id} className="pandat69-note-image-input" buttonLabel={__( 'Add image', 'pandatask' )} aria-label={__( 'Add image', 'pandatask' )} accept="image/png,image/jpeg,image/webp" onChange={choose} disabled={busy || disabled || Boolean(pending && !draft) || (note.assets?.length || 0)+(pending?.payload.assets?.length || 0)>=20}/>}
     {pending && <><NoteCaptureRecovery record={pending} busy={busy} onRepair={repair} onSkip={skip}/><Button disabled={busy || disabled || !editable || Boolean(pending.payload.failure?.definitive)} onClick={()=>upload(pending)}>{draft?__( 'Save images', 'pandatask' ):__( 'Retry unfinished images', 'pandatask' )}</Button></>}
     {error && <p className="pandat69-error" role="alert">{error}</p>}
+    {viewing!==null && images.length>0 && <ImageViewer images={images} initialId={viewing} title={noteName(note)} onClose={()=>setViewing(null)}/>}
   </section>;
 };
 export default NoteAssets;

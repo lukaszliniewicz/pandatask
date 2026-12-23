@@ -454,7 +454,7 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
             >
                 <div className="pandat69-visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-pandatask-modal-announcer="">{announcement}</div>
                 <div
-                    className={`pandat69-modal-container ${size === 'sm' ? 'pandat69-modal-size-sm' : size === 'lg' ? 'pandat69-modal-size-lg' : 'pandat69-modal-size-md'}${fixedHeight ? ' pandat69-modal-fixed-height' : ''}`}
+                    className={`pandat69-modal-container ${size === 'sm' ? 'pandat69-modal-size-sm' : size === 'lg' ? 'pandat69-modal-size-lg' : size === 'viewer' ? 'pandat69-modal-size-viewer' : 'pandat69-modal-size-md'}${fixedHeight ? ' pandat69-modal-fixed-height' : ''}`}
                 >
                     <div className="pandat69-modal-content">
                         <div className="pandat69-modal-header">

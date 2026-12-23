@@ -41,6 +41,13 @@ interface NoteAsset {
 	description?: string | null;
 	download_url?: string;
 }
+interface NoteSummaryImage {
+	id: number;
+	kind: 'image' | 'screenshot';
+	alt: string;
+	bytes: number;
+	download_url: string;
+}
 interface NoteSummary {
 	id: number;
 	scope: NoteScope;
@@ -54,8 +61,14 @@ interface NoteSummary {
 	updated_at: string;
 	trashed_at: string | null;
 	excerpt: string;
+	/** First current image; null when the note has none. */
+	image: NoteSummaryImage | null;
+	image_count: number;
 }
-export interface Note extends Omit< NoteSummary, 'excerpt' > {
+export interface Note extends Omit<
+	NoteSummary,
+	'excerpt' | 'image' | 'image_count'
+> {
 	content: string;
 	instructions: string;
 	format_version: number;

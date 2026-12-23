@@ -21,6 +21,7 @@ export { default as DateField } from './DateField';
 export { default as FileInput } from './FileInput';
 export { default as Menu, MenuDivider, MenuItem } from './Menu';
 export { default as Popover } from './Popover';
+export { default as ImageViewer } from './ImageViewer';
 export {
 	default as ConfirmDialog,
 	ConfirmProvider,
