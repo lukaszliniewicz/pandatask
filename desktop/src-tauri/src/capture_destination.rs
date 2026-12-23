@@ -1849,7 +1849,10 @@ mod tests {
         let connection = Connection::open(&path).unwrap();
         assert_eq!(read_schema_version(&connection).unwrap(), "12");
         assert_eq!(destination_columns(&connection), before);
-        assert_eq!(read_destination(&connection, &id).unwrap().task_id, None);
+        assert!(
+            !table_has_column(&connection, "capture_destinations", "task_id").unwrap(),
+            "the interrupted migration must leave the legacy table shape intact"
+        );
         connection
             .execute_batch("DROP TABLE capture_destinations_v13;")
             .unwrap();
