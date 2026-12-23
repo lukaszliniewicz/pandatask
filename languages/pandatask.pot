@@ -2,7 +2,7 @@
 # This file is distributed under the GPL v3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Pandatask 1.9.14\n"
+"Project-Id-Version: Pandatask 1.9.15\n"
 "Report-Msgid-Bugs-To: https://github.com/lukaszliniewicz/Pandatask/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1254,6 +1254,7 @@ msgstr ""
 #: src/Application/Capture/CaptureIngestService.php:958
 #: src/components/notes/NoteDesktopSource.jsx:37
 #: src/components/notes/NoteDesktopSource.jsx:39
+#: src/components/notes/NoteSnapshot.jsx:31
 msgid "Desktop capture"
 msgstr ""
 
@@ -4443,8 +4444,8 @@ msgstr ""
 #: src/components/KanbanCard.jsx:65
 #: src/components/notes/NoteLinks.jsx:11
 #: src/components/notes/NoteReferencePicker.jsx:95
-#: src/components/notes/NoteSnapshot.jsx:35
 #: src/components/notes/NoteSnapshot.jsx:40
+#: src/components/notes/NoteSnapshot.jsx:45
 msgid "task"
 msgstr ""
 
@@ -6441,7 +6442,7 @@ msgstr ""
 #. translators: 1: work type origin (Built in or Custom), 2: availability (Available or Archived).
 #: src/components/notes/NoteDesktopSource.jsx:36
 #: src/components/notes/NoteLinks.jsx:10
-#: src/components/notes/NoteSnapshot.jsx:34
+#: src/components/notes/NoteSnapshot.jsx:39
 #: src/components/work/WorkTypeManager.jsx:240
 #, js-format
 msgid "%1$s · %2$s"
@@ -6650,7 +6651,7 @@ msgid "Unlink"
 msgstr ""
 
 #: src/components/notes/NoteForm.jsx:566
-#: src/components/notes/NoteSnapshot.jsx:43
+#: src/components/notes/NoteSnapshot.jsx:48
 msgid "Instructions for an agent"
 msgstr ""
 
@@ -6756,15 +6757,15 @@ msgstr ""
 
 #: src/components/notes/NoteLinks.jsx:11
 #: src/components/notes/NoteReferencePicker.jsx:95
-#: src/components/notes/NoteSnapshot.jsx:35
 #: src/components/notes/NoteSnapshot.jsx:40
+#: src/components/notes/NoteSnapshot.jsx:45
 msgid "project"
 msgstr ""
 
 #: src/components/notes/NoteLinks.jsx:11
 #: src/components/notes/NoteReferencePicker.jsx:95
-#: src/components/notes/NoteSnapshot.jsx:35
 #: src/components/notes/NoteSnapshot.jsx:40
+#: src/components/notes/NoteSnapshot.jsx:45
 msgid "note"
 msgstr ""
 
@@ -6931,29 +6932,29 @@ msgid "Linking a note only you can see keeps it that way."
 msgstr ""
 
 #. translators: %s: category name or number.
-#: src/components/notes/NoteSnapshot.jsx:17
+#: src/components/notes/NoteSnapshot.jsx:22
 #, js-format
 msgid "Category: %s"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:23
+#: src/components/notes/NoteSnapshot.jsx:28
 msgid "Sources"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:28
+#: src/components/notes/NoteSnapshot.jsx:33
 msgid "Source location"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:31
+#: src/components/notes/NoteSnapshot.jsx:36
 msgid "Linked material"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:37
+#: src/components/notes/NoteSnapshot.jsx:42
 msgid "Original note"
 msgstr ""
 
 #. translators: %s: linked item type.
-#: src/components/notes/NoteSnapshot.jsx:39
+#: src/components/notes/NoteSnapshot.jsx:44
 #, js-format
 msgid "Open %s"
 msgstr ""
