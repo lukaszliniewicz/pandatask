@@ -20,7 +20,12 @@ function fixture() {
       record = { draftId: '01993a2c-0d40-7000-9000-000000000002', revision: 0, text: '', pasteHint: null };
       return { receipt, draft: structuredClone(record) };
     }),
-  } satisfies Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft'>;
+    discardOrdinaryDraft: vi.fn(async (id, revision) => {
+      if (id !== record.draftId || revision !== record.revision) throw new Error('CAS');
+      record = { draftId: '01993a2c-0d40-7000-9000-000000000003', revision: 0, text: '', pasteHint: null };
+      return structuredClone(record);
+    }),
+  } satisfies Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft' | 'discardOrdinaryDraft'>;
   const reconciled = vi.fn();
   return { api, accepted, reconciled, controller: new ProtectedDraft(api, reconciled), current: () => structuredClone(record) };
 }
@@ -41,6 +46,19 @@ describe('protected draft serialization', () => {
     expect(f.api.commitOrdinaryDraft).toHaveBeenCalledWith('01993a2c-0d40-7000-9000-000000000001', 2);
     expect(f.accepted.size).toBe(1);
   });
+  it('discards the stored draft whether or not the answer arrives, and reports a failure', async () => {
+    const f = fixture();
+    await f.controller.protect(words('Old words', { title: 'Old idea' }));
+    f.api.discardOrdinaryDraft.mockRejectedValueOnce(new Error('disk'));
+    await expect(f.controller.discard()).rejects.toThrow('disk');
+    expect(f.current().text).toBe('Old words');
+    const discard = f.api.discardOrdinaryDraft.getMockImplementation()!;
+    f.api.discardOrdinaryDraft.mockImplementationOnce(async (...args) => { await discard(...args); throw new Error('lost'); });
+    expect((await f.controller.discard()).text).toBe('');
+    await f.controller.protect(words('Next thought'));
+    expect(f.current()).toMatchObject({ draftId: '01993a2c-0d40-7000-9000-000000000003', text: 'Next thought' });
+  });
+
   it('keeps newer queued typing after a delayed accepted save', async () => {
     const f = fixture();
     let release!: () => void;

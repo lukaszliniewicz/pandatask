@@ -189,8 +189,6 @@ struct ProbeOutcome {
     reason: Option<SourceUnavailableReason>,
 }
 
-impl ProbeOutcome {}
-
 struct AnchorProbe {
     started: Instant,
     job: tauri::async_runtime::JoinHandle<ProbeOutcome>,
@@ -301,9 +299,9 @@ fn prime_source<R: Runtime>(app: &AppHandle<R>) {
     drop(previous);
 }
 
-/// Which process accessibility may be asked about. `Some(None)` leaves the choice
-/// to accessibility, where the desktop cannot name its foreground window at all.
-/// If it can but did not, nothing says which application is meant.
+/// Which process the hover may remember. `Some(None)` leaves the choice to
+/// accessibility, where the desktop cannot name its foreground window at all.
+/// If it can but did not, a guess could hide the real selection after the click.
 fn accessibility_owner(
     foreground: Option<&WindowReference>,
     reason: Option<SourceUnavailableReason>,
@@ -487,19 +485,21 @@ pub(crate) async fn read_for_note<R: Runtime>(
         Err(reason) => (None, Some(reason)),
     };
     let foreground = context.as_ref().map(|context| &context.reference);
-    let owner = accessibility_owner(foreground, lookup_reason);
+    // Without KWin's answer accessibility looks at every application, because
+    // what it knows to be empty or secret must still stop here.
+    let owner = foreground.map(|window| window.pid);
     #[cfg(feature = "native-fixture")]
-    let owner = owner.filter(|_| !fixture_forces_primary());
-    let selection = match owner {
-        Some(owner) => {
-            tauri::async_runtime::spawn_blocking(move || read_focused_selection_once(owner))
-                .await
-                .map_err(|_| CaptureError::StorageUnavailable)?
-        }
-        None => AccessibilitySelectionResult::Unavailable,
+    let forced = fixture_forces_primary();
+    #[cfg(not(feature = "native-fixture"))]
+    let forced = false;
+    let selection = if forced {
+        AccessibilitySelectionResult::Unavailable
+    } else {
+        tauri::async_runtime::spawn_blocking(move || read_focused_selection_once(owner))
+            .await
+            .map_err(|_| CaptureError::StorageUnavailable)?
     };
-    let selection =
-        accessibility_result(selection, context.as_ref(), owner.flatten(), lookup_reason)?;
+    let selection = accessibility_result(selection, context.as_ref(), owner, lookup_reason)?;
     #[cfg(feature = "native-fixture")]
     eprintln!(
         "[fixture] selection accessibility: {}",

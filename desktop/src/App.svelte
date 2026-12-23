@@ -46,6 +46,7 @@
     loadOrdinaryDraft: () => api.loadOrdinaryDraft(),
     updateOrdinaryDraft: (...args) => api.updateOrdinaryDraft(...args),
     commitOrdinaryDraft: (...args) => api.commitOrdinaryDraft(...args),
+    discardOrdinaryDraft: (...args) => api.discardOrdinaryDraft(...args),
   }, (receipt, submitted) => {
     receipts = [receipt, ...receipts.filter((item) => item.captureId !== receipt.captureId)].slice(0, 20);
     if (!saving && sameContent(currentEdit(), submitted)) {
@@ -1268,25 +1269,33 @@
   async function discardDraft() {
     discardAsked = false;
     if (saving || screenshotBusy || selectionBusy || !draftReady || audioDecisionPending()) return;
-    // Busy from the start: nothing typed or taken meanwhile may be lost with it.
+    const [kind, asked] = [draftKind, currentEdit()];
     screenshotBusy = true;
-    try {
-      if (draftScreenshot) await protectedDraft.mutate((id, revision) => api.removeDraftScreenshot(id, revision));
-      const discarded = draftKind;
-      clearDraft();
-      if (!(await flushOrdinaryDraft())) return;
-      feedbackKind = 'idle';
-      feedback = discarded === 'task' ? 'Task discarded.' : 'Note discarded.';
-    } catch {
+    // Text sent from Pandatask waits its turn, so it is never thrown away unseen.
+    const operation = appendIntentLoadQueue.then(async () => {
+      if (!sameContent(currentEdit(), asked)) {
+        feedbackKind = 'idle';
+        feedback = 'New text arrived, so nothing was discarded.';
+        return;
+      }
+      if (draftTimer !== undefined) { window.clearTimeout(draftTimer); draftTimer = undefined; }
       try {
-        adoptDraft(await protectedDraft.reload());
-      } catch { /* Keep the visible composing state if protection cannot be read. */ }
-      feedbackKind = 'error';
-      feedback = 'Couldn’t discard the draft. It is still here.';
-    } finally {
-      screenshotBusy = false;
-      await focusDraftInput(true);
-    }
+        const next = await protectedDraft.discard();
+        if (sameContent(currentEdit(), asked)) adoptDraft(next);
+        // A save that was already on its way may have brought the old words back.
+        if (!(await flushOrdinaryDraft())) return;
+        feedbackKind = 'idle';
+        feedback = kind === 'task' ? 'Task discarded.' : 'Note discarded.';
+      } catch {
+        if (!(await flushOrdinaryDraft())) return;
+        feedbackKind = 'error';
+        feedback = 'Couldn’t discard the draft. It is still here.';
+      }
+    });
+    appendIntentLoadQueue = operation;
+    await operation;
+    screenshotBusy = false;
+    await focusDraftInput(true);
   }
 
   /** Attaches the clipboard's image after a paste. The native side says whether there is one. */

@@ -153,6 +153,7 @@ fn main() {
                 "attach_screenshot_to_draft",
                 "paste_image_into_draft",
                 "remove_draft_screenshot",
+                "discard_ordinary_draft",
                 "take_screenshot_with_annotation",
                 "save_annotation_text",
                 "update_annotation_draft",

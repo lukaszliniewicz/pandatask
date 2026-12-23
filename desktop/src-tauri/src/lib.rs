@@ -334,6 +334,7 @@ pub fn run() {
             commands::attach_screenshot_to_draft,
             commands::paste_image_into_draft,
             commands::remove_draft_screenshot,
+            commands::discard_ordinary_draft,
             commands::take_screenshot_with_annotation,
             commands::save_annotation_text,
             commands::update_annotation_draft,

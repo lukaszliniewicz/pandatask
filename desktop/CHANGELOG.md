@@ -5,9 +5,12 @@
 - Selected text is added to the note every time again. Since 0.2.0 the pencil and
   the task button often opened an empty note after the first selection, because
   the toolbar did not notice that the pointer had left and come back.
-- Selected text is looked up only in the application whose window is in front.
-  Another program that wrongly reports an active window can no longer hide the
-  selection or its source.
+- On KDE/Wayland, accessibility is asked only about the application whose window
+  is in front. Another program that wrongly reports an active window can no
+  longer hide the selection or its source. Without an answer from accessibility,
+  highlighted text is still added for review, marked as unverified.
+- On a busy computer, a check that runs out of time no longer refuses the
+  selection. The text is added for review, marked as unverified.
 - A started note or task can be thrown away with Discard, beside Save. It asks
   first, and removes the title and the attached image too.
 - Button labels stay on one line.

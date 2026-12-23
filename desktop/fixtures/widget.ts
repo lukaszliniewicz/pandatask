@@ -127,6 +127,12 @@ const api: CaptureApi = {
     draft = { ...draft, revision: revision + 1, screenshot: null };
     return draftSnapshot();
   },
+  discardOrdinaryDraft: async (id, revision) => {
+    if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
+    if (mode === 'storage-error') throw new Error('Disposable storage fault');
+    draft = { draftId: crypto.randomUUID(), revision: 0, text: '', pasteHint: null };
+    return draftSnapshot();
+  },
   captureSelectionForNote: async (id, revision, requestId) => {
     if (requestId && requestId !== pendingShortcut) throw new Error('Unknown snapshot');
     if (mode === 'storage-error') throw new Error('Disposable storage fault');

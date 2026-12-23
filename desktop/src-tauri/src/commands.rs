@@ -796,6 +796,20 @@ pub fn remove_draft_screenshot(
         .map_err(command_error)
 }
 
+#[tauri::command]
+pub fn discard_ordinary_draft(
+    state: State<'_, AppState>,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.discard_ordinary_draft(&draft_id, expected_revision))
+        .map_err(command_error)
+}
+
 const REPLACE_DRAFT_ID_HEADER: &str = "x-pandatask-draft-id";
 const REPLACE_REVISION_HEADER: &str = "x-pandatask-expected-revision";
 
@@ -2550,9 +2564,7 @@ mod tests {
         assert_eq!(
             allowed,
             [
-                "forget-selection-source",
                 "get-toolbar-state",
-                "prime-selection-source",
                 "request-panel-action",
                 "set-toolbar-menu",
                 "start-widget-drag",

@@ -940,6 +940,20 @@ fn selection_from_context<P: AtspiSelectionProxy>(
     })
 }
 
+/// A check that ran out of time says nothing about the selection. Only one that
+/// finished may report a change and stop the review fallback.
+fn unless_late(
+    result: AccessibilitySelectionResult,
+    deadline: Instant,
+) -> AccessibilitySelectionResult {
+    if matches!(result, AccessibilitySelectionResult::Changed) && !call_budget_remaining(deadline) {
+        #[cfg(feature = "native-fixture")]
+        eprintln!("[fixture] accessibility: out of time");
+        return AccessibilitySelectionResult::Unavailable;
+    }
+    result
+}
+
 fn selection_from_connected_proxy<P: AtspiSelectionProxy>(
     owner: Option<u32>,
     deadline: Instant,
@@ -950,7 +964,8 @@ fn selection_from_connected_proxy<P: AtspiSelectionProxy>(
         eprintln!("[fixture] accessibility: connection unavailable");
         return AccessibilitySelectionResult::Unavailable;
     };
-    selection_from_proxy_until(&mut proxy, owner, deadline)
+    let result = selection_from_proxy_until(&mut proxy, owner, deadline);
+    unless_late(result, deadline)
 }
 
 #[cfg(test)]
@@ -1643,7 +1658,8 @@ pub(crate) fn read_anchored_selection_once(
     {
         return AccessibilitySelectionResult::Changed;
     }
-    selection_from_context(&mut proxy, anchor.context, deadline, false)
+    let result = selection_from_context(&mut proxy, anchor.context, deadline, false);
+    unless_late(result, deadline)
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
@@ -2287,6 +2303,25 @@ mod tests {
                 <= 3,
             "the active newest application must be prioritized instead of scanning old apps"
         );
+    }
+
+    #[test]
+    fn a_check_that_ran_out_of_time_reports_no_change() {
+        let late = Instant::now();
+        let ample = late + ACCESSIBILITY_TOTAL_BUDGET;
+        let changed = || AccessibilitySelectionResult::Changed;
+        assert_eq!(unless_late(changed(), ample), changed());
+        assert_eq!(
+            unless_late(changed(), late),
+            AccessibilitySelectionResult::Unavailable
+        );
+        // What was established before the time ran out still counts.
+        for result in [
+            AccessibilitySelectionResult::Secure,
+            AccessibilitySelectionResult::Empty,
+        ] {
+            assert_eq!(unless_late(result, late), result);
+        }
     }
 
     #[test]

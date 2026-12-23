@@ -13,6 +13,7 @@ import type {
   QuickCaptureRequest,
   SelectionDraftResult,
   OrdinaryDraft,
+  PendingAppendIntent,
   ToolbarApi,
   ToolbarState,
 } from './lib/types';
@@ -66,6 +67,10 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     setPanelMarkup: vi.fn().mockResolvedValue(undefined),
     removeDraftScreenshot: vi.fn(async (_draftId, revision) => {
       protectedState = { ...protectedState, revision: revision + 1, screenshot: null };
+      return { ...protectedState };
+    }),
+    discardOrdinaryDraft: vi.fn(async () => {
+      protectedState = { draftId: '01993a2c-0d40-7000-9000-000000000098', revision: 0, text: '', pasteHint: null };
       return { ...protectedState };
     }),
     loadOrdinaryDraft: vi.fn(async () => ({ ...protectedState })),
@@ -414,7 +419,7 @@ describe('Capture capture surface', () => {
     await fireEvent.keyDown(keep, { key: 'Escape' });
     expect(panel().queryByRole('group', { name: 'Discard this note?' })).toBeNull();
     expect(input.value).toBe('Not worth keeping');
-    expect(api.removeDraftScreenshot).not.toHaveBeenCalled();
+    expect(api.discardOrdinaryDraft).not.toHaveBeenCalled();
 
     await fireEvent.click(panel().getByRole('button', { name: 'Discard this note' }));
     await fireEvent.click(panel().getByRole('button', { name: 'Discard' }));
@@ -422,7 +427,8 @@ describe('Capture capture surface', () => {
     expect(input.value).toBe('');
     expect((panel().getByLabelText('Title (optional)') as HTMLInputElement).value).toBe('');
     expect(panel().queryByLabelText('Attached image')).toBeNull();
-    expect(await api.loadOrdinaryDraft()).toMatchObject({ text: '', title: null, screenshot: null });
+    const stored = await api.loadOrdinaryDraft();
+    expect([stored.text, stored.title ?? null, stored.screenshot ?? null]).toEqual(['', null, null]);
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
     expect(panel().queryByRole('button', { name: 'Discard this note' })).toBeNull();
   });
@@ -438,8 +444,8 @@ describe('Capture capture surface', () => {
     expect((input as HTMLTextAreaElement).value).toBe('First thought');
   });
 
-  it('keeps the draft when discarding its image fails', async () => {
-    const api = apiWith({ removeDraftScreenshot: vi.fn().mockRejectedValue(new Error('disk')) });
+  it('keeps and protects the newest words when discarding fails', async () => {
+    const api = apiWith({ discardOrdinaryDraft: vi.fn().mockRejectedValue(new Error('disk')) });
     await renderCapture(api);
     await openPanel();
     const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
@@ -451,6 +457,24 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(panel().getByLabelText('Capture status').textContent).toContain('still here'));
     expect(input.value).toBe('Still needed');
     expect(panel().getByLabelText('Attached image')).toBeDefined();
+    expect((await api.loadOrdinaryDraft()).text).toBe('Still needed');
+  });
+
+  it('does not discard text that arrives from Pandatask meanwhile', async () => {
+    const waiting = deferred<PendingAppendIntent[]>();
+    const api = apiWith({ listPendingAppendIntents: vi.fn().mockReturnValue(waiting.promise) });
+    await renderCapture(api);
+    // The panel can be used while it still looks for text from Pandatask.
+    await clickToolbar('Open quick capture');
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await fireEvent.input(input, { target: { value: 'Old words' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard this note' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Discard' }));
+    waiting.resolve([{ captureId: '01993a2c-0d40-7000-9000-000000000055', text: 'Sent from Pandatask' }]);
+    await waitFor(() => expect(captureStatus().textContent).toContain('nothing was discarded'));
+    expect(input.value).toBe('Old words\nSent from Pandatask');
+    expect(api.discardOrdinaryDraft).not.toHaveBeenCalled();
   });
 
   it('attaches a pasted image and asks before it replaces one', async () => {

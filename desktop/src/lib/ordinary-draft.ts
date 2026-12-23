@@ -1,6 +1,6 @@
 import type { CaptureApi, CaptureDestinationKind, CaptureReceipt, CaptureTextFormat, OrdinaryDraft, PasteHint, SelectionDraftResult } from './types';
 
-type DraftApi = Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft'>;
+type DraftApi = Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft' | 'discardOrdinaryDraft'>;
 type PendingCommit = { draft: OrdinaryDraft; edit: DraftEdit };
 
 /** What a person can change in the editor. */
@@ -92,6 +92,22 @@ export class ProtectedDraft {
         this.record = await this.api.loadOrdinaryDraft();
         throw error;
       }
+    });
+  }
+
+  /** Throws away the words and the image together, or neither. */
+  discard(): Promise<OrdinaryDraft> {
+    return this.enqueue(async () => {
+      await this.reconcile(true);
+      const { draftId, revision } = await this.current();
+      try {
+        this.record = await this.api.discardOrdinaryDraft(draftId, revision);
+      } catch (error) {
+        // It can be gone before its local IPC response is lost.
+        this.record = await this.api.loadOrdinaryDraft();
+        if (this.record.draftId === draftId) throw error;
+      }
+      return this.record;
     });
   }
 

@@ -43,6 +43,7 @@
     "allow-attach-screenshot-to-draft",
     "allow-paste-image-into-draft",
     "allow-remove-draft-screenshot",
+    "allow-discard-ordinary-draft",
     "allow-take-screenshot-with-annotation",
     "allow-save-annotation-text",
     "allow-update-annotation-draft",
