@@ -495,8 +495,14 @@ try {
 	$other_user->set_role( 'subscriber' );
 	$passed = array();
 
-	$discovery            = pandatask_notes_assets_integration_rpc( $owner, 2001, 'tools/list' );
-	$tool_names           = array_map( static fn( $tool ) => (string) ( $tool['name'] ?? '' ), (array) ( $discovery['tools'] ?? array() ) );
+	// The full profile has more tools than one page of tools/list holds.
+	$tool_names = array();
+	$cursor     = null;
+	do {
+		$discovery  = pandatask_notes_assets_integration_rpc( $owner, 2001, 'tools/list', null === $cursor ? array() : array( 'cursor' => $cursor ) );
+		$tool_names = array_merge( $tool_names, array_map( static fn( $tool ) => (string) ( $tool['name'] ?? '' ), (array) ( $discovery['tools'] ?? array() ) ) );
+		$cursor     = $discovery['nextCursor'] ?? null;
+	} while ( is_string( $cursor ) && '' !== $cursor && count( $tool_names ) < 1000 );
 	$asset_and_note_tools = array(
 		'note_capture',
 		'note_asset_add',

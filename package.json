@@ -1,6 +1,6 @@
 {
   "name": "pandatask",
-  "version": "1.9.11",
+  "version": "1.9.12",
   "description": "Adds a shortcode [task_board board_name=\"unique_board_id\"] to display a task management board.",
   "main": "build/main.js",
   "scripts": {
