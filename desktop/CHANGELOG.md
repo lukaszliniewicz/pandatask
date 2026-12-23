@@ -1,6 +1,6 @@
 # Pandatask Capture changelog
 
-## Unreleased
+## 0.2.0 (23 December 2026)
 
 - Writing, recent captures and settings now open in a panel of their own
   next to the toolbar. The toolbar keeps its size and place, stays usable

@@ -5,7 +5,7 @@ Its small floating toolbar offers writing, explicit selection capture, screensho
 and voice notes without opening the task board. Pandatask's WordPress plugin is
 the backend. No separate Python backend or browser extension is needed.
 
-**Capture 0.1.11 with Pandatask 1.7.5+** uses ingest protocol 1 and database
+**Capture 0.2.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
 schema 1.0.33. Account pairing and native workstation acceptance remain
 separate from the source checks and the bounded native focus/selection tests.
 
@@ -313,7 +313,7 @@ download against the release `SHA256SUMS` first, then install:
 
 ```sh
 ./scripts/install-linux.sh --appimage /absolute/path/Pandatask-Capture.AppImage \
-  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.1.11
+  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.2.0
 ```
 
 The installer stores immutable version directories under
