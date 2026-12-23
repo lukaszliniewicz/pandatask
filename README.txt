@@ -3,7 +3,7 @@ Contributors: l.liniewicz
 Tags: task management, project management, buddypress, kanban, todo, tasks, calendar, subtasks, recurring tasks, gantt, bug tracker
 Requires at least: 6.6
 Tested up to: 7.0
-Stable tag: 1.9.14
+Stable tag: 1.9.15
 Requires PHP: 8.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -119,6 +119,9 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 6. BuddyPress group Tasks tab
 
 == Changelog ==
+
+= 1.9.15 =
+* A note from a desktop capture no longer shows its own text again under Sources. Text taken from another application is still quoted there.
 
 = 1.9.14 =
 * Desktop captures can carry formatted text: bold, italic, links, lists and quotes written as Markdown arrive formatted in the note or the task. Whatever cannot be converted is kept as it was typed, and captures without formatting are stored as before.

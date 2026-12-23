@@ -7,6 +7,11 @@ import { formatDateTimeWithZone } from '../../dateFormat.mjs';
 import { __, sprintf } from '@wordpress/i18n';
 import { interpolateTextParts } from '../../utils.js';
 
+const isDesktopCapture = (source) => source.namespace === 'pandatask-capture:v1';
+
+/** Words typed into Capture are the note itself. The method says that they were taken from somewhere else. */
+const quotation = (source) => isDesktopCapture(source) && !source.locator?.observation?.method ? '' : source.excerpt;
+
 /** One complete presentation for current, historical and conflict snapshots. */
 const NoteSnapshot = ({ note, children, showAssets = true }) => {
   const categories = useCategories(note.board_name);
@@ -22,10 +27,10 @@ const NoteSnapshot = ({ note, children, showAssets = true }) => {
     {children}
     {note.sources?.length > 0 && <section aria-label={__( 'Sources', 'pandatask' )}><h3>{__( 'Sources', 'pandatask' )}</h3>
       {note.sources.map((source,index) => <blockquote key={source.id || index}>
-        {source.excerpt && <p className="pandat69-note-plain-text">{source.excerpt}</p>}
-        <cite>{source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a> : source.title || source.external_id}</cite>
+        {quotation(source) && <p className="pandat69-note-plain-text">{quotation(source)}</p>}
+        <cite>{source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a> : source.title || (isDesktopCapture(source) ? __( 'Desktop capture', 'pandatask' ) : source.external_id)}</cite>
         {(source.source_version || source.captured_at) && <p className="pandat69-ui-field-hint">{source.source_version}{source.source_version && source.captured_at ? ' · ' : ''}{formatDateTimeWithZone(source.captured_at)}</p>}
-        {source.namespace === 'pandatask-capture:v1' ? <NoteDesktopSource source={source}/> : source.locator && Object.keys(source.locator).length > 0 && <details><summary>{__( 'Source location', 'pandatask' )}</summary><pre>{JSON.stringify(source.locator,null,2)}</pre></details>}
+        {isDesktopCapture(source) ? <NoteDesktopSource source={source}/> : source.locator && Object.keys(source.locator).length > 0 && <details><summary>{__( 'Source location', 'pandatask' )}</summary><pre>{JSON.stringify(source.locator,null,2)}</pre></details>}
       </blockquote>)}
     </section>}
     {note.references?.length > 0 && <section aria-label={__( 'Linked material', 'pandatask' )}><h3>{__( 'Linked material', 'pandatask' )}</h3><ul className="pandat69-note-upload-list">
