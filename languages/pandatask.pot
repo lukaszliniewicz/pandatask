@@ -2,7 +2,7 @@
 # This file is distributed under the GPL v3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Pandatask 1.9.12\n"
+"Project-Id-Version: Pandatask 1.9.13\n"
 "Report-Msgid-Bugs-To: https://github.com/lukaszliniewicz/Pandatask/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"

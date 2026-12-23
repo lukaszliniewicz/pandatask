@@ -3,7 +3,7 @@ Contributors: l.liniewicz
 Tags: task management, project management, buddypress, kanban, todo, tasks, calendar, subtasks, recurring tasks, gantt, bug tracker
 Requires at least: 6.6
 Tested up to: 7.0
-Stable tag: 1.9.12
+Stable tag: 1.9.13
 Requires PHP: 8.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -120,7 +120,7 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 
 == Changelog ==
 
-= Unreleased =
+= 1.9.13 =
 * Searching notes works for text with letters beyond plain English, such as ż, é or ü. Until now such a search ended in an error.
 * The clean-up of automatic note titles that came with 1.9.12 no longer stops at the first title with such a letter.
 * Desktop captures can carry a title, ask for an Inbox task instead of a note, and name the computer they came from. Existing captures keep their receipts and stored notes unchanged.
