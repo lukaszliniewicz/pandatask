@@ -120,6 +120,10 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 
 == Changelog ==
 
+= Unreleased =
+* Searching notes works for text with letters beyond plain English, such as ż, é or ü. Until now such a search ended in an error.
+* The clean-up of automatic note titles that came with 1.9.12 no longer stops at the first title with such a letter.
+
 = 1.9.12 =
 * Inbox: an item leaves the open list when it is completed, discarded, or filed by giving it a project or a category. Completed items can still be found in My tasks, and an item that is reopened comes back to the inbox. Saving a task without changing its project or category does not file it.
 * Notes without a title stay untitled. The list shows the start of the text instead, or the source or file name when there is no text. On upgrade, titles that were only a copy of the note's first words are cleared; the edit date and the version history stay as they are.
