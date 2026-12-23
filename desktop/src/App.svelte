@@ -6,6 +6,7 @@
   import { applyFormat, continueLine, FORMATS, formatForKeys, letterOf, type Format, type TextEdit } from './lib/markdown';
   import { markupPanelSize } from './lib/markup';
   import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
+  import { heightAbove } from './lib/text-box';
   import { ProtectedDraft, sameContent, type DraftEdit } from './lib/ordinary-draft';
   import type {
     AnnotationIntentMode,
@@ -123,6 +124,8 @@
   let draftSelectionSource = $state<{label: string; location?: string; unverified: boolean} | null>(null);
   let draftSelectionSourceUnknown = $state(false);
   let discardAsked = $state(false);
+  /** Where the passage just added begins, until the draft changes. */
+  let passageStart: number | null = null;
   let keepDraftButton = $state<HTMLButtonElement>();
   let draftScreenshot = $state<OrdinaryDraft['screenshot']>(null);
   const draftStarted = $derived(Boolean(draft || draftTitle || draftScreenshot));
@@ -422,6 +425,7 @@
 
   function scheduleOrdinaryDraft() {
     discardAsked = false;
+    passageStart = null;
     draftProtection = 'dirty';
     if (draftTimer !== undefined) window.clearTimeout(draftTimer);
     draftTimer = window.setTimeout(() => { void flushOrdinaryDraft(); }, 180);
@@ -619,6 +623,7 @@
   /** Show the protected draft as it was stored. */
   function adoptDraft(record: OrdinaryDraft) {
     discardAsked = false;
+    passageStart = null;
     draft = record.text;
     draftTitle = record.title ?? '';
     draftKind = record.destination ?? 'note';
@@ -642,6 +647,7 @@
     draftSelectionSource = null;
     draftSelectionSourceUnknown = false;
     discardAsked = false;
+    passageStart = null;
   }
 
   /** A click that reads nothing must not leave the pointed-at window remembered. */
@@ -729,8 +735,10 @@
       });
       if (result.status === 'imported') {
         const alreadyPresent = result.draft.text === draft;
+        const before = draft.length;
         pendingPasteCandidate = null;
         adoptDraft(result.draft);
+        if (!alreadyPresent) passageStart = draft.length - draft.slice(before).trimStart().length;
         draftProtection = 'saved';
         draftSelectionSourceUnknown = result.sourceUnknown;
         feedbackKind = 'idle';
@@ -870,8 +878,10 @@
       titleInput.focus();
       return;
     }
-    textarea?.focus();
+    textarea?.focus({ preventScroll: passageStart !== null });
     textarea?.setSelectionRange(draft.length, draft.length);
+    // The cursor waits below the passage, but what was added must be seen.
+    if (textarea && passageStart !== null) textarea.scrollTop = heightAbove(textarea, passageStart);
   }
 
   async function openSettingsFromToolbar() {

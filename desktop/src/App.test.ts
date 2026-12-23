@@ -835,6 +835,25 @@ describe('Capture capture surface', () => {
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
 
+  it('shows an added passage from its first line and keeps the cursor at the end', async () => {
+    // One line of text is 20 pixels high here.
+    const height = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLTextAreaElement) {
+      return this.value.split('\n').length * 20;
+    });
+    try {
+      const imported = { draftId: receipt.captureId, revision: 2, text: 'My own line\n\n“Passage”\n\n--- Firefox\n\n', pasteHint: null };
+      const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }) });
+      vi.mocked(api.loadOrdinaryDraft).mockResolvedValue({ ...imported, revision: 1, text: 'My own line' });
+      await renderCapture(api);
+      await openPanel();
+      const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+      await waitFor(() => expect(input.value).toBe(imported.text));
+      await waitFor(() => expect(input.scrollTop).toBe(40));
+      expect(input.selectionStart).toBe(imported.text.length);
+      expect(panelWindow().querySelectorAll('textarea')).toHaveLength(1);
+    } finally { height.mockRestore(); }
+  });
+
   it('reviews a primary selection without asserting an application source', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'Linux primary selection text.', pasteHint: null };
     const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: true, sourceUnknown: false }) });
