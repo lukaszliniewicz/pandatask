@@ -914,7 +914,7 @@ describe('Capture capture surface', () => {
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as unknown as never);
       vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done({ arrayBuffer: async () => flat.buffer } as Blob));
       vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 600, height: 400 } as DOMRect);
-      HTMLCanvasElement.prototype.setPointerCapture = vi.fn();
+      Element.prototype.setPointerCapture = vi.fn();
     });
     afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -991,6 +991,34 @@ describe('Capture capture surface', () => {
       await fireEvent.keyDown(panel().getByRole('textbox', { name: 'Words on the picture' }), { key: 'Escape' });
       await waitFor(() => expect(panel().queryByRole('textbox', { name: 'Words on the picture' })).toBeNull());
       expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+    });
+
+    it('draws and writes with the keyboard alone', async () => {
+      await openEditor(withImage());
+      const sheet = panel().getByRole('application', { name: 'Drawing area' });
+      sheet.focus();
+      await fireEvent.keyDown(sheet, { key: 'ArrowLeft' });
+      expect(panel().getByText(/Press Enter to start the mark/)).toBeDefined();
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      for (let press = 0; press < 5; press += 1) await fireEvent.keyDown(sheet, { key: 'ArrowRight' });
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      await fireEvent.keyDown(sheet, { key: 'ArrowRight' });
+      await fireEvent.keyDown(sheet, { key: 'Escape' });
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      await fireEvent.click(panel().getByRole('button', { name: 'Text' }));
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      const words = await panel().findByRole('textbox', { name: 'Words on the picture' });
+      await fireEvent.input(words, { target: { value: 'Here' } });
+      await fireEvent.keyDown(words, { key: 'Enter' });
+      expect(panel().getByRole('img', { name: 'Screenshot with 2 marks' })).toBeDefined();
+    });
+
+    it('waits while a voice note is being recorded, which the toolbar has to be able to stop', async () => {
+      await renderCapture(withImage({ getAudioRecordingStatus: vi.fn().mockResolvedValue({ state: 'recording', elapsedMs: 1000 }) }));
+      await openPanel();
+      await waitFor(() => expect((panel().getByRole('button', { name: 'Mark up' }) as HTMLButtonElement).disabled).toBe(true));
     });
 
     it('keeps the marks when they could not be saved', async () => {

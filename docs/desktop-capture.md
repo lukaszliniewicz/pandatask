@@ -328,12 +328,14 @@ Ctrl+Z, takes back the last one. Closing the panel keeps the marks; any toolbar
 button brings them back. They exist only in the open editor, so quitting Capture
 loses them and leaves the draft with its plain screenshot.
 
+Without a pointer: Tab to the picture, move the cross with the arrow keys (with
+Shift for one pixel at a time), press Enter to start a mark and Enter again to
+finish it. Escape starts it over.
+
 **Done** draws the marks into the picture and puts it in the place of the plain
-one, which is deleted from the device. A blur replaces what it covers with a few
-mean colours, each taken from an area larger than ordinary letters. It is part of
-the picture from then on, and neither Capture nor Pandatask holds what was there.
-The marked picture is encrypted and sent like any other screenshot. It is never
-written to disk unencrypted.
+one, which is deleted from the device. A blur keeps one
+mean colour of what it covers and draws a frosted patch in that colour, so
+nothing underneath can be worked out from the picture afterwards.
 
 ## Linux installation and removal
 

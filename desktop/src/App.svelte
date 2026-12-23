@@ -758,12 +758,14 @@
   }
 
   async function openMarkup() {
-    const dimensions = draftScreenshot?.attachment.dimensions;
-    if (!dimensions || markup || saving || screenshotBusy || selectionBusy || !draftReady) return;
+    if (!draftScreenshot || markup || saving || selectionBusy || !draftReady || audioDecisionPending()) return;
     screenshotBusy = true;
     try {
       if (!(await flushOrdinaryDraft())) return;
+      // The picture and its size come from the same record.
       const current = await protectedDraft.restore();
+      const dimensions = current.screenshot?.attachment.dimensions;
+      if (!dimensions) throw new Error('No screenshot to mark up.');
       markup = { png: await api.readDraftScreenshot(current.draftId, current.revision), width: dimensions.width, height: dimensions.height };
       await makeRoomForMarkup();
     } catch {
@@ -1818,7 +1820,7 @@
         <div class="draft-attachment" aria-label="Attached image">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M16 9h.01" /></svg>
           <span><strong>Image attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this {draftKind}</small></span>
-          <button type="button" class="draft-attachment-markup" onclick={() => void openMarkup()} disabled={saving || screenshotBusy} title="Add arrows, boxes, words or a blur">Mark up</button>
+          <button type="button" class="draft-attachment-markup" onclick={() => void openMarkup()} disabled={saving || audioDecisionPending()} title="Add arrows, boxes, words or a blur">Mark up</button>
           <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove attached image" title="Remove image">×</button>
         </div>
         {#if pasteWouldReplace}

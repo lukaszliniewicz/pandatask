@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { drawMark, drawMarked, isDrawn, textSize, textStart, type AreaTool, type Mark, type MarkTool, type Point } from './lib/markup';
+  import { drawCross, drawMark, drawMarked, isDrawn, stepFrom, textSize, textStart, type AreaTool, type Mark, type MarkTool, type Point } from './lib/markup';
 
   /** Draws on the draft's screenshot. The picture leaves here as one flat image. */
   interface Props {
@@ -34,11 +34,18 @@
   let image: ImageBitmap | null = null;
   let tool = $state<MarkTool>('arrow');
   let marks = $state.raw<Mark[]>([]);
-  let stroke: { tool: AreaTool; from: Point; to: Point } | null = null;
+  let stroke = $state.raw<{ tool: AreaTool; from: Point; to: Point } | null>(null);
+  /** Where the arrow keys are, while they are in use. */
+  let cross = $state.raw<Point | null>(null);
   let typing = $state<{ at: Point; text: string } | null>(null);
   let ready = $state(false);
   let saving = $state(false);
   let problem = $state('');
+
+  const hint = $derived(!cross ? hints[tool]
+    : tool === 'text' ? 'Arrow keys move the cross. Press Enter to type there.'
+    : stroke ? 'Arrow keys move the other end. Press Enter to finish, or Escape to start over.'
+    : 'Arrow keys move the cross, in small steps with Shift. Press Enter to start the mark.');
 
   onMount(() => {
     let closed = false;
@@ -85,15 +92,16 @@
     const pen = sheet.getContext('2d');
     if (!pen) return;
     pen.clearRect(0, 0, width, height);
-    if (!stroke) return;
-    // A blur is shown as its outline until the pointer lets go.
-    drawMark(pen, stroke.tool === 'blur' ? { ...stroke, tool: 'box' } : stroke, { width, height });
+    // A blur is shown as its outline until it is finished.
+    if (stroke) drawMark(pen, stroke.tool === 'blur' ? { ...stroke, tool: 'box' } : stroke, { width, height });
+    if (cross) drawCross(pen, cross, { width, height });
   }
 
-  function press(event: PointerEvent) {
+  function press(event: PointerEvent & { currentTarget: HTMLElement }) {
     if (!ready || saving || tool === 'text' || event.button !== 0) return;
-    sheet.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture(event.pointerId);
     const at = pointAt(event);
+    cross = null;
     stroke = { tool, from: at, to: at };
   }
 
@@ -111,11 +119,38 @@
   }
 
   // On click rather than on press: by then a field that was open has closed.
-  async function placeText(event: MouseEvent) {
-    if (!ready || saving || tool !== 'text') return;
-    typing = { at: textStart(pointAt(event), { width, height }), text: '' };
+  function clickSheet(event: MouseEvent) {
+    if (ready && !saving && tool === 'text') void placeText(pointAt(event));
+  }
+
+  async function placeText(at: Point) {
+    typing = { at: textStart(at, { width, height }), text: '' };
     await tick();
     words?.focus();
+  }
+
+  /** The same marks without a pointer: arrow keys move, Enter starts and ends. */
+  function drawWithKeys(event: KeyboardEvent) {
+    if (!ready || saving) return;
+    const at = cross ?? { x: Math.round(width / 2), y: Math.round(height / 2) };
+    const next = stepFrom(at, event.key, event.shiftKey, { width, height });
+    if (next) {
+      cross = next;
+      if (stroke) stroke = { ...stroke, to: next };
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      cross = at;
+      if (tool === 'text') void placeText(at);
+      else if (stroke) { release(true); }
+      else stroke = { tool, from: at, to: at };
+    } else return;
+    event.preventDefault();
+    preview();
+  }
+
+  function leaveSheet() {
+    cross = null;
+    if (stroke) stroke = null;
+    preview();
   }
 
   function finishText() {
@@ -174,19 +209,25 @@
       <div role="img" aria-label={`Screenshot with ${marks.length === 1 ? 'one mark' : `${marks.length} marks`}`}>
         <canvas bind:this={picture} {width} {height}></canvas>
       </div>
-      <canvas
-        bind:this={sheet}
-        {width}
-        {height}
+      <!-- "application" is what makes a screen reader pass the arrow keys on. Svelte counts it as not interactive. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
         class="markup-sheet"
         class:markup-sheet--text={tool === 'text'}
-        aria-hidden="true"
+        tabindex="0"
+        role="application"
+        aria-label="Drawing area"
+        aria-describedby="markup-hint"
+        onkeydown={drawWithKeys}
+        onblur={leaveSheet}
         onpointerdown={press}
         onpointermove={move}
         onpointerup={() => release(true)}
         onpointercancel={() => release(false)}
-        onclick={(event) => void placeText(event)}
-      ></canvas>
+        onclick={clickSheet}
+      >
+        <canvas bind:this={sheet} {width} {height}></canvas>
+      </div>
       {#if typing}
         <input
           bind:this={words}
@@ -205,7 +246,7 @@
     </div>
   </div>
   <div class="markup-end">
-    <p role={problem ? 'alert' : undefined} class:status-error={problem}>{problem || hints[tool]}</p>
+    <p id="markup-hint" role={problem ? 'alert' : 'status'} class:status-error={problem}>{problem || hint}</p>
     <button type="button" class="markup-back" onclick={onback} disabled={saving}>{marks.length ? 'Discard marks' : 'Back'}</button>
     <button type="button" class="save-button" onclick={() => void save()} disabled={!ready || saving} aria-busy={saving}>{saving ? 'Saving…' : 'Done'}</button>
   </div>

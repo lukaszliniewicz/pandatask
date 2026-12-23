@@ -52,27 +52,32 @@ export function isDrawn(tool: AreaTool, from: Point, to: Point, picture: Size): 
   return area.width >= least && area.height >= least;
 }
 
-/** How coarse a blur is. Each block spans more than one letter of the text it
- * covers, so what stays is a wash of colour that cannot be read back. */
-export function blurGrid({ width, height }: Size): { columns: number; rows: number } {
-  const block = clamp(Math.min(width, height) / 2, 20, 64);
-  return { columns: Math.max(1, Math.round(width / block)), rows: Math.max(1, Math.round(height / block)) };
+type Colour = [number, number, number];
+
+/** One colour for a whole area. This is all a blur keeps of what it covers:
+ * blurring or pixelating the content itself can be matched against guesses. */
+export function meanColour(pixels: Uint8ClampedArray): Colour {
+  const sums: Colour = [0, 0, 0];
+  for (let at = 0; at < pixels.length; at += 4) for (const channel of [0, 1, 2] as const) sums[channel] += pixels[at + channel]!;
+  const count = Math.max(1, pixels.length / 4);
+  return [sums[0] / count, sums[1] / count, sums[2] / count];
 }
 
-/** The mean colour of every block, as pixels of a picture that size. */
-export function averageBlocks(pixels: Uint8ClampedArray, { width, height }: Size, columns: number, rows: number): Uint8ClampedArray<ArrayBuffer> {
-  const sums = new Float64Array(columns * rows * 4);
-  const counts = new Uint32Array(columns * rows);
-  for (let y = 0; y < height; y += 1) {
-    const row = Math.floor(y * rows / height) * columns;
-    for (let x = 0; x < width; x += 1) {
-      const block = row + Math.floor(x * columns / width);
-      const at = (y * width + x) * 4;
-      counts[block]! += 1;
-      for (let channel = 0; channel < 4; channel += 1) sums[block * 4 + channel]! += pixels[at + channel]!;
-    }
+export function frostGrid({ width, height }: Size): { columns: number; rows: number } {
+  const tile = clamp(Math.min(width, height) / 3, 10, 40);
+  return { columns: Math.max(2, Math.round(width / tile)), rows: Math.max(2, Math.round(height / tile)) };
+}
+
+/** Tiles a little lighter and darker than the colour, so that it reads as
+ * hidden rather than as empty. The pattern depends on the place alone. */
+export function frost(colour: Colour, columns: number, rows: number): Uint8ClampedArray<ArrayBuffer> {
+  const tiles = new Uint8ClampedArray(columns * rows * 4);
+  for (let index = 0; index < columns * rows; index += 1) {
+    const shade = ((index % columns) * 37 + Math.floor(index / columns) * 59) % 45 - 22;
+    for (const channel of [0, 1, 2] as const) tiles[index * 4 + channel] = clamp(colour[channel], 40, 215) + shade;
+    tiles[index * 4 + 3] = 255;
   }
-  return new Uint8ClampedArray(sums.map((sum, index) => sum / counts[index >> 2]!));
+  return tiles;
 }
 
 /** The panel size that shows a picture at its own size, with room for the tools.
@@ -83,18 +88,18 @@ export function markupPanelSize({ width, height }: Size, pixelRatio: number): Si
 }
 
 function blur(pen: Pen, area: Area) {
-  const { columns, rows } = blurGrid(area);
+  const { columns, rows } = frostGrid(area);
   const small = document.createElement('canvas');
   small.width = columns;
   small.height = rows;
   const smallPen = small.getContext('2d');
   if (!smallPen) throw new Error('No drawing surface.');
   const { data } = pen.getImageData(area.x, area.y, area.width, area.height);
-  smallPen.putImageData(new ImageData(averageBlocks(data, area, columns, rows), columns, rows), 0, 0);
+  smallPen.putImageData(new ImageData(frost(meanColour(data), columns, rows), columns, rows), 0, 0);
   pen.save();
   pen.imageSmoothingEnabled = true;
   pen.imageSmoothingQuality = 'high';
-  // Opaque ground first: a soft edge must not let the original through.
+  // Nothing underneath: a soft edge must not let the original through.
   pen.clearRect(area.x, area.y, area.width, area.height);
   pen.drawImage(small, area.x, area.y, area.width, area.height);
   pen.restore();
@@ -124,6 +129,26 @@ function arrow(pen: Pen, from: Point, to: Point, width: number) {
       pen.lineTo(to.x - head * Math.cos(angle + side * 0.5), to.y - head * Math.sin(angle + side * 0.5));
     }
   });
+}
+
+/** Where the keyboard is, in both colours so that it shows on any picture. */
+export function drawCross(pen: Pen, at: Point, picture: Size) {
+  const arm = lineWidth(picture) * 5;
+  pen.save();
+  strokeTwice(pen, Math.max(1, lineWidth(picture) / 2), () => {
+    pen.moveTo(at.x - arm, at.y);
+    pen.lineTo(at.x + arm, at.y);
+    pen.moveTo(at.x, at.y - arm);
+    pen.lineTo(at.x, at.y + arm);
+  });
+  pen.restore();
+}
+
+/** One press of an arrow key moves a hundredth of the picture, or a pixel with Shift. */
+export function stepFrom(at: Point, key: string, fine: boolean, { width, height }: Size): Point | null {
+  const step = fine ? 1 : Math.max(1, Math.round(Math.max(width, height) / 100));
+  const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
+  return move ? { x: clamp(at.x + move[0]! * step, 0, width), y: clamp(at.y + move[1]! * step, 0, height) } : null;
 }
 
 export function drawMark(pen: Pen, mark: Mark, picture: Size) {

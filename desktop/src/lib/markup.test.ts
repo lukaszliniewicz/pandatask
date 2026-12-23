@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaOf, averageBlocks, blurGrid, isDrawn, lineWidth, markupPanelSize, textSize, textStart } from './markup';
+import { areaOf, frost, frostGrid, isDrawn, lineWidth, markupPanelSize, meanColour, stepFrom, textSize, textStart } from './markup';
 
 const picture = { width: 1200, height: 800 };
 
@@ -31,19 +31,33 @@ describe('marks on a screenshot', () => {
     expect(textStart({ x: 5, y: 5 }, { width: 40, height: 10 })).toEqual({ x: 5, y: 0 });
   });
 
-  it('blurs in blocks larger than the letters they cover', () => {
-    // One line of ordinary text becomes one row of blocks.
-    expect(blurGrid({ width: 200, height: 24 })).toEqual({ columns: 10, rows: 1 });
-    expect(blurGrid({ width: 10, height: 10 })).toEqual({ columns: 1, rows: 1 });
-    expect(blurGrid({ width: 1280, height: 640 })).toEqual({ columns: 20, rows: 10 });
+  it('moves the keyboard’s place in steps, and stays in the picture', () => {
+    expect(stepFrom({ x: 600, y: 400 }, 'ArrowRight', false, picture)).toEqual({ x: 612, y: 400 });
+    expect(stepFrom({ x: 600, y: 400 }, 'ArrowUp', true, picture)).toEqual({ x: 600, y: 399 });
+    expect(stepFrom({ x: 5, y: 795 }, 'ArrowLeft', false, picture)).toEqual({ x: 0, y: 795 });
+    expect(stepFrom({ x: 5, y: 795 }, 'ArrowDown', false, picture)).toEqual({ x: 5, y: 800 });
+    expect(stepFrom({ x: 5, y: 5 }, 'Tab', false, picture)).toBeNull();
   });
 
-  it('leaves nothing of a block but its mean colour', () => {
-    // Two blocks of two pixels: black and white, then red and red.
-    const pixels = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 200, 0, 0, 255, 200, 0, 0, 255]);
-    expect([...averageBlocks(pixels, { width: 4, height: 1 }, 2, 1)]).toEqual([128, 128, 128, 255, 200, 0, 0, 255]);
-    const swapped = new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 255, 200, 0, 0, 255, 200, 0, 0, 255]);
-    expect(averageBlocks(swapped, { width: 4, height: 1 }, 2, 1)).toEqual(averageBlocks(pixels, { width: 4, height: 1 }, 2, 1));
+  it('keeps one mean colour of what a blur covers, and nothing else', () => {
+    const black = [0, 0, 0, 255], white = [255, 255, 255, 255], red = [200, 0, 0, 255];
+    const one = new Uint8ClampedArray([black, white, red, white].flat());
+    const other = new Uint8ClampedArray([white, white, black, red].flat());
+    expect(meanColour(one)).toEqual([177.5, 127.5, 127.5]);
+    expect(meanColour(other)).toEqual(meanColour(one));
+    expect(frost(meanColour(other), 4, 3)).toEqual(frost(meanColour(one), 4, 3));
+  });
+
+  it('covers opaquely, and shows on white and on black that something is hidden', () => {
+    expect(frostGrid({ width: 200, height: 24 })).toEqual({ columns: 20, rows: 2 });
+    expect(frostGrid({ width: 10, height: 10 })).toEqual({ columns: 2, rows: 2 });
+    for (const colour of [[255, 255, 255], [0, 0, 0]] as [number, number, number][]) {
+      const tiles = frost(colour, 6, 4);
+      expect([...tiles].filter((_, at) => at % 4 === 3).every((alpha) => alpha === 255)).toBe(true);
+      const shades = new Set([...tiles].filter((_, at) => at % 4 === 0));
+      expect(shades.size).toBeGreaterThan(8);
+      expect(shades.has(colour[0])).toBe(false);
+    }
   });
 
   it('asks for a panel that shows the picture at its own size', () => {
