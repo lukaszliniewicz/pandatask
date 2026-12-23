@@ -2310,7 +2310,7 @@ mod tests {
         v1.extend_from_slice(Uuid::parse_str(ID_ONE).unwrap().as_bytes());
         v1.extend_from_slice(&1_i64.to_be_bytes());
         v1.extend_from_slice(&1_i64.to_be_bytes());
-        v1.extend_from_slice(&11_u32.to_be_bytes());
+        v1.extend_from_slice(&10_u32.to_be_bytes());
         v1.extend_from_slice(b"v1 payload");
         let recovered_v1 = write_and_read(v1);
         assert_eq!(recovered_v1[0].text.as_str(), "v1 payload");

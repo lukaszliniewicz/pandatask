@@ -2285,7 +2285,7 @@ mod tests {
             serde_json::from_slice(&encoded[CAPTURE_ENVELOPE_MAGIC.len() + 1..]).unwrap();
         assert_eq!(value["version"], 1);
         let screenshot = encode_draft_screenshot_capture(
-            None,
+            Some("Synthetic body"),
             screenshot_descriptor(),
             Some(SourceObservationCapture::desktop_accessibility_selection(
                 SourceCaptureAction::Save,

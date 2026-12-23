@@ -39,6 +39,7 @@ SELECT capture_id, profile_id, state, error_code, note_id, note_version,
        manifest_ciphertext, next_retry_at_ms
 FROM capture_destinations;
 
+DROP TRIGGER IF EXISTS captures_assign_active_destination;
 DROP TABLE capture_destinations;
 ALTER TABLE capture_destinations_v13 RENAME TO capture_destinations;
 
