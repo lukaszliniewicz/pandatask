@@ -535,6 +535,9 @@ test('receipt requires confirmed safe IDs and only exposes a safe same-origin li
   assert.equal(noteCaptureReceipt({ id: 9, version: 2, frontend_url: 'javascript:alert(1)' }, siteUrl).url, '');
   assert.equal(noteCaptureReceipt({ id: 9, version: 2, frontend_url: 'http://example.test/notes/9' }, siteUrl).url, '');
   assert.equal(noteCaptureReceipt({ id: 9, version: 2 }, siteUrl).title, 'Note');
+  assert.equal(noteCaptureReceipt({ id: 9, version: 2, title: '', display_title: 'Alpha note' }, siteUrl).title, 'Alpha note');
+  assert.equal(noteCaptureReceipt({ id: 9, version: 2, title: 'Stored title', display_title: 'Alpha note' }, siteUrl).title, 'Alpha note');
+  assert.equal(noteCaptureReceipt({ id: 9, version: 2, title: '' }, siteUrl).title, 'Note');
   for (const note of [
     { id: 0, version: 1 },
     { id: 1.5, version: 1 },

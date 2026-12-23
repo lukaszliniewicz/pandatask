@@ -33,7 +33,15 @@ namespace {
 				'content_text' => '', 'capture_hash' => 'private', 'trashed_at' => null,
 			);
 		}
-		public function get_results( string $sql, string $format ): array { $this->failed(); return array(); }
+		public function get_results( string $sql, string $format ): array {
+			if ( $this->failed() ) {
+				return array();
+			}
+			if ( ! str_contains( $sql, 'display_source_title' ) ) {
+				return array();
+			}
+			return array( array( 'id' => '7', 'scope' => 'private', 'board_name' => 'user_3', 'owner_user_id' => '3', 'title' => 'Test', 'category_id' => null, 'version' => '1', 'created_at' => '2026-10-16 08:00:00', 'updated_at' => '2026-10-16 08:00:00', 'trashed_at' => null, 'excerpt' => '', 'display_text' => '', 'display_source_title' => '', 'display_asset_kind' => '' ) );
+		}
 		public function get_col( string $sql ): array { return $this->failed() ? array() : array( 'user_3' ); }
 		public function get_var( string $sql ): ?int { return $this->failed() ? null : 1; }
 	};
@@ -80,5 +88,17 @@ namespace {
 	$probe( 'history count', 5, static fn() => $reader->list_revisions( 7, array(), 3 ) );
 	$probe( 'history page', 6, static fn() => $reader->list_revisions( 7, array(), 3 ) );
 	$probe( 'revision lookup', 5, static fn() => $reader->get_revision( 7, 1, 3 ) );
+	$wpdb->fail_at = 0;
+	$wpdb->last_error = '';
+	$full = $reader->get_note( 7, 3 );
+	if ( 'Test' !== $full['note']['display_title'] || 'Test' !== $full['note']['title'] ) {
+		throw new RuntimeException( 'Full note must include its display title.' );
+	}
+	++$checks;
+	$summaries = $reader->list_notes( array(), 3 );
+	if ( 'Test' !== $summaries['notes'][0]['display_title'] ) {
+		throw new RuntimeException( 'List summary must include its display title.' );
+	}
+	++$checks;
 	echo "notes-read-failures: {$checks} checks passed\n";
 }

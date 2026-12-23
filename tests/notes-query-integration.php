@@ -146,6 +146,20 @@ try {
 	}
 	$source_page = $list( array( 'search' => $marker . '-source-only' ) );
 	$check( str_repeat( 'ż', 240 ) === $source_page['notes'][0]['excerpt'], 'Source-only excerpt selects first nonempty passage and clips Unicode in SQL.' );
+	$display_text_note = $make_note( 'display-text', array( 'title' => '', 'content_text' => 'Label ' . $marker . ' body' ) );
+	$display_text_page = $list( array( 'search' => 'Label ' . $marker ) );
+	$check( 1 === $display_text_page['total'] && '' === $display_text_page['notes'][0]['title'] && 'Label ' . $marker . ' body' === $display_text_page['notes'][0]['display_title'], 'Empty title summary derives display_title from text inside the list query.' );
+	$display_source_note = $make_note( 'display-source', array( 'title' => '', 'content' => '', 'content_text' => '' ) );
+	$insert( $prefix . 'note_sources', array( 'note_id' => $display_source_note, 'kind' => 'manual', 'namespace' => 'fixture', 'url' => '', 'external_id' => '', 'title' => 'Source ' . $marker, 'excerpt' => '', 'source_version' => '', 'locator_json' => '{}', 'captured_at' => '2026-01-01 00:00:00', 'position' => 0 ) );
+	$display_source_page = $list( array( 'search' => 'Source ' . $marker ) );
+	$check( 1 === $display_source_page['total'] && 'Source ' . $marker === $display_source_page['notes'][0]['display_title'], 'Empty title and body summary derives display_title from the first source title.' );
+	$display_asset_note = $make_note( 'display-asset', array( 'title' => '', 'content' => '', 'content_text' => '' ) );
+	$display_asset_id = $insert( $prefix . 'note_assets', array( 'note_id' => $display_asset_note, 'capture_id' => wp_generate_uuid4(), 'capture_hash' => str_repeat( 'c', 64 ), 'storage_key' => 'synthetic/display.png', 'kind' => 'screenshot', 'filename' => 'display.png', 'alt' => '', 'mime_type' => 'image/png', 'bytes' => 1, 'created_by' => $actor, 'created_at' => '2026-01-01 00:00:00' ) );
+	$insert( $prefix . 'note_asset_links', array( 'note_id' => $display_asset_note, 'asset_id' => $display_asset_id, 'position' => 0 ) );
+	$all_private = $list( array( 'search' => '' ) );
+	$display_rows = array_column( $all_private['notes'], null, 'id' );
+	$expected_asset_label = 'Screenshot, ' . wp_date( (string) get_option( 'date_format' ), strtotime( '2026-01-01 00:00:00 UTC' ) );
+	$check( isset( $display_rows[ $display_asset_note ] ) && $expected_asset_label === $display_rows[ $display_asset_note ]['display_title'], 'Empty note summary derives display_title from its first asset.' );
 	$make_note( 'literal-100%_\\-needle' );
 	$make_note( 'literal-100AB-needle' );
 	$check( 1 === $list( array( 'search' => '100%_\\-needle' ) )['total'], 'LIKE metacharacters remain literal.' );

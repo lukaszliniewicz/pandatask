@@ -9,6 +9,7 @@ namespace Pandatask\Application\Note;
 
 use Pandatask\Application\Security\BoardAccessPolicy;
 use Pandatask\Application\Security\NoteAccessPolicy;
+use Pandatask\Domain\Note\NoteDisplayTitle;
 use Pandatask\Domain\Note\NoteInput;
 use Pandatask\Infrastructure\Persistence\NoteRepository;
 use Pandatask\Infrastructure\Persistence\NoteListRepository;
@@ -182,10 +183,11 @@ final class NoteReader {
 	 * @return array Result.
 	 */
 	public function project_note( array $note, array $sources, array $references, int $actor, array $assets = array() ): array {
-		$note['can_edit']     = $this->policy->can_write_note( $note, $actor );
-		$note['can_purge']    = ( new NoteLifecyclePolicy( $this->policy, $this->boards ) )->can_purge( $note, $actor );
-		$frontend_url         = TaskBoardUrlResolver::resolve_note( $note['board_name'], (int) $note['id'] );
-		$note['frontend_url'] = $frontend_url ? $frontend_url : null;
+		$note['display_title'] = NoteDisplayTitle::for_note( $note, $sources, $assets );
+		$note['can_edit']      = $this->policy->can_write_note( $note, $actor );
+		$note['can_purge']     = ( new NoteLifecyclePolicy( $this->policy, $this->boards ) )->can_purge( $note, $actor );
+		$frontend_url          = TaskBoardUrlResolver::resolve_note( $note['board_name'], (int) $note['id'] );
+		$note['frontend_url']  = $frontend_url ? $frontend_url : null;
 		unset( $note['capture_hash'], $note['content_text'] );
 		foreach ( array( 'id', 'created_by', 'updated_by', 'format_version', 'version' ) as $field ) {
 			$note[ $field ] = (int) $note[ $field ];
@@ -240,6 +242,13 @@ final class NoteReader {
 			'board_name'    => $note['board_name'],
 			'owner_user_id' => null === $note['owner_user_id'] ? null : (int) $note['owner_user_id'],
 			'title'         => $note['title'],
+			'display_title' => NoteDisplayTitle::from_candidates(
+				(string) $note['title'],
+				(string) ( $note['display_text'] ?? '' ),
+				(string) ( $note['display_source_title'] ?? '' ),
+				(string) ( $note['display_asset_kind'] ?? '' ),
+				(string) $note['created_at']
+			),
 			'excerpt'       => $excerpt,
 			'category_id'   => null === $note['category_id'] ? null : (int) $note['category_id'],
 			'version'       => (int) $note['version'],

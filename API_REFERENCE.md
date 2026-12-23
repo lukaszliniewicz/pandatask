@@ -16,6 +16,17 @@ and the full MCP tool surface in `src/Mcp/catalog.json` with
 [docs/native-mcp.md](docs/native-mcp.md). A generated full REST reference
 can follow.
 
+## Notes
+
+Notes are documented in [docs/notes-api.md](docs/notes-api.md). A note's stored
+`title` may be empty. Note summaries, full notes, revision notes and note
+receipts carry a read-only non-empty `display_title` derived on read from the
+stored title, then the start of the text or first non-empty source title (at
+most 80 characters, cut at a word boundary with `…`), then the first asset as
+`Screenshot, <date>`, `Image, <date>` or `Voice note, <date>` in the site date
+format and time zone, and finally `Untitled note`. Publishing copies the stored
+title as is.
+
 ## Authentication
 
 Endpoints require WordPress cookie authentication or a WordPress Application Password over HTTPS unless the administrator has explicitly enabled the constrained public bug-submission route for the requester's logged-in/logged-out state. Permission checks are performed for each board or resource. Administrative directory and batch endpoints require `manage_options`.

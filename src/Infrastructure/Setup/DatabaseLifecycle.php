@@ -552,13 +552,33 @@ final class DatabaseLifecycle {
         $current_version = get_option( 'pandat69_db_version', '1.0.0' );
 
         if ( ! version_compare( $current_version, self::DB_VERSION, '<' ) ) {
+			self::advance_note_title_cleanup();
             return;
         }
 
         if ( self::createTables() && self::repairData() && self::verifySchema() && ( new \Pandatask\Application\Task\TaskRecurrenceService() )->migrateLegacyTasks() ) {
             update_option( 'pandat69_db_version', self::DB_VERSION );
         }
+		self::advance_note_title_cleanup();
     }
+
+	/**
+	 * Run the bounded legacy Note title cleanup until its one-time pass finishes.
+	 *
+	 * Failure leaves the cursor untouched so a later load retries safely.
+	 *
+	 * @return void
+	 */
+	private static function advance_note_title_cleanup() {
+		try {
+			$result = ( new \Pandatask\Application\Note\NoteTitleCleanup() )->advance();
+			if ( is_wp_error( $result ) ) {
+				return;
+			}
+		} catch ( Throwable $exception ) {
+			return;
+		}
+	}
 
     public static function verifySchema() {
         global $wpdb;

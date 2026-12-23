@@ -409,7 +409,7 @@ export function noteCaptureReceipt( note, siteUrl ) {
 	} catch {
 		// A site without a canonical board page can still confirm the note.
 	}
-	return { id: note.id, version: note.version, title: note.title || 'Note', url };
+	return { id: note.id, version: note.version, title: note.display_title || note.title || 'Note', url };
 }
 
 function cloneRecord( record ) {
