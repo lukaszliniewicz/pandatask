@@ -1281,12 +1281,12 @@
       if (draftTimer !== undefined) { window.clearTimeout(draftTimer); draftTimer = undefined; }
       try {
         const next = await protectedDraft.discard();
-        if (sameContent(currentEdit(), asked)) adoptDraft(next);
-        // A save that was already on its way may have brought the old words back.
-        if (!(await flushOrdinaryDraft())) return;
+        adoptDraft(next);
+        draftProtection = 'saved';
         feedbackKind = 'idle';
         feedback = kind === 'task' ? 'Task discarded.' : 'Note discarded.';
       } catch {
+        // The newest words may not be stored yet, and "still here" has to be true.
         if (!(await flushOrdinaryDraft())) return;
         feedbackKind = 'error';
         feedback = 'Couldn’t discard the draft. It is still here.';

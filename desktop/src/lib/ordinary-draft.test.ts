@@ -59,6 +59,37 @@ describe('protected draft serialization', () => {
     expect(f.current()).toMatchObject({ draftId: '01993a2c-0d40-7000-9000-000000000003', text: 'Next thought' });
   });
 
+  it('does not write words of the old draft into the next one when a save crosses a discard', async () => {
+    const f = fixture();
+    await f.controller.protect(words('Old words'));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const discard = f.api.discardOrdinaryDraft.getMockImplementation()!;
+    f.api.discardOrdinaryDraft.mockImplementationOnce(async (...args) => { const next = await discard(...args); await gate; return next; });
+    const discarded = f.controller.discard();
+    // Closing or quitting saves what is on the screen, which is still the old draft.
+    const crossing = f.controller.protect(words('Old words, one more'));
+    release();
+    await Promise.all([discarded, crossing]);
+    expect(f.current().text).toBe('');
+    f.api.discardOrdinaryDraft.mockRejectedValueOnce(new Error('disk'));
+    const refused = expect(f.controller.discard()).rejects.toThrow('disk');
+    const kept = f.controller.protect(words('Still wanted'));
+    await Promise.all([refused, kept]);
+    expect(f.current().text).toBe('Still wanted');
+  });
+
+  it('asks the store again when a discard and the look after it both fail', async () => {
+    const f = fixture();
+    await f.controller.protect(words('On the screen'));
+    const discard = f.api.discardOrdinaryDraft.getMockImplementation()!;
+    f.api.discardOrdinaryDraft.mockImplementationOnce(async (...args) => { await discard(...args); throw new Error('lost'); });
+    f.api.loadOrdinaryDraft.mockRejectedValueOnce(new Error('unreadable'));
+    await expect(f.controller.discard()).rejects.toThrow('unreadable');
+    await f.controller.protect(words('On the screen'));
+    expect(f.current()).toMatchObject({ draftId: '01993a2c-0d40-7000-9000-000000000003', text: 'On the screen' });
+  });
+
   it('keeps newer queued typing after a delayed accepted save', async () => {
     const f = fixture();
     let release!: () => void;

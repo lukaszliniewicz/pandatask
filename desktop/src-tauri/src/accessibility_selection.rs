@@ -185,6 +185,17 @@ enum FocusLookupFailure {
     Unverified,
 }
 
+/// Only a check that finished may say that something changed, which stops the
+/// review fallback. One that failed or ran out of time says nothing.
+impl From<FocusLookupFailure> for AccessibilitySelectionResult {
+    fn from(failure: FocusLookupFailure) -> Self {
+        match failure {
+            FocusLookupFailure::Unavailable => Self::Unavailable,
+            FocusLookupFailure::Unverified => Self::Changed,
+        }
+    }
+}
+
 impl From<()> for FocusLookupFailure {
     fn from(_: ()) -> Self {
         Self::Unavailable
@@ -379,7 +390,13 @@ fn find_focused_node<P: AtspiSelectionProxy>(
                                 &mut visited,
                                 true,
                             )
-                            .map_err(|_| FocusLookupFailure::Unverified)?;
+                            .map_err(|failure| {
+                                if call_budget_remaining(deadline) {
+                                    FocusLookupFailure::Unverified
+                                } else {
+                                    failure
+                                }
+                            })?;
                             return Ok(Some(FocusedContext {
                                 node: candidate,
                                 application,
@@ -417,27 +434,34 @@ fn validate_focus_path<P: AtspiSelectionProxy>(
     deadline: Instant,
     visited: &mut usize,
     require_focus: bool,
-) -> Result<Vec<AccessibleNode>, ()> {
-    if !call_budget_remaining(deadline)
-        || (require_focus && !state_is_focused(&proxy.state_words(candidate)?))
-        || !call_budget_remaining(deadline)
-        || !proxy
-            .interfaces(candidate)?
-            .iter()
-            .any(|value| value == TEXT_INTERFACE)
+) -> Result<Vec<AccessibleNode>, FocusLookupFailure> {
+    use FocusLookupFailure::{Unavailable, Unverified};
+    if !call_budget_remaining(deadline) {
+        return Err(Unavailable);
+    }
+    if require_focus && !state_is_focused(&proxy.state_words(candidate)?) {
+        return Err(Unverified);
+    }
+    if !call_budget_remaining(deadline) {
+        return Err(Unavailable);
+    }
+    if !proxy
+        .interfaces(candidate)?
+        .iter()
+        .any(|value| value == TEXT_INTERFACE)
     {
-        return Err(());
+        return Err(Unverified);
     }
     let mut current = candidate.clone();
     let mut ancestors = Vec::new();
     for _ in 0..MAX_ACCESSIBILITY_DEPTH {
         if !call_budget_remaining(deadline) || *visited >= MAX_ACCESSIBILITY_NODES {
-            return Err(());
+            return Err(Unavailable);
         }
         *visited += 1;
         let parent = proxy.parent(&current)?;
         if parent == current || ancestors.contains(&parent) {
-            return Err(());
+            return Err(Unverified);
         }
         ancestors.push(parent.clone());
         if parent == *window {
@@ -446,7 +470,46 @@ fn validate_focus_path<P: AtspiSelectionProxy>(
         }
         current = parent;
     }
-    Err(())
+    Err(Unverified)
+}
+
+/// The remembered text must still belong to the same window of the same application.
+fn validate_anchor<P: AtspiSelectionProxy>(
+    proxy: &mut P,
+    node: &AccessibleNode,
+    window: &AccessibleNode,
+    application: &AccessibleNode,
+    deadline: Instant,
+) -> Result<(), FocusLookupFailure> {
+    if !call_budget_remaining(deadline) {
+        return Err(FocusLookupFailure::Unavailable);
+    }
+    if proxy.parent(window)? != *application {
+        return Err(FocusLookupFailure::Unverified);
+    }
+    validate_focus_path(proxy, node, window, deadline, &mut 0, false).map(|_| ())
+}
+
+/// The window and the text in it must still have the focus.
+fn validate_foreground<P: AtspiSelectionProxy>(
+    proxy: &mut P,
+    node: &AccessibleNode,
+    window: &AccessibleNode,
+    deadline: Instant,
+) -> Result<(), FocusLookupFailure> {
+    if !call_budget_remaining(deadline) {
+        return Err(FocusLookupFailure::Unavailable);
+    }
+    if !state_is_active(&proxy.state_words(window)?) {
+        return Err(FocusLookupFailure::Unverified);
+    }
+    if !call_budget_remaining(deadline) {
+        return Err(FocusLookupFailure::Unavailable);
+    }
+    if !state_is_focused(&proxy.state_words(node)?) {
+        return Err(FocusLookupFailure::Unverified);
+    }
+    Ok(())
 }
 
 fn validate_range(start: i32, end: i32) -> Result<(), AccessibilitySelectionResult> {
@@ -824,32 +887,23 @@ fn selection_from_context<P: AtspiSelectionProxy>(
 
     // Re-read both range and text before persistence: an app can change its
     // selection between the first AT-SPI response and the encrypted commit.
-    if !call_budget_remaining(deadline) {
-        return AccessibilitySelectionResult::Changed;
-    }
     let rechecked = match selection_snapshot(proxy, &focus, deadline) {
         Ok(range) => range,
-        Err(_) => return AccessibilitySelectionResult::Changed,
+        Err(result) => return second_look(result),
     };
     if initial != rechecked {
         return AccessibilitySelectionResult::Changed;
     }
-    let rechecked_is_password = match resolved_node_is_password(proxy, &rechecked.node, deadline) {
-        Ok(password) => password,
-        Err(()) => return AccessibilitySelectionResult::Changed,
-    };
-    if rechecked_is_password {
-        return AccessibilitySelectionResult::Secure;
+    match resolved_node_is_password(proxy, &rechecked.node, deadline) {
+        Ok(false) => {}
+        Ok(true) => return AccessibilitySelectionResult::Secure,
+        Err(()) => return AccessibilitySelectionResult::Unavailable,
     }
     let verified = match read_selected_text(proxy, &rechecked, deadline) {
         Ok(text) => text,
-        Err(AccessibilitySelectionResult::Secure) => return AccessibilitySelectionResult::Secure,
-        Err(_) => return AccessibilitySelectionResult::Changed,
+        Err(result) => return second_look(result),
     };
     if verified.text != selected.text || verified.ranges != selected.ranges {
-        return AccessibilitySelectionResult::Changed;
-    }
-    if !call_budget_remaining(deadline) {
         return AccessibilitySelectionResult::Changed;
     }
 
@@ -907,27 +961,22 @@ fn selection_from_context<P: AtspiSelectionProxy>(
     // Metadata and expanded text belong to the same focus path. A user switch
     // during this one-shot read invalidates the observation instead of pairing
     // old text with a new foreground app.
-    let focus_valid = if require_focus {
-        call_budget_remaining(deadline)
-            && proxy
-                .state_words(&context.window)
-                .is_ok_and(|w| state_is_active(&w))
-            && call_budget_remaining(deadline)
-            && proxy
-                .state_words(&focus)
-                .is_ok_and(|w| state_is_focused(&w))
+    let still_there = if require_focus {
+        validate_foreground(proxy, &focus, &context.window, deadline)
     } else {
         // A toolbar click can move focus. The recently observed source must
         // still have the same node/window/application ancestry. Its text will
         // also be compared with the explicit PRIMARY offer by the caller.
-        call_budget_remaining(deadline)
-            && proxy
-                .parent(&context.window)
-                .is_ok_and(|p| p == context.application)
-            && validate_focus_path(proxy, &focus, &context.window, deadline, &mut 0, false).is_ok()
+        validate_anchor(
+            proxy,
+            &focus,
+            &context.window,
+            &context.application,
+            deadline,
+        )
     };
-    if !focus_valid {
-        return AccessibilitySelectionResult::Changed;
+    if let Err(failure) = still_there {
+        return failure.into();
     }
     AccessibilitySelectionResult::Exact(VerifiedAccessibilitySelection {
         // Keep the only final selected-text copy zeroizing through persistence;
@@ -940,18 +989,12 @@ fn selection_from_context<P: AtspiSelectionProxy>(
     })
 }
 
-/// A check that ran out of time says nothing about the selection. Only one that
-/// finished may report a change and stop the review fallback.
-fn unless_late(
-    result: AccessibilitySelectionResult,
-    deadline: Instant,
-) -> AccessibilitySelectionResult {
-    if matches!(result, AccessibilitySelectionResult::Changed) && !call_budget_remaining(deadline) {
-        #[cfg(feature = "native-fixture")]
-        eprintln!("[fixture] accessibility: out of time");
-        return AccessibilitySelectionResult::Unavailable;
+/// What a second reading that did not succeed says about the first one.
+fn second_look(result: AccessibilitySelectionResult) -> AccessibilitySelectionResult {
+    match result {
+        AccessibilitySelectionResult::Secure | AccessibilitySelectionResult::Unavailable => result,
+        _ => AccessibilitySelectionResult::Changed,
     }
-    result
 }
 
 fn selection_from_connected_proxy<P: AtspiSelectionProxy>(
@@ -964,8 +1007,7 @@ fn selection_from_connected_proxy<P: AtspiSelectionProxy>(
         eprintln!("[fixture] accessibility: connection unavailable");
         return AccessibilitySelectionResult::Unavailable;
     };
-    let result = selection_from_proxy_until(&mut proxy, owner, deadline);
-    unless_late(result, deadline)
+    selection_from_proxy_until(&mut proxy, owner, deadline)
 }
 
 #[cfg(test)]
@@ -1644,22 +1686,16 @@ pub(crate) fn read_anchored_selection_once(
     let Ok(mut proxy) = ZbusAtspiProxy::new(deadline) else {
         return AccessibilitySelectionResult::Unavailable;
     };
-    let mut visited = 0;
-    if proxy.parent(&anchor.context.window).ok().as_ref() != Some(&anchor.context.application)
-        || validate_focus_path(
-            &mut proxy,
-            &anchor.context.node,
-            &anchor.context.window,
-            deadline,
-            &mut visited,
-            false,
-        )
-        .is_err()
-    {
-        return AccessibilitySelectionResult::Changed;
+    if let Err(failure) = validate_anchor(
+        &mut proxy,
+        &anchor.context.node,
+        &anchor.context.window,
+        &anchor.context.application,
+        deadline,
+    ) {
+        return failure.into();
     }
-    let result = selection_from_context(&mut proxy, anchor.context, deadline, false);
-    unless_late(result, deadline)
+    selection_from_context(&mut proxy, anchor.context, deadline, false)
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
@@ -2306,23 +2342,55 @@ mod tests {
     }
 
     #[test]
-    fn a_check_that_ran_out_of_time_reports_no_change() {
-        let late = Instant::now();
-        let ample = late + ACCESSIBILITY_TOTAL_BUDGET;
-        let changed = || AccessibilitySelectionResult::Changed;
-        assert_eq!(unless_late(changed(), ample), changed());
+    fn a_second_reading_that_fails_is_not_taken_for_a_change() {
+        // The application answers once and then no longer.
+        let mut silent = FakeProxy::one_text(&[(0, 8)], &["selected"]);
+        silent
+            .nodes
+            .get_mut(&AccessibleNode::test("focus").path)
+            .expect("focus")
+            .selections
+            .push_back(Err(()));
         assert_eq!(
-            unless_late(changed(), late),
+            selection_from_proxy(&mut silent),
             AccessibilitySelectionResult::Unavailable
         );
-        // What was established before the time ran out still counts.
+        // Nothing selected any more is an answer, and so is other text.
+        let mut emptied = FakeProxy::one_text(&[(0, 8), (0, 0)], &["selected"]);
         assert_eq!(
-            unless_late(AccessibilitySelectionResult::Secure, late),
-            AccessibilitySelectionResult::Secure
+            selection_from_proxy(&mut emptied),
+            AccessibilitySelectionResult::Changed
+        );
+        let mut edited = FakeProxy::one_text(&[(0, 8), (0, 8)], &["selected", "replaced"]);
+        assert_eq!(
+            selection_from_proxy(&mut edited),
+            AccessibilitySelectionResult::Changed
+        );
+    }
+
+    #[test]
+    fn an_anchor_is_changed_only_when_it_is_seen_somewhere_else() {
+        let node = |name| AccessibleNode::test(name);
+        let ample = Instant::now() + ACCESSIBILITY_TOTAL_BUDGET;
+        let check = |application: &str, deadline| {
+            let mut proxy = nested_selection();
+            validate_anchor(
+                &mut proxy,
+                &node("focus"),
+                &node("window"),
+                &node(application),
+                deadline,
+            )
+            .map_err(AccessibilitySelectionResult::from)
+        };
+        assert_eq!(check("application", ample), Ok(()));
+        assert_eq!(
+            check("other", ample),
+            Err(AccessibilitySelectionResult::Changed)
         );
         assert_eq!(
-            unless_late(AccessibilitySelectionResult::Empty, late),
-            AccessibilitySelectionResult::Empty
+            check("application", Instant::now()),
+            Err(AccessibilitySelectionResult::Unavailable)
         );
     }
 

@@ -149,7 +149,7 @@ KWin has in front. Other programs can report an active window at the same time.
 If KWin does not answer, the shortcut asks accessibility about every application,
 as on other desktops, and the toolbar remembers no source. A check that finishes
 and finds the selection empty, changed or in a password field ends there. One that
-runs out of time counts as unavailable, so PRIMARY is offered for review.
+runs out of time or fails counts as unavailable, so PRIMARY is offered for review.
 
 The selection shortcut uses the same review-first draft flow as the pencil.
 The requested defaults are **Ctrl+Shift+Space** to open Capture and
