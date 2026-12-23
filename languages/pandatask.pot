@@ -5204,7 +5204,7 @@ msgstr ""
 #: src/components/KanbanView.jsx:130
 #: src/components/task-detail/TaskChecklist.jsx:477
 #: src/components/TaskActionsMenu.jsx:116
-#: src/context/CompletionContext.jsx:312
+#: src/context/CompletionContext.jsx:323
 #: src/hooks/useBoardController.js:271
 #: src/hooks/useTaskLifecycle.js:147
 #, js-format
@@ -5215,7 +5215,7 @@ msgstr ""
 #: src/components/CompactListView.jsx:246
 #: src/components/KanbanView.jsx:136
 #: src/components/TaskActionsMenu.jsx:122
-#: src/context/CompletionContext.jsx:336
+#: src/context/CompletionContext.jsx:347
 #: src/hooks/useBoardController.js:280
 #, js-format
 msgid "Couldn't undo “%s”: the task has changed since. Open it to change it back."
@@ -7802,7 +7802,7 @@ msgid "Reopening…"
 msgstr ""
 
 #: src/components/ReopenTaskDialog.jsx:80
-#: src/context/CompletionContext.jsx:194
+#: src/context/CompletionContext.jsx:205
 msgid "Reopen task"
 msgstr ""
 
@@ -8417,7 +8417,7 @@ msgstr ""
 #: src/components/task-detail/TaskDetailHeader.jsx:60
 #: src/components/TaskActionsMenu.jsx:183
 #: src/components/TaskCompletionDialog.jsx:279
-#: src/context/CompletionContext.jsx:257
+#: src/context/CompletionContext.jsx:268
 msgid "Reopen"
 msgstr ""
 
@@ -9215,7 +9215,7 @@ msgstr ""
 
 #. translators: %s: task name.
 #: src/components/TaskCompletionDialog.jsx:274
-#: src/context/CompletionContext.jsx:253
+#: src/context/CompletionContext.jsx:264
 #, js-format
 msgid "Completed “%s”."
 msgstr ""
@@ -9226,7 +9226,7 @@ msgstr ""
 
 #: src/components/TaskCompletionDialog.jsx:305
 #: src/components/TaskCompletionDialog.jsx:479
-#: src/context/CompletionContext.jsx:159
+#: src/context/CompletionContext.jsx:170
 msgid "Complete task"
 msgstr ""
 
@@ -10932,18 +10932,18 @@ msgstr ""
 msgid "Sharing"
 msgstr ""
 
-#: src/context/CompletionContext.jsx:169
+#: src/context/CompletionContext.jsx:180
 msgid "Loading completion options…"
 msgstr ""
 
 #. translators: 1: task name, 2: status label.
-#: src/context/CompletionContext.jsx:295
+#: src/context/CompletionContext.jsx:306
 #, js-format
 msgid "Moved “%1$s” to %2$s."
 msgstr ""
 
 #. translators: %s: task name.
-#: src/context/CompletionContext.jsx:328
+#: src/context/CompletionContext.jsx:339
 #, js-format
 msgid "“%s” has been completed since. Reopen it first to change its status."
 msgstr ""
