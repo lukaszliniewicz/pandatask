@@ -834,6 +834,7 @@ mod tests {
 
     fn sqlite_durable_artifact_snapshot(path: &Path) -> (Vec<u8>, Option<Vec<u8>>) {
         let wal = match fs::read(PathBuf::from(format!("{}-wal", path.display()))) {
+            Ok(bytes) if bytes.is_empty() => None,
             Ok(bytes) => Some(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => panic!("read WAL: {error}"),
@@ -1624,11 +1625,11 @@ mod tests {
                request_digest, manifest_version, manifest_nonce, manifest_ciphertext,
                next_retry_at_ms
         FROM capture_destinations;
+        DROP TRIGGER IF EXISTS captures_assign_active_destination;
         DROP TABLE capture_destinations;
         ALTER TABLE capture_destinations_v12 RENAME TO capture_destinations;
         CREATE INDEX IF NOT EXISTS capture_destinations_due
             ON capture_destinations(state, next_retry_at_ms);
-        DROP TRIGGER IF EXISTS captures_assign_active_destination;
         CREATE TRIGGER captures_assign_active_destination
         AFTER INSERT ON captures
         BEGIN

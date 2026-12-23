@@ -1970,10 +1970,6 @@ fn capture_metadata_fixtures_preserve_exact_wire_bytes_and_hashes() {
             include_str!("../../contracts/text-task-v1.json").trim_end(),
             "46befd9cc1e5ce556ded57c6b4724ac90d6fbd97ea4ea3c973e387d2bb3f9a00",
         ),
-        (
-            include_str!("../../contracts/screenshot-task-v1.json").trim_end(),
-            "b3478d5ed43f9b50bc202b114be0e9b0aff6d57e381f6b57f1705a9b2852c182",
-        ),
     ] {
         let pending = text_pending(fixture);
         let bytes = serde_json::to_vec(&driver.build_manifest(&pending).unwrap()).unwrap();
@@ -1984,6 +1980,16 @@ fn capture_metadata_fixtures_preserve_exact_wire_bytes_and_hashes() {
             "fixture hash drifted"
         );
     }
+    let screenshot = include_str!("../../contracts/screenshot-task-v1.json").trim_end();
+    let screenshot_manifest: Manifest = serde_json::from_str(screenshot).unwrap();
+    validate_manifest(&screenshot_manifest).unwrap();
+    let bytes = serde_json::to_vec(&screenshot_manifest).unwrap();
+    assert_eq!(String::from_utf8(bytes.clone()).unwrap(), screenshot);
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&bytes)),
+        "b3478d5ed43f9b50bc202b114be0e9b0aff6d57e381f6b57f1705a9b2852c182",
+        "fixture hash drifted"
+    );
 }
 
 #[test]
