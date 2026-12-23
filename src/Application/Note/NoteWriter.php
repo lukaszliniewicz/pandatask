@@ -410,11 +410,17 @@ final class NoteWriter {
 						}
 						$refs = array();
 						foreach ( $snapshot['references'] as $ref ) {
-							if ( 'related' === $ref['relation_type'] && null !== $this->policy->target_summary( $ref['target_type'], (int) $ref['target_id'], $actor ) ) {
+							if ( 'related' !== $ref['relation_type'] ) {
+								continue;
+							}
+							if ( null !== $this->policy->target_summary( $ref['target_type'], (int) $ref['target_id'], $actor ) ) {
 								$refs[] = array(
 									'target_type' => $ref['target_type'],
 									'target_id'   => (int) $ref['target_id'],
 								);
+							} elseif ( NoteRepository::query_failed() ) {
+								// An unread target is not an inaccessible one: leaving it out would drop the link for good.
+								return NoteRepository::storage_error();
 							}
 						}
 						$refs = NoteInput::references( $refs );
@@ -426,7 +432,7 @@ final class NoteWriter {
 						}
 						return array(
 							'fields'  => array(
-								'title'          => $old['title'],
+								'title'          => NoteTitleCleanup::is_fallback( (string) $old['title'], (string) $old['content_text'] ) ? '' : $old['title'],
 								'content'        => $old['content'],
 								'content_text'   => $old['content_text'],
 								'instructions'   => $old['instructions'],

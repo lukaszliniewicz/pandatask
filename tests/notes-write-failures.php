@@ -33,6 +33,8 @@ namespace {
 		public static int $commits;
 		public static int $normalizations;
 		public static bool $fail_reference_read = false;
+		public static bool $target_unreadable = false;
+		public static bool $fail_target_read = false;
 
 		public static function reset( int $fail_source_read = 0 ): void {
 			self::$committed = array(
@@ -54,6 +56,8 @@ namespace {
 			self::$commits          = 0;
 			self::$normalizations   = 0;
 			self::$fail_reference_read = false;
+			self::$target_unreadable   = false;
+			self::$fail_target_read    = false;
 			$GLOBALS['wpdb']->last_error = '';
 		}
 	}
@@ -151,7 +155,10 @@ namespace Pandatask\Application\Security {
 	final class NoteAccessPolicy {
 		public function __construct( mixed $repository = null ) {}
 		public function can_write_note( array $note, int $actor ): bool { return 3 === $actor && 3 === $note['owner_user_id']; }
-		public function target_summary( string $type, int $id, int $actor ): ?array { return array( 'target_id' => $id ); }
+		public function target_summary( string $type, int $id, int $actor ): ?array {
+			$GLOBALS['wpdb']->last_error = \WriterHarness::$fail_target_read ? 'synthetic target failure' : '';
+			return \WriterHarness::$fail_target_read || \WriterHarness::$target_unreadable ? null : array( 'target_id' => $id );
+		}
 		public function category_valid( ?int $category, string $board ): bool { return true; }
 		public static function auth_error( int $actor ): WP_Error { return new WP_Error( 'rest_forbidden' ); }
 		public static function not_found(): WP_Error { return new WP_Error( 'pandatask_note_not_found' ); }
@@ -182,6 +189,7 @@ namespace Pandatask\Application\Note {
 }
 
 namespace {
+	require_once dirname( __DIR__ ) . '/src/Application/Note/NoteTitleCleanup.php';
 	require_once dirname( __DIR__ ) . '/src/Application/Note/NoteWriter.php';
 
 	use Pandatask\Application\Note\NoteWriter;
@@ -269,6 +277,25 @@ namespace {
 	$check( is_wp_error( $result ) && 'pandatask_note_storage_failed' === $result->get_error_code(), 'Unlink reference read returns storage error.' );
 	$check( WriterHarness::$committed === $before, 'Failed unlink preserves note, references and history.' );
 	$check( 0 === WriterHarness::$commits && 1 === WriterHarness::$rollbacks, 'Failed unlink rolls back instead of committing a no-op.' );
+
+	// Restoring filters links by what the actor can read now. A lookup that
+	// failed is not an answer, and must not remove the link.
+	$linked = static function (): void {
+		WriterHarness::reset();
+		WriterHarness::$committed['references'] = array( array( 'target_type' => 'note', 'target_id' => 8, 'relation_type' => 'related' ) );
+		WriterHarness::$committed['note']       = array_replace( WriterHarness::$committed['note'], array( 'title' => 'Same words', 'content_text' => 'Same words' ) );
+	};
+	$linked();
+	WriterHarness::$fail_target_read = true;
+	$before = WriterHarness::$committed;
+	$result = $writer->restore_revision( 7, 1, array( 'expected_version' => 1 ), 3 );
+	$check( is_wp_error( $result ) && 'pandatask_note_storage_failed' === $result->get_error_code(), 'A failed target lookup stops the restore.' );
+	$check( WriterHarness::$committed === $before && 0 === WriterHarness::$commits && 1 === WriterHarness::$rollbacks, 'A stopped restore keeps the note and its link.' );
+	$linked();
+	WriterHarness::$target_unreadable = true;
+	$result = $writer->restore_revision( 7, 1, array( 'expected_version' => 1 ), 3 );
+	$check( is_array( $result ) && array() === WriterHarness::$committed['references'], 'A target the actor cannot read is still left out.' );
+	$check( '' === WriterHarness::$committed['note']['title'], 'Restoring an old version does not bring back an automatic title.' );
 
 	echo "notes-write-failures: {$checks} checks passed\n";
 }

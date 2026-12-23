@@ -1,10 +1,27 @@
 import { __ } from '@wordpress/i18n';
 
-const squash = ( value ) => String( value || '' ).replace( /\s+/gu, '' );
+const collapse = ( value ) =>
+	String( value || '' )
+		.replace( /\s+/gu, ' ' )
+		.trim();
 
+/**
+ * The plain text of a note's content, by the server's rule: block elements
+ * separate words, inline ones do not.
+ *
+ * @param {string} html Note content.
+ * @return {string} Plain text.
+ */
 export const htmlText = ( html ) =>
-	new window.DOMParser().parseFromString( html || '', 'text/html' ).body
-		.textContent;
+	collapse(
+		new window.DOMParser().parseFromString(
+			String( html || '' ).replace(
+				/<\/?(?:p|div|h[1-6]|li|blockquote|pre|tr|br|hr)\b[^>]*>/gi,
+				' '
+			),
+			'text/html'
+		).body.textContent
+	);
 
 /**
  * What to call a note. A note may have no title; the server then names it after
@@ -26,15 +43,15 @@ export const noteName = ( note ) =>
  * @return {boolean} Whether to leave the name out.
  */
 export const isNamedByText = ( note, text ) => {
-	const words = squash( text );
+	const words = collapse( text );
 	if ( ! words ) {
 		return false;
 	}
 	if ( ! note.title ) {
-		const name = squash( noteName( note ) ).replace( /…$/u, '' );
+		const name = collapse( noteName( note ) ).replace( /…$/u, '' );
 		return words.startsWith( name );
 	}
-	const title = squash( note.title );
+	const title = collapse( note.title );
 	return Array.from( note.title ).length >= 255
 		? words.startsWith( title )
 		: words === title;

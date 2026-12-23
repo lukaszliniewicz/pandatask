@@ -34,7 +34,7 @@ final class NoteTitleCleanup {
 		}
 		$table = DatabaseContext::getDbPrefix() . 'notes';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Fixed plugin table; bounded legacy-title scan in ascending ID order.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id,title,content_text FROM {$table} WHERE id > %d AND title <> '' ORDER BY id ASC LIMIT %d", $after_id, $limit ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id,title,content_text,version FROM {$table} WHERE id > %d AND title <> '' ORDER BY id ASC LIMIT %d", $after_id, $limit ), ARRAY_A );
 		if ( NoteRepository::query_failed() || ! is_array( $rows ) ) {
 			return NoteRepository::storage_error();
 		}
@@ -47,16 +47,16 @@ final class NoteTitleCleanup {
 			$title       = (string) $row['title'];
 			$text        = (string) $row['content_text'];
 			$next_cursor = $id;
-			if ( ! self::matches( $title, $text ) ) {
+			if ( ! self::is_fallback( $title, $text ) ) {
 				continue;
 			}
 			++$matched;
 			if ( $dry_run ) {
 				continue;
 			}
-			// The binary comparison keeps a title edited between read and write.
+			// A note edited between the read and the write has a new version and keeps its title.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Fixed plugin table; only the title column changes.
-			$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET title = '' WHERE id = %d AND BINARY title = %s", $id, $title ) );
+			$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET title = '' WHERE id = %d AND version = %d AND BINARY title = %s", $id, (int) $row['version'], $title ) );
 			if ( NoteRepository::query_failed() || false === $updated ) {
 				return NoteRepository::storage_error();
 			}
@@ -123,7 +123,7 @@ final class NoteTitleCleanup {
 	 * @param string $content_text Current plain text.
 	 * @return bool Whether the title came from the old fallback.
 	 */
-	private static function matches( string $title, string $content_text ): bool {
+	public static function is_fallback( string $title, string $content_text ): bool {
 		if ( '' === trim( $content_text ) ) {
 			return 'Untitled note' === $title || __( 'Untitled note', 'pandatask' ) === $title;
 		}

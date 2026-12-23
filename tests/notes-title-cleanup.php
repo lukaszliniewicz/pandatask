@@ -44,7 +44,7 @@ $wpdb = new class() {
 
 	public function get_results( string $encoded, string $format ): array {
 		[$sql, $args] = json_decode( $encoded, true );
-		if ( ! str_contains( $sql, 'SELECT id,title,content_text FROM fixture_pandat69_notes' ) ) {
+		if ( ! str_contains( $sql, 'SELECT id,title,content_text,version FROM fixture_pandat69_notes' ) ) {
 			throw new RuntimeException( 'Unexpected cleanup read: ' . $sql );
 		}
 		ksort( $this->rows );
@@ -57,6 +57,7 @@ $wpdb = new class() {
 				'id'           => $id,
 				'title'        => $row['title'],
 				'content_text' => $row['content_text'],
+				'version'      => $row['version'],
 			);
 			if ( count( $result ) >= (int) $args[1] ) {
 				break;
@@ -67,17 +68,16 @@ $wpdb = new class() {
 
 	public function query( string $encoded ): int|false {
 		[$sql, $args] = json_decode( $encoded, true );
-		if ( "UPDATE fixture_pandat69_notes SET title = '' WHERE id = %d AND BINARY title = %s" !== $sql ) {
+		if ( "UPDATE fixture_pandat69_notes SET title = '' WHERE id = %d AND version = %d AND BINARY title = %s" !== $sql ) {
 			throw new RuntimeException( 'Unexpected cleanup write: ' . $sql );
 		}
 		$id       = (int) $args[0];
-		$expected = (string) $args[1];
+		$expected = (string) $args[2];
 		$this->updates[] = array( $id, $expected );
 		if ( isset( $this->race[ $id ] ) ) {
-			$this->rows[ $id ]['title'] = $this->race[ $id ];
-			return 0;
+			$this->rows[ $id ] = array_replace( $this->rows[ $id ], $this->race[ $id ] );
 		}
-		if ( ! isset( $this->rows[ $id ] ) || $this->rows[ $id ]['title'] !== $expected ) {
+		if ( ! isset( $this->rows[ $id ] ) || $this->rows[ $id ]['version'] !== (int) $args[1] || $this->rows[ $id ]['title'] !== $expected ) {
 			return 0;
 		}
 		$this->rows[ $id ]['title'] = '';
@@ -154,9 +154,14 @@ $next = $cleanup->run( false, $page['next_cursor'], 100 );
 $check( 5 === $next['scanned'] && 3 === $next['cleared'] && true === $next['done'], 'Next batch resumes after the cursor.' );
 
 $replace( array( 1 => array( str_repeat( 'a', 255 ), str_repeat( 'a', 300 ) ) ) );
-$wpdb->race[1] = 'Edited title';
+$wpdb->race[1] = array( 'title' => 'Edited title', 'version' => 8 );
 $race          = $cleanup->run( false, 0, 100 );
 $check( 5 === $race['matched'] && 4 === $race['cleared'] && 'Edited title' === $wpdb->rows[1]['title'], 'Concurrent title edit is preserved by the guarded write.' );
+
+$replace( array( 1 => array( 'Alpha', 'Alpha' ) ) );
+$wpdb->race[1] = array( 'content_text' => 'Beta', 'version' => 8 );
+$cleanup->run( false, 0, 100 );
+$check( 'Alpha' === $wpdb->rows[1]['title'], 'A title kept by an edit of the text in the meantime is not cleared.' );
 
 $replace();
 $advance = $cleanup->advance();
