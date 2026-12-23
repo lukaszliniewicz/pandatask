@@ -130,7 +130,7 @@ verify( true === $adapter->run( request(), static fn() => true ), 'native AP wor
 try { $adapter->run( request( 'Bearer absent' ), static fn() => true ); verify( false, 'absent Bearer denied' ); }
 catch ( ConnectDenial $error ) { verify( 401 === $error->status, 'absent Bearer never acquires AP authority' ); }
 list( $response, $data ) = call_modern( new HttpEndpoint(), '', 'tools/list' );
-verify( 36 === count( $data['result']['tools'] ), 'native core catalog remains 36' );
+verify( 38 === count( $data['result']['tools'] ), 'native core catalog remains 38' );
 verify( ! isset( $data['result']['tools'][0]['securitySchemes'] ), 'absent companion does not advertise OAuth' );
 
 // The V1 bridge checks need an unpacked companion checkout named by
@@ -198,7 +198,7 @@ foreach ( array( '', '/cms' ) as $prefix ) {
     list( $adapter, $provider, $resource, $plugin ) = composition();
     $manifest = new OAuthOperationManifest();
     verify( home_url() . '/wp-json' . HttpEndpoint::ROUTE === $resource->uri, 'canonical root/subdirectory resource binding' );
-    verify( 110 === count( $resource->operations ) && 10 === count( $resource->scopes ), 'all operations and scopes registered' );
+    verify( 111 === count( $resource->operations ) && 10 === count( $resource->scopes ), 'all operations and scopes registered' );
     verify(
         $manifest->initial_scopes() === array( 'pandatask.read', 'pandatask.write' )
         && $resource->initialScopes === $manifest->initial_scopes()
@@ -238,7 +238,7 @@ foreach ( array( '', '/cms' ) as $prefix ) {
     $provider->tokens['admin'] = context( $manifest->scopes(), 9 );
     $endpoint = new HttpEndpoint( $adapter );
     list( $response, $data ) = call_modern( $endpoint, 'Bearer read', 'tools/list' );
-    verify( 200 === $response->get_status() && 36 === count( $data['result']['tools'] ), 'OAuth core discovery session-free' );
+    verify( 200 === $response->get_status() && 38 === count( $data['result']['tools'] ), 'OAuth core discovery session-free' );
     foreach ( $data['result']['tools'] as $tool ) {
         verify( $tool['securitySchemes'] === $tool['_meta']['securitySchemes'] && 'oauth2' === $tool['securitySchemes'][0]['type'], 'top-level and meta OAuth mirror' );
         verify( $tool['securitySchemes'][0]['scopes'] === $manifest->definition( $tool['name'] )['base_scopes'], 'only base scopes advertised' );
@@ -275,8 +275,8 @@ foreach ( array( '', '/cms' ) as $prefix ) {
     try { $adapter->run( request( 'Bearer all' ), fn() => $adapter->admit( 'note_capture', array( 'scope' => 'unknown' ), 'core' ) ); verify( false, 'unknown selector' ); }
     catch ( ConnectDenial $error ) { verify( 403 === $error->status, 'unknown selector fails closed' ); }
     $regular_names = $adapter->run( request( 'Bearer all' ), fn() => $adapter->discover( 'admin' ) );
-    verify( 106 === count( $regular_names ) && ! in_array( 'batch_execute', $regular_names, true ), 'ordinary OAuth discovery hides installation-admin base operations' );
-    verify( 110 === count( $adapter->run( request( 'Bearer admin' ), fn() => $adapter->discover( 'admin' ) ) ), 'current site administrator discovers 110' );
+    verify( 107 === count( $regular_names ) && ! in_array( 'batch_execute', $regular_names, true ), 'ordinary OAuth discovery hides installation-admin base operations' );
+    verify( 111 === count( $adapter->run( request( 'Bearer admin' ), fn() => $adapter->discover( 'admin' ) ) ), 'current site administrator discovers 111' );
     $GLOBALS['admins'][9] = false;
     try { $adapter->run( request( 'Bearer admin' ), fn() => $adapter->admit( 'batch_execute', array( 'actions' => array( array( 'action' => 'delete_task', 'data' => array( 'id' => 41 ) ) ) ), 'admin' ) ); verify( false, 'current admin loss' ); }
     catch ( ConnectDenial $error ) { verify( 403 === $error->status, 'current admin capability loss overrides prior scope' ); }

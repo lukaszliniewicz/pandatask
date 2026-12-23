@@ -18,7 +18,7 @@ test('personal Inbox is a dedicated user-board surface, not a duplicate task lis
   assert.equal(getBoardTabs(false).some(tab => tab.id === 'inbox'), false);
   assert.equal(getBoardTabs(true).some(tab => tab.id === 'inbox'), true);
   const repository = read('src/Infrastructure/Persistence/TaskRepository.php');
-  assert.match(repository, /AND t\.inbox_state IS NULL/);
+  assert.match(repository, /AND \(t\.inbox_state IS NULL OR t\.status = 'done'\)/);
   assert.match(repository, /findInboxForOwner/);
   assert.match(repository, /'any'/);
 });
@@ -160,6 +160,29 @@ test('Inbox UI wires paginated reads and visible triage failures', () => {
   assert.match(view, /fetchNextPage/);
   assert.match(view, /setState\.mutateAsync/);
   assert.match(view, /Could not update inbox item\./);
+});
+
+test('Inbox asks for open items and completion, filing and reopening refresh it without losing focus', () => {
+  const view = read('src/components/InboxView.jsx');
+  const hook = read('src/hooks/useInbox.js');
+  const mutations = read('src/hooks/useTaskMutations.js');
+  const completion = read('src/context/CompletionContext.jsx');
+  const modal = read('src/components/Modal.jsx');
+  const directTools = read('src/Mcp/DirectTools.php');
+  const catalog = JSON.parse(read('src/Mcp/catalog.json'));
+  assert.match(view, /status: 'open'/);
+  assert.match(view, /data-task-id=\{task\.id\}/);
+  assert.match(view, /_n\( '%d open item', '%d open items'/);
+  assert.match(view, /No open items\. New captures will appear here\./);
+  assert.match(hook, /queryFilters = \{ status: 'open', \.\.\.filters \}/);
+  assert.equal((mutations.match(/queryKeys\.inbox\.all\(\)/g) || []).length, 4, 'update, complete, reopen and delete refresh the inbox');
+  assert.match(completion, /pandat69-inbox-item-title/);
+  assert.match(modal, /pickNeighbour/);
+  assert.match(modal, /\[data-task-id\]/);
+  assert.match(directTools, /'status' => \$input\['status'\] \?\? 'open'/);
+  const inboxStatus = catalog.tools.find((tool) => tool.name === 'inbox_list').inputSchema.properties.status;
+  assert.equal(inboxStatus.default, 'open');
+  assert.ok(inboxStatus.anyOf.some((schema) => schema.enum?.includes('all')));
 });
 
 test( 'capture sources read as the D3 names while stored values stay as they are', () => {

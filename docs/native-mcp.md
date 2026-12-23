@@ -84,7 +84,7 @@ define( 'PANDATASK_MCP_DRY_RUN', true );       // Default: previews only.
 
 Set `PANDATASK_MCP_DRY_RUN` to boolean `false` to enable authorized writes. The tool argument `dry_run: true` still previews an individual write. A client cannot override a globally enabled guard with `dry_run: false`. Configuration belongs to the WordPress server; retired adapter environment variables no longer apply.
 
-The source catalog declares 36 tools for `core`, 106 for `full` and 110 for
+The source catalog declares 38 tools for `core`, 107 for `full` and 111 for
 `admin`. These are source declarations, not proof of an installed plugin's live
 discovery or a long-lived client's cached tool list. Profiles control discovery
 rather than permissions; existing board, task and note permissions still apply.
@@ -101,17 +101,17 @@ discovery.
 `task_reopen`, `task_move_preview`, `task_move`, `comment_list`,
 `comment_create`, `task_time_log`, `task_time_resolve`, `task_work_get`,
 `work_log`, `work_list`, `work_get`, `work_update`, `work_report`,
-`work_type_list`, `work_area_list`, `inbox_list`, `inbox_capture`, `note_capture`,
-`note_list` and `note_get`.
+`work_type_list`, `work_area_list`, `inbox_list`, `inbox_capture`,
+`inbox_set_state`, `inbox_discard`, `note_capture`, `note_list` and `note_get`.
 
-`full` contains `core` plus the other member tools (106 total):
+`full` contains `core` plus the other member tools (107 total):
 `board_get_summary`, `board_deadline_review`, `board_get_workload`,
 `user_search`, `task_status_list`, `task_status_create`, `task_status_update`,
 `task_status_archive`, `task_recurrence_get`, `task_get_history`,
 `task_list_potential_parents`, `task_delete`, `task_set_archived`,
 `task_set_assignments`, `task_set_schedule`, `task_set_dependencies`,
 `task_follow_up_list`, `task_follow_up_create`, `task_bulk_update`,
-`task_archive_completed`, `inbox_set_state`, `inbox_shared_with_me`,
+`task_archive_completed`, `inbox_shared_with_me`,
 `inbox_delegate_list`, `inbox_delegate_set`, `project_list`, `project_get`,
 `project_workspace_get`, `project_reference_list`, `project_reference_add`,
 `project_reference_update`, `project_reference_remove`,
@@ -129,6 +129,15 @@ discovery.
 
 `admin` contains `full` plus the four administrator-only tools: `board_list`,
 `batch_execute`, `work_area_create` and `work_area_update`.
+
+Inbox tools help finish an item: file it with `task_move` or `task_update` (a
+different non-empty `project_id` or `category_id` clears its inbox state),
+complete it with `task_complete` (it leaves the open inbox list while keeping
+its inbox state, so reopening returns it), mark it reviewed with
+`inbox_set_state`, or discard it with `inbox_discard` (`discarded: false`
+restores it). `inbox_list` defaults to open items; `status: "all"` includes
+completed inbox items, which stay findable in the personal task list. The REST
+inbox list keeps its default of all items.
 
 After installing a changed package, reconnect or restart each affected client
 through its owning host, then make fresh authenticated HTTP discovery requests.

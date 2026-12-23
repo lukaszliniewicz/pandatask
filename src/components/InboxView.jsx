@@ -37,7 +37,7 @@ const InboxView = ({ onOpenTask }) => {
         isFetchingNextPage,
     } = useInbox(ownerUserId, {
         search,
-        status: 'all',
+        status: 'open',
         limit: 200,
     });
     const { capture, setState, setDiscarded, replaceDelegates } = useInboxMutations();
@@ -263,8 +263,8 @@ const InboxView = ({ onOpenTask }) => {
             <div className="pandat69-inbox-toolbar">
                 <SearchInput aria-label={__( 'Search inbox', 'pandatask' )} value={search} onChange={event => setSearch(event.target.value)} placeholder={__( 'Search inbox…', 'pandatask' )} />
                 <span>{sprintf(
-                    /* translators: %d: number of inbox items. */
-                    _n( '%d item', '%d items', tasks.length, 'pandatask' ),
+                    /* translators: %d: number of open inbox items. */
+                    _n( '%d open item', '%d open items', tasks.length, 'pandatask' ),
                     tasks.length
                 )}</span>
             </div>
@@ -273,11 +273,11 @@ const InboxView = ({ onOpenTask }) => {
             {isLoading && <div className="pandat69-loading" role="status">{__( 'Loading inbox…', 'pandatask' )}</div>}
             {isError && <div className="pandat69-form-message pandat69-error" role="alert">{__( 'Could not load inbox.', 'pandatask' )}</div>}
             {!isLoading && !isError && tasks.length === 0 && (
-                <EmptyState>{__( 'No new items. New captures will appear here.', 'pandatask' )}</EmptyState>
+                <EmptyState>{__( 'No open items. New captures will appear here.', 'pandatask' )}</EmptyState>
             )}
             <div className="pandat69-inbox-list">
                 {tasks.map(task => (
-                    <article className={`pandat69-inbox-item ${task.inbox_state === 'reviewed' ? 'is-reviewed' : ''}`} key={task.id}>
+                    <article className={`pandat69-inbox-item ${task.inbox_state === 'reviewed' ? 'is-reviewed' : ''}`} key={task.id} data-task-id={task.id}>
                         <button type="button" className="pandat69-inbox-item-title" onClick={() => onOpenTask?.(task.id)}>
                             {task.name}
                         </button>

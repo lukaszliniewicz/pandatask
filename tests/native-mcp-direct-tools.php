@@ -77,7 +77,7 @@ namespace {
 		'task_create', 'task_update', 'task_delete', 'task_set_status', 'task_set_archived',
 		'task_set_schedule', 'task_set_dependencies', 'task_create_subtask', 'task_move_preview',
 		'task_move', 'task_reopen', 'task_follow_up_list', 'task_follow_up_create',
-		'inbox_list', 'inbox_capture', 'inbox_set_state', 'inbox_shared_with_me',
+		'inbox_list', 'inbox_capture', 'inbox_set_state', 'inbox_discard', 'inbox_shared_with_me',
 		'inbox_delegate_list', 'inbox_delegate_set', 'project_list', 'project_get',
 		'project_workspace_get', 'project_reference_list', 'project_reference_add',
 		'project_reference_update', 'project_reference_remove', 'project_reference_export',
@@ -96,7 +96,7 @@ namespace {
 		'task_bulk_update', 'task_archive_completed', 'project_plan',
 	);
 
-	$assert_same( 77, count( $direct_names ), 'The direct catalog surface must contain 77 tools.' );
+	$assert_same( 78, count( $direct_names ), 'The direct catalog surface must contain 78 tools.' );
 	$client = new RecordingRestClient();
 	$tools  = new DirectTools( $client );
 	foreach ( $direct_names as $name ) {
@@ -118,7 +118,7 @@ namespace {
 		'predecessor_ids' => array( 2 ), 'assigned_persons' => array( 7 ),
 		'description' => 'Description', 'description_format' => 'plain',
 		'reason' => 'Corrective rework', 'status' => 'in-progress',
-		'owner_user_id' => 7, 'state' => 'reviewed', 'delegates' => array( array( 'user_id' => 8, 'role' => 'triager' ) ),
+		'owner_user_id' => 7, 'state' => 'reviewed', 'discarded' => true, 'delegates' => array( array( 'user_id' => 8, 'role' => 'triager' ) ),
 		'relation_type' => 'included', 'reference_key' => 'reference-1',
 		'version' => 1, 'references' => array(), 'comment_text' => 'Comment',
 		'period' => 'this_week', 'actions' => array(), 'actual_seconds' => 600,
@@ -202,6 +202,7 @@ namespace {
 		'task_reopen' => array( 'POST', '/tasks/12/reopen' ), 'task_follow_up_list' => array( 'GET', '/tasks/12/follow-ups' ),
 		'task_follow_up_create' => array( 'POST', '/tasks/12/follow-ups' ), 'inbox_list' => array( 'GET', '/users/7/inbox' ),
 		'inbox_capture' => array( 'POST', '/users/7/inbox' ), 'inbox_set_state' => array( 'POST', '/tasks/12/inbox-state' ),
+		'inbox_discard' => array( 'POST', '/tasks/12/inbox-discard' ),
 		'inbox_shared_with_me' => array( 'GET', '/users/me/inbox/shared-with-me' ), 'inbox_delegate_list' => array( 'GET', '/users/me/inbox/delegates' ),
 		'inbox_delegate_set' => array( 'PUT', '/users/me/inbox/delegates' ), 'project_list' => array( 'GET', '/boards/group_42/projects' ),
 		'project_get' => array( 'GET', '/projects/9' ), 'project_workspace_get' => array( 'GET', '/projects/9/workspace' ),
@@ -257,6 +258,26 @@ namespace {
 		$zero_project_input['project_id'] = 0;
 		$tools->execute( $name, $zero_project_input );
 		$assert_same( 0, $last_call( $client )['options']['query']['project_id'] ?? null, $name . ' must preserve project_id=0 for REST to reject instead of becoming unfiltered.' );
+	}
+
+	// inbox_list asks for open items by default and keeps all explicit.
+	$client->calls = array();
+	$tools->execute( 'inbox_list', array() );
+	$inbox_list_default = $last_call( $client )['options'];
+	$assert_same( '/users/me/inbox', $inbox_list_default['path'] ?? null, 'inbox_list without an owner must use the current user inbox.' );
+	$assert_same( 'open', $inbox_list_default['query']['status'] ?? null, 'inbox_list must default to open items.' );
+	$client->calls = array();
+	$tools->execute( 'inbox_list', array( 'status' => 'all' ) );
+	$assert_same( 'all', $last_call( $client )['options']['query']['status'] ?? null, 'inbox_list must still accept status=all.' );
+
+	// inbox_discard posts a boolean discarded flag so the same tool restores too.
+	foreach ( array( true, false ) as $discarded ) {
+		$client->calls = array();
+		$tools->execute( 'inbox_discard', array( 'task_id' => 12, 'discarded' => $discarded, 'dry_run' => false ) );
+		$discard_call = $last_call( $client );
+		$assert_same( 'POST', $discard_call['options']['method'] ?? null, 'inbox_discard must use POST.' );
+		$assert_same( '/tasks/12/inbox-discard', $discard_call['options']['path'] ?? null, 'inbox_discard must target the inbox-discard route.' );
+		$assert_same( array( 'discarded' => $discarded ), $discard_call['options']['body'] ?? null, 'inbox_discard must send the boolean discarded value unchanged.' );
 	}
 
 	// Private notes are compare-and-set mutations and never carry replay keys.

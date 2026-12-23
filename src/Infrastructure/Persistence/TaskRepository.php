@@ -377,7 +377,7 @@ final class TaskRepository {
         $assignments_table = $prefix . 'assignments';
         $task = $wpdb->get_row(
             $wpdb->prepare(
-				"SELECT t.id, t.name, t.board_name, t.creator_id, t.inbox_state, t.follow_up_of_task_id, t.status
+				"SELECT t.id, t.name, t.board_name, t.creator_id, t.inbox_state, t.follow_up_of_task_id, t.status, t.updated_at
                  FROM {$tasks_table} t
                  WHERE t.id = %d",
                 $task_id
@@ -809,9 +809,11 @@ final class TaskRepository {
             $archived
         );
 
-        // Inbox is a separate personal workflow surface. Items remain normal tasks,
-        // but do not duplicate themselves in the ordinary actionable Tasks view.
-        $sql .= ' AND t.inbox_state IS NULL';
+		// Inbox is a separate personal workflow surface. Items remain normal tasks,
+		// but open ones do not duplicate themselves in the ordinary actionable Tasks
+		// view. Completed inbox items stay findable. Custom statuses keep tasks open;
+		// only the done key completes work.
+		$sql .= " AND (t.inbox_state IS NULL OR t.status = 'done')";
 
 		if ( null !== $readable_group_boards ) {
 			$readable_group_boards = array_values(

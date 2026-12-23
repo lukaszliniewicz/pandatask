@@ -89,7 +89,7 @@ export const CompletionProvider = ( { children } ) => {
 			if ( ! row ) return;
 			const trigger =
 				row.querySelector( STATUS_TRIGGER ) ||
-				row.querySelector( '.pandat69-compact-title, [tabindex]' ) ||
+				row.querySelector( '.pandat69-compact-title, .pandat69-inbox-item-title, [tabindex]' ) ||
 				row;
 			const remembered = remember( trigger, '[data-task-id]' ) || trigger;
 			// Restore in the same task as the removal: no frame on <body>.
@@ -109,11 +109,22 @@ export const CompletionProvider = ( { children } ) => {
 		( task ) => {
 			const reopened = Boolean( task ) && reopenedRef.current === task.id;
 			reopenedRef.current = null;
+			// Pressing anything before the timer runs means the member has
+			// already moved on, to a menu for example. Looking only at where
+			// focus is by then would mistake that place for the old one.
+			let movedOn = false;
+			const noteMove = () => {
+				movedOn = true;
+			};
+			window.addEventListener( 'pointerdown', noteMove, true );
+			window.addEventListener( 'keydown', noteMove, true );
 			window.setTimeout( () => {
+				window.removeEventListener( 'pointerdown', noteMove, true );
+				window.removeEventListener( 'keydown', noteMove, true );
 				if ( ! task ) return;
-				const rowSelector = `[data-task-id="${ task.id }"] .pandat69-compact-title, [data-task-id="${ task.id }"] .pandat69-kanban-drag-handle`;
+				const rowSelector = `[data-task-id="${ task.id }"] .pandat69-compact-title, [data-task-id="${ task.id }"] .pandat69-kanban-drag-handle, [data-task-id="${ task.id }"] .pandat69-inbox-item-title`;
 				if ( reopened ) {
-					focusElementWhenPresent( rowSelector );
+					if ( ! movedOn ) focusElementWhenPresent( rowSelector );
 					return;
 				}
 				const active = document.activeElement;

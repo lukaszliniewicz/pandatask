@@ -302,6 +302,19 @@
         "admin"
       ]
     },
+    "inbox_discard": {
+      "base_scopes": [
+        "pandatask.read",
+        "pandatask.write"
+      ],
+      "conditional_scopes": [],
+      "resolver": "none",
+      "profiles": [
+        "core",
+        "full",
+        "admin"
+      ]
+    },
     "inbox_list": {
       "base_scopes": [
         "pandatask.read"
@@ -322,6 +335,7 @@
       "conditional_scopes": [],
       "resolver": "none",
       "profiles": [
+        "core",
         "full",
         "admin"
       ]

@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useId, useLay
 import ReactDOM from 'react-dom';
 import Icon from './Icon';
 import Button from './ui/Button';
-import { consumeFocusReturnCandidate } from '../utils/focusNeighbour';
+import { consumeFocusReturnCandidate, pickNeighbour, restoreWhenRemoved } from '../utils/focusNeighbour';
 import { openModalLayer } from '../utils/modalLayers';
 import { __ } from '@wordpress/i18n';
 
@@ -25,6 +25,7 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
     const dialogRef = useRef(null);
     useAppearanceBoundary(dialogRef, isOpen);
     const returnFocusRef = useRef(null);
+    const openerRowRef = useRef(null);
     const onCloseRef = useRef(onClose);
     const initialFocusRef = useRef(initialFocusSelector);
     initialFocusRef.current = initialFocusSelector;
@@ -160,6 +161,14 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
         // opened it closes underneath it (see Popover.jsx).
         consumeFocusReturnCandidate();
         returnFocusRef.current = document.activeElement;
+        const openerRow = returnFocusRef.current?.closest?.( '[data-task-id]' );
+        const rowContainer = openerRow?.closest?.( 'section, form, ul, ol' ) || null;
+        if ( openerRow && rowContainer ) {
+            const rows = Array.from( rowContainer.querySelectorAll( '[data-task-id]' ) );
+            openerRowRef.current = { container: rowContainer, index: rows.indexOf( openerRow ) };
+        } else {
+            openerRowRef.current = null;
+        }
         openModals.add(token);
         document.body.classList.add('pandat69-modal-open');
         if (!dialog.open) dialog.showModal();
@@ -322,6 +331,18 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
             if (dialog?.open) dialog.close();
             const candidate = consumeFocusReturnCandidate();
             const opener = returnFocusRef.current;
+            const openerRow = openerRowRef.current;
+            const focusOpenerNeighbour = () => {
+                if (!openerRow || openerRow.index < 0 || !openerRow.container?.isConnected) return false;
+                const rows = Array.from(openerRow.container.querySelectorAll('[data-task-id]'));
+                const neighbour = pickNeighbour(rows, openerRow.index);
+                const target = neighbour?.matches?.(focusableSelector)
+                    ? neighbour
+                    : neighbour?.querySelector?.(focusableSelector);
+                if (!target || target.closest('[inert]')) return false;
+                target.focus();
+                return true;
+            };
             const focusFallback = () => {
                 if (candidate?.isConnected) {
                     candidate.focus();
@@ -334,6 +355,7 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
                     beneathTarget.focus();
                     return;
                 }
+                if (focusOpenerNeighbour()) return;
                 const board = document.querySelector('.pandat69-container');
                 if (board) {
                     if (!board.hasAttribute('tabindex')) board.setAttribute('tabindex', '-1');
@@ -342,6 +364,10 @@ const Modal = ({ isOpen, onClose, title, headerMeta = null, initialFocusSelector
             };
             if (opener?.isConnected && opener !== document.body) {
                 opener.focus();
+                // What was done in the dialog can take the opener's row off the
+                // list once the list has been read again (an inbox item that was
+                // filed). Focus then moves to the row that took its place.
+                if (openerRow) restoreWhenRemoved(opener, focusFallback);
             } else {
                 focusFallback();
             }

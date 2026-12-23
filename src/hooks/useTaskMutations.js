@@ -140,6 +140,9 @@ export const useTaskMutations = () => {
 				queryKey: queryKeys.reports.board( boardName ),
 			} );
 			queryClient.invalidateQueries( {
+				queryKey: queryKeys.inbox.all(),
+			} );
+			queryClient.invalidateQueries( {
 				queryKey: [ ...queryKeys.root, 'task' ],
 			} );
 			queryClient.invalidateQueries( {
@@ -201,6 +204,9 @@ export const useTaskMutations = () => {
 			queryClient.invalidateQueries( {
 				queryKey: queryKeys.projects.all(),
 			} );
+			queryClient.invalidateQueries( {
+				queryKey: queryKeys.inbox.all(),
+			} );
 		},
 	} );
 
@@ -234,6 +240,9 @@ export const useTaskMutations = () => {
 			} );
 			queryClient.invalidateQueries( {
 				queryKey: queryKeys.projects.all(),
+			} );
+			queryClient.invalidateQueries( {
+				queryKey: queryKeys.inbox.all(),
 			} );
 		},
 	} );
@@ -308,6 +317,9 @@ export const useTaskMutations = () => {
 			} );
 			queryClient.invalidateQueries( {
 				queryKey: queryKeys.projects.all(),
+			} );
+			queryClient.invalidateQueries( {
+				queryKey: queryKeys.inbox.all(),
 			} );
 		},
 	} );

@@ -32,6 +32,50 @@ test( 'a task with no optional context sends valid unset numeric fields', () => 
 	assert.deepEqual( payload.assigned_persons, [ 2 ] );
 } );
 
+test( 'the web task form edit payload always sends project_id and category_id, unchanged or not', () => {
+	const filedTask = {
+		id: 5,
+		board_name: 'user_2',
+		status: 'pending',
+		project_id: 7,
+		category_id: 4,
+	};
+	const filedDefaults = createTaskFormDefaults( {
+		boardName: 'user_2',
+		currentUser: { id: 2 },
+		task: filedTask,
+	} );
+	const renamedOnly = buildTaskPayload( { ...filedDefaults, name: 'Renamed' }, {
+		boardName: 'user_2',
+		isUserBoard: true,
+		isEdit: true,
+		task: filedTask,
+	} );
+	assert.equal( renamedOnly.project_id, 7 );
+	assert.equal( renamedOnly.category_id, 4 );
+
+	const unfiledTask = {
+		id: 6,
+		board_name: 'user_2',
+		status: 'pending',
+		project_id: null,
+		category_id: null,
+	};
+	const unfiledDefaults = createTaskFormDefaults( {
+		boardName: 'user_2',
+		currentUser: { id: 2 },
+		task: unfiledTask,
+	} );
+	const unfiledPayload = buildTaskPayload( { ...unfiledDefaults, name: 'Renamed' }, {
+		boardName: 'user_2',
+		isUserBoard: true,
+		isEdit: true,
+		task: unfiledTask,
+	} );
+	assert.equal( unfiledPayload.project_id, 0 );
+	assert.equal( unfiledPayload.category_id, null );
+} );
+
 test( 'bulk dependencies include only active dated tasks in the requested scope', () => {
 	const tasks = [
 		{ id: 1, project_id: 8, status: 'pending', start_date: '2026-08-01' },

@@ -228,6 +228,12 @@ try {
 	await reopenDialog.getByLabel('Reason').fill('Needs more work.');
 	await reopenDialog.getByRole('button', { name: 'Reopen task' }).click();
 	await reopenDialog.waitFor({ state: 'detached' });
+	// A menu opened straight away stays open: the card that comes back must
+	// not take focus from it, which would close it.
+	await statusSection.locator('button[aria-label^="Status:"]').click();
+	await page.waitForTimeout(500);
+	assert.equal(await page.getByRole('menuitemradio', { name: 'Done' }).or(page.getByRole('menuitem', { name: 'Done' })).count(), 1, 'the reopened card does not close a menu opened in the meantime');
+	await page.keyboard.press('Escape');
 	await waitLive(page, 'Reopened “Drag me”.');
 	assert.equal(await page.evaluate(() => window.confirmationFixture.getTask(31).status), 'pending');
 

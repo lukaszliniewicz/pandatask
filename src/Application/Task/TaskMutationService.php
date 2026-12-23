@@ -444,6 +444,20 @@ final class TaskMutationService {
         $next_board_name = $data['board_name'] ?? $current_task->board_name;
         $board_is_changing = $next_board_name !== $current_task->board_name;
 
+			$current_category_id  = $current_task->category_id ? (int) $current_task->category_id : null;
+			$next_category_id     = array_key_exists( 'category_id', $data ) && $data['category_id']
+				? (int) $data['category_id']
+				: null;
+			$category_is_changing = array_key_exists( 'category_id', $data ) && $next_category_id !== $current_category_id;
+
+			if (
+				! in_array( $lifecycle_operation, array( 'complete', 'reopen' ), true )
+				&& ! empty( $current_task->inbox_state )
+				&& ( ( $project_is_changing && $next_project_id > 0 ) || ( $category_is_changing && $next_category_id > 0 ) )
+			) {
+				$data['inbox_state'] = null;
+			}
+
         if ( $predecessors_explicit ) {
             $predecessor_permission = $this->validatePredecessorsReadable( $explicit_predecessors_for_auth, $actor_id );
             if ( is_wp_error( $predecessor_permission ) ) {

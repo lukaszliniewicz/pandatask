@@ -108,7 +108,7 @@ final class InboxService {
 
         $result = $this->mutation_service->updateTask(
             (int) $task_id,
-            array( 'inbox_state' => $state ),
+			$this->unlessChangedSince( $task, array( 'inbox_state' => $state ) ),
             __( 'Inbox triage state changed.', 'pandatask' ),
             (int) $actor_id
         );
@@ -141,12 +141,30 @@ final class InboxService {
 
 		$result = $this->mutation_service->updateTask(
 			(int) $task_id,
-			array( 'archived' => $discarded ? 1 : 0 ),
+			$this->unlessChangedSince( $task, array( 'archived' => $discarded ? 1 : 0 ) ),
 			$discarded ? __( 'Inbox item discarded.', 'pandatask' ) : __( 'Inbox item restored.', 'pandatask' ),
 			(int) $actor_id
 		);
 
 		return is_wp_error( $result ) ? $result : $this->task_service->getTask( (int) $task_id );
+	}
+
+	/**
+	 * Make a write conditional on the task it was authorised against.
+	 *
+	 * Filing takes an item out of the inbox, and with it the right to triage
+	 * it. A filing that commits between the check and the write must win, so
+	 * the write is refused when the task has changed since it was read.
+	 *
+	 * @param object $task Task the permission was checked on.
+	 * @param array  $data Fields to write.
+	 * @return array Fields with the version they apply to.
+	 */
+	private function unlessChangedSince( $task, array $data ) { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Matches the naming of this service.
+		if ( ! empty( $task->updated_at ) ) {
+			$data['expected_updated_at'] = (string) $task->updated_at;
+		}
+		return $data;
 	}
 
     public function delegates( $owner_user_id, $actor_id ) {

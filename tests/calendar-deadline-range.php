@@ -214,7 +214,7 @@ namespace {
 				if ( ! $has_actor_assignment && $actor_id !== (int) ( $task->creator_id ?? 0 ) ) {
 					continue;
 				}
-				if ( (int) $task->archived !== 0 || null !== ( $task->inbox_state ?? null ) ) {
+				if ( (int) $task->archived !== 0 || ( null !== ( $task->inbox_state ?? null ) && 'done' !== $task->status ) ) {
 					continue;
 				}
 				if ( false !== strpos( $query, "t.status IN ('pending', 'in-progress')" ) && ! in_array( $task->status, array( 'pending', 'in-progress' ), true ) ) {
@@ -337,7 +337,7 @@ namespace {
 	$assert( false !== strpos( $range_sql, "t.deadline >= '2026-10-01' AND t.deadline < '2026-10-10'" ), 'The inclusive/exclusive date bounds must be prepared into the main task query.' );
 	$assert( false !== strpos( $range_sql, 'user_assignment.user_id = 7' ) && false !== strpos( $range_sql, 'OR t.creator_id = 7' ), 'The across-board query must retain direct assignment and task creator scope.' );
 	$assert( false === strpos( $range_sql, 'user_assignment.role' ), 'Actor assignment eligibility must remain role-independent, including supervisors.' );
-	$assert( false !== strpos( $range_sql, 'AND t.archived = 0' ) && false !== strpos( $range_sql, 'AND t.inbox_state IS NULL' ), 'The across-board query must retain archive and Inbox exclusions.' );
+	$assert( false !== strpos( $range_sql, 'AND t.archived = 0' ) && false !== strpos( $range_sql, "AND (t.inbox_state IS NULL OR t.status = 'done')" ), 'The across-board query must retain archive exclusion and only include completed inbox items.' );
 	$assert( false !== strpos( $range_sql, "t.status IN ('pending', 'in-progress')" ) && false !== strpos( $range_sql, 't.is_recurring = 0 AND t.recurrence_series_id IS NULL' ), 'The calendar query filters must retain status and recurrence constraints.' );
 	$assert_same( array( 101, 102, 103 ), $wpdb->main_result_ids[0] ?? null, 'The database result entering repository hydration must already be range-filtered.' );
 	$assert_same( array( 'main', 'relationships', 'successor_relationships', 'assignments' ), array_column( array_slice( $wpdb->query_log, 0, 4 ), 'kind' ), 'The prepared deadline range must run before dependency and assignment hydration.' );
