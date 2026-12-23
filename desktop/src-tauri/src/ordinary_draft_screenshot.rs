@@ -107,6 +107,7 @@ pub(super) fn verify_holder(
         || payload.title.is_some()
         || payload.destination.is_some()
         || payload.client_name.is_some()
+        || payload.content_format.is_some()
         || payload.source_observation.is_some()
         || payload.browser_selection.is_some()
         || crate::capture::decode_capture_payload_details(
@@ -373,11 +374,17 @@ impl<K: KeyProvider> Spool<K> {
             descriptor.clone(),
             current.selection_source.clone(),
         )?;
+        let content_format = if current.text.trim().is_empty() {
+            None
+        } else {
+            current.content_format
+        };
         let encoded = crate::capture::add_capture_metadata(
             &encoded,
             title.as_ref().map(|title| title.as_str()),
             current.destination,
             None,
+            content_format,
         )?;
         drop(title);
         if let Some(title) = current.title.as_mut() {
@@ -678,6 +685,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .expect("next");
         drop(spool);
@@ -722,6 +730,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .expect("same text");
         assert_eq!(same.selection_source, Some(source.clone()));
@@ -731,6 +740,7 @@ mod tests {
                 &same.draft_id,
                 same.revision,
                 &format!("{}An additional comment.", same.text),
+                None,
                 None,
                 None,
                 None,
@@ -757,7 +767,15 @@ mod tests {
             .expect("selection onto image");
         assert!(draft.screenshot.is_some());
         let draft = spool
-            .update_ordinary_draft(&draft.draft_id, draft.revision, "edited", None, None, None)
+            .update_ordinary_draft(
+                &draft.draft_id,
+                draft.revision,
+                "edited",
+                None,
+                None,
+                None,
+                None,
+            )
             .expect("edit");
         assert!(draft.screenshot.is_some());
         assert!(draft.selection_source.is_none());
@@ -1198,6 +1216,7 @@ mod tests {
                             None,
                             None,
                             None,
+                            None,
                         )
                         .expect("concurrent edit");
                 }
@@ -1314,6 +1333,7 @@ mod tests {
                 None,
                 Some("Screenshot title".into()),
                 Some(crate::capture::CaptureDestinationKind::Task),
+                None,
             )
             .expect("metadata");
         let staged = stage(&mut spool, &updated);
@@ -1364,6 +1384,7 @@ mod tests {
                 None,
                 Some("Broken page".into()),
                 Some(crate::capture::CaptureDestinationKind::Task),
+                None,
             )
             .expect("title-only task draft");
         let staged = stage(&mut spool, &titled);
@@ -1388,6 +1409,7 @@ mod tests {
                 None,
                 None,
                 Some(crate::capture::CaptureDestinationKind::Task),
+                None,
             )
             .expect("nameless task draft can be written");
         let staged = stage(&mut spool, &nameless);
@@ -1398,5 +1420,83 @@ mod tests {
         ));
         assert_eq!(spool.load_ordinary_draft().expect("retained"), before);
         assert_eq!(counts(&spool), (2, 1));
+    }
+
+    #[test]
+    fn screenshot_changes_keep_markdown_and_commit_with_text_or_blank_text() {
+        let (_directory, _path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("draft");
+        let marked = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                "**Order** the chairs",
+                None,
+                None,
+                None,
+                Some(crate::capture::CaptureContentFormat::Markdown),
+            )
+            .expect("Markdown draft");
+        let staged = stage(&mut spool, &marked);
+        assert_eq!(
+            staged.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
+        let removed = spool
+            .remove_ordinary_draft_screenshot(&staged.draft_id, staged.revision)
+            .expect("remove image");
+        assert_eq!(
+            removed.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
+        let restaged = stage(&mut spool, &removed);
+        assert_eq!(
+            restaged.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
+        let committed = spool
+            .commit_ordinary_draft(&restaged.draft_id, restaged.revision)
+            .expect("commit Markdown screenshot");
+        assert_eq!(committed.draft.content_format, None);
+        let capture = spool
+            .get_capture(&committed.receipt.capture_id)
+            .expect("capture");
+        assert_eq!(capture.text, "**Order** the chairs");
+        assert_eq!(
+            capture.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
+        assert!(capture.attachment_capture.is_some());
+
+        let titled = spool
+            .update_ordinary_draft(
+                &committed.draft.draft_id,
+                0,
+                "",
+                None,
+                Some("Only a screenshot title".into()),
+                None,
+                Some(crate::capture::CaptureContentFormat::Markdown),
+            )
+            .expect("blank draft keeps its mark");
+        assert_eq!(
+            titled.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
+        let staged = stage(&mut spool, &titled);
+        assert_eq!(
+            staged.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown),
+            "staging the screenshot keeps the draft mark"
+        );
+        let committed = spool
+            .commit_ordinary_draft(&staged.draft_id, staged.revision)
+            .expect("title-only screenshot commits");
+        let capture = spool
+            .get_capture(&committed.receipt.capture_id)
+            .expect("capture");
+        assert_eq!(capture.text, "");
+        assert_eq!(capture.title.as_deref(), Some("Only a screenshot title"));
+        assert_eq!(capture.content_format, None);
     }
 }

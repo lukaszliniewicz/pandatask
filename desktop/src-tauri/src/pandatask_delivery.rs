@@ -1,8 +1,8 @@
 //! Pandatask's immutable capture protocol. This module has no legacy pairing authority.
 use crate::{
     capture::{
-        AttachmentDescriptor, AttachmentRole, CaptureDestinationKind, MAX_CAPTURE_TITLE_CHARS,
-        MAX_CLIENT_NAME_CHARS, SourceObservationMethod,
+        AttachmentDescriptor, AttachmentRole, CaptureContentFormat, CaptureDestinationKind,
+        MAX_CAPTURE_TITLE_CHARS, MAX_CLIENT_NAME_CHARS, SourceObservationMethod,
     },
     key_store::KeyProvider,
     spool::{ConnectionProfile, PendingCaptureDelivery, Spool},
@@ -473,6 +473,7 @@ fn get_json(
 struct VerifiedActor {
     actor: u64,
     capture_client_names: bool,
+    capture_markdown: bool,
 }
 
 fn verify_actor(
@@ -554,6 +555,7 @@ fn verify_actor(
         actor,
         capture_client_names: caps.get("capture_client_names").and_then(Value::as_bool)
             == Some(true),
+        capture_markdown: caps.get("capture_markdown").and_then(Value::as_bool) == Some(true),
     })
 }
 
@@ -564,6 +566,7 @@ struct SourceFeatures {
     title: bool,
     task_kind: Option<String>,
     client_name: bool,
+    content_format: bool,
 }
 
 impl SourceFeatures {
@@ -574,6 +577,7 @@ impl SourceFeatures {
             title: false,
             task_kind: None,
             client_name: false,
+            content_format: false,
         }
     }
 }
@@ -589,6 +593,8 @@ fn verify_source_features(caps: &Value, required: SourceFeatures) -> DeliveryRes
         || (required.title && caps.get("capture_titles").and_then(Value::as_bool) != Some(true))
         || (required.client_name
             && caps.get("capture_client_names").and_then(Value::as_bool) != Some(true))
+        || (required.content_format
+            && caps.get("capture_markdown").and_then(Value::as_bool) != Some(true))
     {
         return Err(DeliveryError::new("upgrade_required"));
     }
@@ -664,6 +670,8 @@ struct Manifest {
     destination: Option<CaptureDestinationKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    content_format: Option<CaptureContentFormat>,
     observation: Option<Observation>,
     parent_capture_id: Option<String>,
     parent_note_version: Option<u64>,
@@ -962,10 +970,14 @@ fn validate_manifest(manifest: &Manifest) -> DeliveryResult<()> {
     {
         return Err(DeliveryError::new("unsupported_capture"));
     }
+    if manifest.content_format.is_some() && manifest.text.trim().is_empty() {
+        return Err(DeliveryError::new("unsupported_capture"));
+    }
     if manifest.kind == "annotation"
         && (manifest.title.is_some()
             || manifest.destination.is_some()
-            || manifest.client_name.is_some())
+            || manifest.client_name.is_some()
+            || manifest.content_format.is_some())
     {
         return Err(DeliveryError::new("unsupported_capture"));
     }
@@ -1157,13 +1169,14 @@ fn pending_manifest_kind(pending: &PendingCaptureDelivery) -> DeliveryResult<&'s
 impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
     #[cfg(test)]
     fn build_manifest(&self, pending: &PendingCaptureDelivery) -> DeliveryResult<Manifest> {
-        self.build_manifest_with_client_name(pending, true)
+        self.build_manifest_with_capabilities(pending, true, true)
     }
 
-    fn build_manifest_with_client_name(
+    fn build_manifest_with_capabilities(
         &self,
         pending: &PendingCaptureDelivery,
         include_client_name: bool,
+        include_content_format: bool,
     ) -> DeliveryResult<Manifest> {
         let descriptors = pending
             .capture
@@ -1259,6 +1272,11 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
             } else {
                 None
             },
+            content_format: if include_content_format {
+                pending.capture.content_format
+            } else {
+                None
+            },
             observation,
             parent_capture_id: pending.parent_capture_id.clone(),
             parent_note_version: pending.parent_receipt.map(|(_, version)| version),
@@ -1313,6 +1331,9 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
         required.client_name = frozen
             .as_ref()
             .is_some_and(|manifest| manifest.client_name.is_some());
+        required.content_format = frozen
+            .as_ref()
+            .is_some_and(|manifest| manifest.content_format.is_some());
         let verified = verify_actor(
             client,
             &root,
@@ -1328,8 +1349,11 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
         let bytes = if let Some(bytes) = &pending.manifest {
             Zeroizing::new(bytes.to_vec())
         } else {
-            let manifest =
-                self.build_manifest_with_client_name(pending, verified.capture_client_names)?;
+            let manifest = self.build_manifest_with_capabilities(
+                pending,
+                verified.capture_client_names,
+                verified.capture_markdown,
+            )?;
             Zeroizing::new(serde_json::to_vec(&manifest).map_err(unreadable)?)
         };
         if bytes.len() > MAX_QUOTED_MANIFEST

@@ -383,8 +383,8 @@ mod tests {
     use super::*;
     use crate::{
         capture::{
-            CaptureDestinationKind, DeliveryState, PasteContext, PasteHint, SourceCaptureAction,
-            SourceObservationCapture,
+            CaptureContentFormat, CaptureDestinationKind, DeliveryState, PasteContext, PasteHint,
+            SourceCaptureAction, SourceObservationCapture,
         },
         key_store::TestKeyProvider,
     };
@@ -461,6 +461,7 @@ mod tests {
                 &draft.draft_id,
                 draft.revision,
                 "My image context",
+                None,
                 None,
                 None,
                 None,
@@ -729,7 +730,7 @@ mod tests {
             .expect("client name");
         let initial = spool.load_ordinary_draft().expect("draft");
         let initial = spool
-            .update_ordinary_draft(&initial.draft_id, 0, "Caption text", None, None, None)
+            .update_ordinary_draft(&initial.draft_id, 0, "Caption text", None, None, None, None)
             .expect("text");
         let source = SourceObservationCapture::desktop_accessibility_selection(
             SourceCaptureAction::Save,
@@ -763,6 +764,7 @@ mod tests {
                 Some(hint),
                 Some("Screenshot title".into()),
                 Some(CaptureDestinationKind::Task),
+                Some(CaptureContentFormat::Markdown),
             )
             .expect("metadata");
         let staged = stage_png(
@@ -788,6 +790,11 @@ mod tests {
         assert_eq!(replaced.text, staged.text);
         assert_eq!(replaced.title, staged.title);
         assert_eq!(replaced.destination, staged.destination);
+        assert_eq!(replaced.content_format, staged.content_format);
+        assert_eq!(
+            replaced.content_format,
+            Some(CaptureContentFormat::Markdown)
+        );
         assert_eq!(replaced.paste_hint, staged.paste_hint);
         assert_eq!(replaced.selection_source, staged.selection_source);
         let new_image = replaced.screenshot.clone().expect("new screenshot");
@@ -828,6 +835,7 @@ mod tests {
         assert_eq!(capture.title.as_deref(), Some("Screenshot title"));
         assert_eq!(capture.destination, Some(CaptureDestinationKind::Task));
         assert_eq!(capture.client_name.as_deref(), Some("Synthetic laptop"));
+        assert_eq!(capture.content_format, Some(CaptureContentFormat::Markdown));
         let attachment = capture.attachment_capture.expect("attachment").attachments[0].clone();
         let mut upload = spool
             .attachment_upload(&committed.receipt.capture_id, attachment)

@@ -104,6 +104,7 @@ pub async fn load_ordinary_draft<R: Runtime>(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn update_ordinary_draft<R: Runtime>(
     app: AppHandle<R>,
     draft_id: String,
@@ -112,6 +113,7 @@ pub async fn update_ordinary_draft<R: Runtime>(
     mut paste_hint: Option<PasteHint>,
     title: Option<String>,
     destination: Option<crate::capture::CaptureDestinationKind>,
+    content_format: Option<crate::capture::CaptureContentFormat>,
 ) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
     let spool = app.state::<AppState>().spool.clone();
     let text = Zeroizing::new(text);
@@ -127,6 +129,7 @@ pub async fn update_ordinary_draft<R: Runtime>(
                     paste_hint.take(),
                     title,
                     destination,
+                    content_format,
                 )
             });
         paste_hint.zeroize();
@@ -2249,6 +2252,7 @@ mod tests {
                     text: text.to_owned(),
                     title: None,
                     destination: None,
+                    content_format: None,
                     paste_hint: None,
                     selection_source: None,
                     screenshot: None,
@@ -2292,6 +2296,7 @@ mod tests {
                     text: text.to_owned(),
                     title: None,
                     destination: None,
+                    content_format: None,
                     paste_hint: None,
                     selection_source: source,
                     screenshot: None,
@@ -2327,6 +2332,7 @@ mod tests {
                     text: text.to_owned(),
                     title: None,
                     destination: None,
+                    content_format: None,
                     paste_hint: None,
                     selection_source: source,
                     screenshot: None,

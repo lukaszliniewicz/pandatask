@@ -345,6 +345,7 @@ impl<K: KeyProvider> Spool<K> {
                     title: payload.title,
                     destination: payload.destination,
                     client_name: payload.client_name,
+                    content_format: payload.content_format,
                     browser_selection: payload.browser_selection,
                     source_observation: payload.source_observation,
                     attachment_capture: payload.attachment_capture,
@@ -895,7 +896,7 @@ mod tests {
     }
 
     #[test]
-    fn version_twelve_spool_migrates_semantic_guard_to_thirteen_without_shape_change() {
+    fn version_twelve_spool_migrates_semantic_guard_to_fourteen_without_shape_change() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("spool.sqlite3");
         let provider = TestKeyProvider::new([83; 32]);
@@ -910,7 +911,7 @@ mod tests {
                 .unwrap();
         }
         let spool = Spool::open(&path, provider).unwrap();
-        assert_eq!(super::read_schema_version(&spool.connection).unwrap(), "13");
+        assert_eq!(super::read_schema_version(&spool.connection).unwrap(), "14");
     }
 
     fn screenshot_with_intent(spool: &mut Spool<TestKeyProvider>) -> CaptureReceipt {
@@ -1776,7 +1777,7 @@ mod tests {
             && row.note_version.as_deref() == Some("3")));
         drop(connection);
         let mut spool = Spool::open(&path, provider).unwrap();
-        assert_eq!(read_schema_version(&spool.connection).unwrap(), "13");
+        assert_eq!(read_schema_version(&spool.connection).unwrap(), "14");
         assert_eq!(destination_columns(&spool.connection), before);
         for row in read_all_destinations(&spool.connection) {
             assert!(row.task_id.is_none());
@@ -1791,6 +1792,60 @@ mod tests {
                 .state,
             "queued",
             "the destination trigger still assigns new captures"
+        );
+    }
+
+    #[test]
+    fn schema_thirteen_upgrade_preserves_captures_and_marks_fourteen() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = path(&directory);
+        let provider = TestKeyProvider::new([87; 32]);
+        let (capture_id, before) = {
+            let mut spool = Spool::open(&path, provider.clone()).unwrap();
+            let capture_id = spool
+                .save_text_capture("Synthetic schema thirteen capture")
+                .unwrap()
+                .capture_id;
+            spool
+                .connection
+                .execute(
+                    "UPDATE spool_metadata SET value = '13' WHERE key = 'schema_version'",
+                    [],
+                )
+                .unwrap();
+            let before: (i64, Vec<u8>, Vec<u8>) = spool
+                .connection
+                .query_row(
+                    "SELECT payload_version, payload_nonce, payload_ciphertext
+                     FROM captures WHERE capture_id = ?1",
+                    [&capture_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .unwrap();
+            (capture_id, before)
+        };
+        let spool = Spool::open(&path, provider).unwrap();
+        assert_eq!(read_schema_version(&spool.connection).unwrap(), "14");
+        let after: (i64, Vec<u8>, Vec<u8>) = spool
+            .connection
+            .query_row(
+                "SELECT payload_version, payload_nonce, payload_ciphertext
+                 FROM captures WHERE capture_id = ?1",
+                [&capture_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(after, before);
+        assert_eq!(
+            spool
+                .get_capture(&capture_id)
+                .expect("capture survives")
+                .text,
+            "Synthetic schema thirteen capture"
+        );
+        assert!(
+            table_has_column(&spool.connection, "capture_destinations", "task_id").unwrap(),
+            "schema fourteen keeps the schema thirteen table shape"
         );
     }
 
@@ -1858,7 +1913,7 @@ mod tests {
             .unwrap();
         drop(connection);
         let spool = Spool::open(&path, provider).unwrap();
-        assert_eq!(read_schema_version(&spool.connection).unwrap(), "13");
+        assert_eq!(read_schema_version(&spool.connection).unwrap(), "14");
         assert_eq!(destination_columns(&spool.connection), before);
         assert_eq!(
             read_destination(&spool.connection, &id).unwrap().state,
@@ -1867,27 +1922,27 @@ mod tests {
     }
 
     #[test]
-    fn previous_schema_check_refuses_schema_thirteen_without_writing() {
+    fn previous_schema_check_refuses_schema_fourteen_without_writing() {
         let directory = tempfile::tempdir().unwrap();
         let path = path(&directory);
         let provider = TestKeyProvider::new([86; 32]);
         {
             let mut spool = Spool::open(&path, provider.clone()).unwrap();
             spool
-                .save_text_capture("Synthetic schema thirteen row")
+                .save_text_capture("Synthetic schema fourteen row")
                 .unwrap();
         }
         let before = sqlite_durable_artifact_snapshot(&path);
         let connection = readonly_connection(&path);
-        assert_eq!(read_schema_version(&connection).unwrap(), "13");
+        assert_eq!(read_schema_version(&connection).unwrap(), "14");
         // This is the complete whitelist the previous build accepted.
         let previous_build_reads = |version: &str| {
             matches!(
                 version,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12"
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13"
             )
         };
-        assert!(previous_build_reads("12"));
+        assert!(previous_build_reads("13"));
         assert!(!previous_build_reads(
             &read_schema_version(&connection).unwrap()
         ));
