@@ -202,7 +202,8 @@ try {
 	await shell.getByRole('button', { name: /Another test/ }).first().click();
 	await shell.locator('.pandat69-active-filters').getByText('Project: Another test').waitFor();
 	assert.match(page.url(), /pandatask_project=4/);
-	assert.equal(await row(page, 203).count(), 0, 'A task with no project is filtered out by the project.');
+	// The chip and the address change before the narrower list has loaded.
+	await row(page, 203).waitFor({ state: 'detached' });
 
 	await shell.getByRole('tab', { name: 'Notes' }).click();
 	await page.waitForFunction(() => !window.location.search.includes('pandatask_project'));
