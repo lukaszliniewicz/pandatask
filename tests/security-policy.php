@@ -506,6 +506,13 @@ assert_same( true, $inbox_task_policy->canMoveTask( 42, 9 ), 'Inbox triagers sho
 assert_same( false, true === $inbox_task_policy->canDeleteTask( 42, 9 ), 'Inbox triage must not grant task deletion authority.' );
 assert_same( true, true === $inbox_task_policy->canUpdateLoadedTask( $inbox_task, 9 ), 'Loaded inbox rows must keep triage update access.' );
 assert_same( false, true === $inbox_task_policy->canDeleteLoadedTask( $inbox_task, 9 ), 'Loaded inbox rows must not gain deletion from triage.' );
+$inbox_task->status = 'done';
+assert_same( true, $inbox_task_policy->canReadTask( 42, 9 ), 'A completed inbox item keeps inbox_state, so its triager can still read it.' );
+assert_same( true, $inbox_task_policy->canUpdateTask( 42, 9 ), 'A completed inbox item keeps inbox_state, so its triager can still reopen it.' );
+assert_same( true, $inbox_task_policy->canMoveTask( 42, 9 ), 'A completed inbox item keeps inbox_state, so its triager can still move it.' );
+$inbox_task->inbox_state = null;
+assert_same( false, true === $inbox_task_policy->canReadTask( 42, 9 ), 'After filing clears inbox_state, a triager no longer reads the owner’s personal task.' );
+assert_same( false, true === $inbox_task_policy->canUpdateTask( 42, 9 ), 'After filing clears inbox_state, a triager no longer updates the owner’s personal task.' );
 
 $media_policy = new MediaAttachmentAccessPolicy();
 $pandatask_test_post_types[501] = 'attachment';

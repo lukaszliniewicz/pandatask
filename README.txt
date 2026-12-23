@@ -43,7 +43,7 @@ When BuddyPress is active, boards can be attached to BuddyPress groups (with per
 *   **Reports** – Logged-work reports with date ranges, group/project/category/type filters, sorting, trends and complete CSV export, alongside task-activity reports.
 *   **Shared work logs** – Choose groups that may read your complete personal log. Their Member work logs view provides the same filters and reports with read-only access.
 *   **REST API** – Full CRUD plus project workspace/reference export/import, explicit task move/preview, lifecycle, Inbox, work-accounting, batch, and report endpoints.
-*   **Personal Inbox and quick capture** – Capture normal tasks before classifying them, delegate submit-only or triage access, and move items to writable boards without changing task identity.
+*   **Personal Inbox and quick capture** – Capture normal tasks before classifying them, delegate submit-only or triage access, and move items to writable boards without changing task identity. Editing an item to give it a project or category files it, completed items leave the open inbox list and stay findable in My tasks, and items can be marked reviewed, discarded or restored.
 *   **Browser quick capture** – An optional Manifest V3 extension in the source repository captures the current page or selection into My Inbox or a writable board.
 *   **Caching** – Transient-based with version invalidation per board and per user. All mutations clear relevant caches.
 
@@ -119,6 +119,11 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 6. BuddyPress group Tasks tab
 
 == Changelog ==
+
+= Unreleased =
+* Inbox items leave the open inbox list when completed, filed with a project or category, or discarded, and items can still be marked reviewed. Completing an item keeps its inbox state, so reopening returns it to the inbox and inbox delegates keep triage access. Completed inbox items stay findable in My tasks.
+* MCP `inbox_list` now defaults to open items; pass `status: "all"` for all of them. The REST inbox list default is unchanged. The new `inbox_discard` tool archives an inbox item or restores it, `inbox_set_state` joins the core profile, and MCP clients now see 38 tools in `core`, 107 in `full` and 111 in `admin`.
+* The web task form, REST `task_update` and MCP `task_update` file an inbox item when they really change its project to a project or its category to a category; unchanged project and category values from the web form leave it in the inbox.
 
 = 1.9.11 =
 * Closing a dialog moves focus straight back to the control that opened it, or the nearest one left. On a slow device focus no longer rests on the page in between, where a screen reader would announce it.

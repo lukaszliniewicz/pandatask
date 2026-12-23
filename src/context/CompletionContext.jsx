@@ -89,7 +89,7 @@ export const CompletionProvider = ( { children } ) => {
 			if ( ! row ) return;
 			const trigger =
 				row.querySelector( STATUS_TRIGGER ) ||
-				row.querySelector( '.pandat69-compact-title, [tabindex]' ) ||
+				row.querySelector( '.pandat69-compact-title, .pandat69-inbox-item-title, [tabindex]' ) ||
 				row;
 			const remembered = remember( trigger, '[data-task-id]' ) || trigger;
 			// Restore in the same task as the removal: no frame on <body>.
@@ -111,7 +111,7 @@ export const CompletionProvider = ( { children } ) => {
 			reopenedRef.current = null;
 			window.setTimeout( () => {
 				if ( ! task ) return;
-				const rowSelector = `[data-task-id="${ task.id }"] .pandat69-compact-title, [data-task-id="${ task.id }"] .pandat69-kanban-drag-handle`;
+				const rowSelector = `[data-task-id="${ task.id }"] .pandat69-compact-title, [data-task-id="${ task.id }"] .pandat69-kanban-drag-handle, [data-task-id="${ task.id }"] .pandat69-inbox-item-title`;
 				if ( reopened ) {
 					focusElementWhenPresent( rowSelector );
 					return;

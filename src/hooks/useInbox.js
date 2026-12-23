@@ -11,7 +11,7 @@ import { queryKeys } from '../query/queryKeys';
 export const useInbox = ( ownerUserId = null, filters = {} ) => {
 	const { apiClient } = useConfig();
 	const requestedLimit = filters.limit ?? 200;
-	const queryFilters = { ...filters };
+	const queryFilters = { status: 'open', ...filters };
 	delete queryFilters.limit;
 	delete queryFilters.offset;
 	const limit = Math.max(

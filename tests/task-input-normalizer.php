@@ -205,6 +205,14 @@ $update = $normalizer->buildUpdateData( array(
 ) );
 $assert_same( 4, $update['recurrence_interval'] ?? null, 'Update normalization must preserve an explicit weekly interval.' );
 
+$form_update = $normalizer->buildUpdateData( array(
+    'name'        => 'Renamed inbox item',
+    'project_id'  => 0,
+    'category_id' => null,
+) );
+$assert_same( 0, $form_update['project_id'] ?? null, 'A web form update must carry project_id 0 unchanged for the service to compare with the stored value.' );
+$assert_same( array( true, null ), array( array_key_exists( 'category_id', $form_update ), $form_update['category_id'] ?? null ), 'A web form update must carry category_id null unchanged for the service to compare with the stored value.' );
+
 foreach ( array( 'omitted' => array(), 'active' => array( 'archived' => false ), 'archived' => array( 'archived' => true ) ) as $case => $archive_params ) {
     $archive_create = $normalizer->buildCreateData( 'group_delivery', array_merge( array( 'name' => 'Archive creation ' . $case ), $archive_params ) );
     $assert_same( 'archived' === $case ? 1 : 0, $archive_create['archived'] ?? null, 'Create normalization must preserve the archive flag for ' . $case . '.' );

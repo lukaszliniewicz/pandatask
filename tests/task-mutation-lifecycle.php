@@ -279,6 +279,11 @@ namespace {
             unset( $task_id, $role, $user_ids );
             return true;
         }
+
+        public function deleteProjectTaskReference( $project_id, $task_id ) {
+            unset( $project_id, $task_id );
+            return true;
+        }
     }
 
     final class LifecycleTestTaskRepository {
@@ -308,6 +313,7 @@ namespace {
                 'supervisor_user_ids'   => array(),
                 'is_recurring'          => 0,
                 'recurrence_frequency'  => null,
+                'inbox_state'           => null,
             );
         }
 
@@ -332,14 +338,13 @@ namespace {
 
     final class LifecycleTestInvariantService {
         public function applyAndValidate( $data, $current_task = null ) {
-            unset( $current_task );
             if ( array_key_exists( 'status', $data ) ) {
                 return $data;
             }
 
             return array_merge(
                 array(
-                    'board_name' => 'audit-board',
+                    'board_name' => $current_task->board_name ?? 'audit-board',
                     'name'       => 'Lifecycle task',
                     'description' => '',
                     'status'     => 'pending',
@@ -1036,6 +1041,96 @@ namespace {
     $assert( 99 === $reopen_occurrence->current_occurrence_id, 'An explicit reopen should keep the existing occurrence selected as current.' );
     $assert( ! in_array( 'create:open', $reopen_occurrence->events, true ), 'An explicit reopen must not create a new work occurrence.' );
     $assert( array( array( 99, 7 ) ) === $reopen_time->reopens, 'An explicit reopen should revise time for the reopened occurrence.' );
+
+    // Filing an inbox item through an ordinary task update clears inbox_state
+    // only when project_id or category_id really changes to a non-empty value.
+    // The web form always sends project_id (0 for none) and category_id (null
+    // for none), so unchanged defaults and edits of other fields leave it in
+    // the inbox. The same write carries the cleared inbox_state.
+    $inbox_update_cases = array(
+        array( 'name only with form defaults', array( 'name' => 'Renamed inbox item', 'project_id' => 0, 'category_id' => null ), null, null, false ),
+        array( 'name only with zero category default', array( 'name' => 'Renamed inbox item', 'project_id' => 0, 'category_id' => 0 ), null, null, false ),
+        array( 'date only with form defaults', array( 'deadline' => '2026-11-01', 'project_id' => 0, 'category_id' => null ), null, null, false ),
+        array( 'assignee only with form defaults', array( 'assigned_persons' => array( 8, 10 ), 'project_id' => 0, 'category_id' => null ), null, null, false ),
+        array( 'status only with form defaults', array( 'status' => 'in-progress', 'project_id' => 0, 'category_id' => null ), null, null, false ),
+        array( 'unchanged stored project', array( 'name' => 'Renamed inbox item', 'project_id' => 5, 'category_id' => null ), 5, null, false ),
+        array( 'project changes to a project', array( 'project_id' => 5 ), null, null, true ),
+        array( 'project changes to another project', array( 'project_id' => 6 ), 5, null, true ),
+        array( 'project cleared, not filed', array( 'project_id' => 0 ), 5, null, false ),
+        array( 'unchanged stored category', array( 'name' => 'Renamed inbox item', 'project_id' => 0, 'category_id' => 4 ), null, 4, false ),
+        array( 'category changes to a category', array( 'category_id' => 4 ), null, null, true ),
+        array( 'category changes to another category', array( 'category_id' => 6 ), null, 4, true ),
+        array( 'category cleared, not filed', array( 'category_id' => null ), null, 4, false ),
+    );
+    foreach ( $inbox_update_cases as $case ) {
+        list( $label, $input, $stored_project, $stored_category, $expect_cleared ) = $case;
+        $inbox_task_repository = new LifecycleTestTaskRepository( 'pending' );
+        $inbox_task_repository->task->board_name  = 'user_11';
+        $inbox_task_repository->task->inbox_state = 'untriaged';
+        $inbox_task_repository->task->project_id  = $stored_project;
+        $inbox_task_repository->task->category_id = $stored_category;
+        $inbox_repository = new LifecycleTestRepository();
+        $inbox_service = $make_service(
+            $inbox_task_repository,
+            $inbox_repository,
+            new LifecycleTestOccurrenceRepository(),
+            new LifecycleTestTimeService(),
+            new LifecycleTestFeatureSettings( false )
+        );
+        $inbox_result = $inbox_service->updateTask( 42, $input, '', 7 );
+        $assert( true === $inbox_result, 'Inbox filing update must succeed: ' . $label . '.' );
+        $cleared_in_write = array_key_exists( 'inbox_state', $inbox_repository->updated ) && null === $inbox_repository->updated['inbox_state'];
+        $assert( $expect_cleared === $cleared_in_write, ( $expect_cleared ? 'A real project or category change must clear inbox_state in the same write: ' : 'An ordinary edit must not touch inbox_state: ' ) . $label . '.' );
+        if ( ! $expect_cleared ) {
+            $assert( ! array_key_exists( 'inbox_state', $inbox_repository->updated ), 'A non-filing update must not write inbox_state at all: ' . $label . '.' );
+        }
+    }
+
+    $plain_task_repository = new LifecycleTestTaskRepository( 'pending' );
+    $plain_task_repository->task->project_id = null;
+    $plain_repository = new LifecycleTestRepository();
+    $plain_service = $make_service(
+        $plain_task_repository,
+        $plain_repository,
+        new LifecycleTestOccurrenceRepository(),
+        new LifecycleTestTimeService(),
+        new LifecycleTestFeatureSettings( false )
+    );
+    $plain_service->updateTask( 42, array( 'project_id' => 5 ), '', 7 );
+    $assert( ! array_key_exists( 'inbox_state', $plain_repository->updated ), 'A non-inbox task must not gain an inbox_state write when given a project.' );
+
+    // Completing an inbox item and reopening it (the completion Undo path)
+    // must leave inbox_state alone so the item returns to the inbox and an
+    // inbox delegate keeps triage access throughout.
+    $complete_inbox_repository = new LifecycleTestTaskRepository( 'pending' );
+    $complete_inbox_repository->task->board_name  = 'user_11';
+    $complete_inbox_repository->task->inbox_state = 'untriaged';
+    $complete_inbox_writes = new LifecycleTestRepository();
+    $complete_inbox_service = $make_service(
+        $complete_inbox_repository,
+        $complete_inbox_writes,
+        new LifecycleTestOccurrenceRepository(),
+        new LifecycleTestTimeService(),
+        new LifecycleTestFeatureSettings( false )
+    );
+    $completed_inbox = $complete_inbox_service->completeTask( 42, array(), '', 7 );
+    $assert( true === $completed_inbox, 'Completing an inbox item must succeed.' );
+    $assert( 'done' === ( $complete_inbox_writes->updated['status'] ?? null ), 'Completing an inbox item must set done.' );
+    $assert( ! array_key_exists( 'inbox_state', $complete_inbox_writes->updated ), 'Completing an inbox item must not touch inbox_state.' );
+
+    $complete_inbox_repository->task->status = 'done';
+    $reopen_inbox_writes = new LifecycleTestRepository();
+    $reopen_inbox_service = $make_service(
+        $complete_inbox_repository,
+        $reopen_inbox_writes,
+        new LifecycleTestOccurrenceRepository( 'completed' ),
+        new LifecycleTestTimeService(),
+        new LifecycleTestFeatureSettings( false )
+    );
+    $reopened_inbox = $reopen_inbox_service->updateTask( 42, array( 'status' => 'in-progress' ), 'Reopened after mistake', 7, null, 'reopen' );
+    $assert( true === $reopened_inbox, 'Reopening a completed inbox item must succeed.' );
+    $assert( 'in-progress' === ( $reopen_inbox_writes->updated['status'] ?? null ), 'Reopening a completed inbox item must restore its open status.' );
+    $assert( ! array_key_exists( 'inbox_state', $reopen_inbox_writes->updated ), 'Reopening a completed inbox item must not touch inbox_state.' );
 
     // Legacy lifecycle operation names are rejected so they cannot rewrite an
     // existing task row in place. RecurrenceService owns successor identity.

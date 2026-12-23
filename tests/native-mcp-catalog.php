@@ -298,7 +298,7 @@ native_catalog_assert( is_string( $catalog['instructions'] ) && '' !== trim( $ca
 native_catalog_assert( str_contains( substr( (string) $catalog['instructions'], 0, 512 ), 'untrusted data' ), 'Server instructions frame returned member text as untrusted data early.' );
 
 $profiles        = array( 'core', 'full', 'admin' );
-$expected_counts = array( 'core' => 36, 'full' => 106, 'admin' => 110 );
+$expected_counts = array( 'core' => 38, 'full' => 107, 'admin' => 111 );
 $fixture_profiles = array_keys( $fixture['profiles'] );
 sort( $fixture_profiles );
 $sorted_profiles = $profiles;
@@ -384,6 +384,22 @@ $core_note_tools = array( 'note_capture', 'note_list', 'note_get' );
 foreach ( $core_note_tools as $name ) {
 	native_catalog_assert( isset( $profile_sets['core'][ $name ] ), 'Everyday knowledge note tool is in core: ' . $name );
 }
+
+foreach ( array( 'inbox_set_state', 'inbox_discard' ) as $inbox_tool ) {
+	foreach ( array( 'core', 'full', 'admin' ) as $inbox_profile ) {
+		native_catalog_assert( isset( $profile_sets[ $inbox_profile ][ $inbox_tool ] ), $inbox_tool . ' is available in the ' . $inbox_profile . ' profile.' );
+	}
+}
+native_catalog_assert( 'open' === ( $catalog_tools_by_name['inbox_list']['inputSchema']['properties']['status']['default'] ?? null ), 'inbox_list defaults to open items.' );
+foreach ( array( 'inbox_list', 'inbox_capture', 'inbox_set_state', 'inbox_discard', 'task_update', 'task_move', 'task_complete' ) as $finish_tool ) {
+	$finish_description = (string) ( $catalog_tools_by_name[ $finish_tool ]['description'] ?? '' );
+	foreach ( array( 'task_move', 'task_update', 'project', 'category', 'task_complete', 'inbox_set_state', 'inbox_discard' ) as $finish_route ) {
+		native_catalog_assert( str_contains( $finish_description, $finish_route ), $finish_tool . ' description tells a client how to finish an inbox item (' . $finish_route . ').' );
+	}
+}
+$inbox_discard_properties = $catalog_tools_by_name['inbox_discard']['inputSchema']['properties'] ?? array();
+native_catalog_assert( 'boolean' === ( $inbox_discard_properties['discarded']['type'] ?? null ), 'inbox_discard requires a boolean discarded field.' );
+native_catalog_assert( array( 'task_id', 'discarded' ) === ( $catalog_tools_by_name['inbox_discard']['inputSchema']['required'] ?? null ), 'inbox_discard requires task_id and discarded.' );
 
 $full_only_note_tools = array( 'note_update', 'note_link', 'note_unlink', 'note_publish', 'note_history', 'note_revision_restore', 'note_trash', 'note_restore', 'note_asset_add', 'note_asset_get', 'note_asset_remove', 'note_action_create', 'note_asset_update', 'note_export', 'note_delete' );
 foreach ( $full_only_note_tools as $name ) {

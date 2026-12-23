@@ -809,9 +809,11 @@ final class TaskRepository {
             $archived
         );
 
-        // Inbox is a separate personal workflow surface. Items remain normal tasks,
-        // but do not duplicate themselves in the ordinary actionable Tasks view.
-        $sql .= ' AND t.inbox_state IS NULL';
+		// Inbox is a separate personal workflow surface. Items remain normal tasks,
+		// but open ones do not duplicate themselves in the ordinary actionable Tasks
+		// view. Completed inbox items stay findable. Custom statuses keep tasks open;
+		// only the done key completes work.
+		$sql .= " AND (t.inbox_state IS NULL OR t.status = 'done')";
 
 		if ( null !== $readable_group_boards ) {
 			$readable_group_boards = array_values(

@@ -65,6 +65,8 @@ try {
 	const list = page.locator('.pandat69-inbox-list');
 	await list.locator('.pandat69-inbox-item').first().waitFor({ timeout: 10000 });
 	assert.equal(await list.locator('.pandat69-inbox-item').count(), 4, 'four captured items are listed');
+	const initialInboxRequest = await page.evaluate(() => window.inboxFixture.requests().find((request) => request.method === 'GET' && request.path === 'users/me/inbox'));
+	assert.equal(initialInboxRequest.params.status, 'open', 'the inbox asks for open items');
 
 	// States and sources read as the D3 names, never the stored values.
 	const listText = await list.innerText();

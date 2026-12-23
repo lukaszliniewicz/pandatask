@@ -395,6 +395,7 @@ Fields available when creating or updating tasks.
 
 -   **Endpoint:** `PUT /tasks/{id}` or `PATCH /tasks/{id}`
 -   **Description:** Updates an existing task. Send only the fields you want to change.
+-   **Inbox items:** An update that really changes `project_id` to a different non-empty project, or `category_id` to a different non-empty category, clears `inbox_state` in the same write. Sending the stored value, clearing a project or category, and editing only the name, dates, assignee or status leave the item in the inbox. Completing and reopening never change `inbox_state`.
 -   **URL Parameters:**
     -   `id` (integer, required): The ID of the task.
 -   **Body Parameters:** See **Data Schema (Task Object)** above.
@@ -562,6 +563,16 @@ Fields available when creating or updating tasks.
         }
     }
     ```
+
+---
+
+### 10. Inbox
+
+-   **List endpoints:** `GET /users/me/inbox` and `GET /users/{user_id}/inbox`. The REST `status` parameter defaults to `all`; use `open` for every status except Done, or `all` to include completed inbox items.
+-   **Capture endpoint:** `POST /users/me/inbox` or `POST /users/{user_id}/inbox` creates an inbox item on the owner's personal board.
+-   **Triage state:** `PATCH` or `POST /tasks/{id}/inbox-state` with `{ "state": "untriaged" }` or `{ "state": "reviewed" }` changes only the triage state.
+-   **Discard or restore:** `PATCH` or `POST /tasks/{id}/inbox-discard` with `{ "discarded": true }` archives the inbox item; `{ "discarded": false }` restores it. Nothing is deleted, and the item keeps its identity.
+-   **Filing:** move an item with `POST /tasks/{id}/move`, or update it with `PATCH /tasks/{id}` to a different non-empty `project_id` or `category_id`; both clear `inbox_state` in the same write. Completed inbox items remain in the across-boards personal task list, while open inbox items stay out of it.
 
 ---
 

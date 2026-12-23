@@ -44,7 +44,7 @@ oauth_manifest_assert( $scopes && ! array_diff( $manifest->initial_scopes(), $sc
 foreach ( array( 'pandatask.files.read', 'pandatask.files.write', 'pandatask.notes.read', 'pandatask.notes.write', 'pandatask.sharing.write', 'pandatask.task_notes.read', 'pandatask.task_notes.write' ) as $step_up_scope ) {
 	oauth_manifest_assert( ! in_array( $step_up_scope, $manifest->initial_scopes(), true ), 'Step-up scope ' . $step_up_scope . ' is not requested initially.' );
 }
-$counts   = array( 'core' => 36, 'full' => 106, 'admin' => 110 );
+$counts   = array( 'core' => 38, 'full' => 107, 'admin' => 111 );
 foreach ( $counts as $profile => $expected ) {
 	$tools = $catalog->tools( $profile );
 	oauth_manifest_assert( count( $tools ) === $expected, 'Unchanged profile count.' );

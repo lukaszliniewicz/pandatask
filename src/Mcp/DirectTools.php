@@ -71,6 +71,7 @@ final class DirectTools {
 		'inbox_list',
 		'inbox_capture',
 		'inbox_set_state',
+		'inbox_discard',
 		'inbox_shared_with_me',
 		'inbox_delegate_list',
 		'inbox_delegate_set',
@@ -437,7 +438,7 @@ final class DirectTools {
 						'path'  => $owner_path,
 						'query' => array(
 							'search' => $input['search'] ?? null,
-							'status' => $input['status'] ?? 'all',
+							'status' => $input['status'] ?? 'open',
 							'limit'  => $input['limit'] ?? 100,
 							'offset' => $input['offset'] ?? 0,
 						),
@@ -462,6 +463,18 @@ final class DirectTools {
 							'method' => 'POST',
 							'path'   => '/tasks/' . (int) $input['task_id'] . '/inbox-state',
 							'body'   => array( 'state' => $input['state'] ),
+						),
+						$input
+					),
+					$input
+				);
+			case 'inbox_discard':
+				return $this->mutate(
+					$this->withIdempotency(
+						array(
+							'method' => 'POST',
+							'path'   => '/tasks/' . (int) $input['task_id'] . '/inbox-discard',
+							'body'   => array( 'discarded' => (bool) $input['discarded'] ),
 						),
 						$input
 					),

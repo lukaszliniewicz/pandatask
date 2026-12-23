@@ -350,6 +350,21 @@ namespace {
 	$assert( 2 === count( $keys_after ), 'A membership-set change must produce a distinct My tasks transient key even without an explicit invalidation; got ' . json_encode( $keys_after ) . '.' );
 	$assert( $keys_before !== $keys_after && count( array_diff( $keys_after, $keys_before ) ) >= 1, 'The membership-set hash must be part of the My tasks transient key.' );
 
+	// 4. Completed inbox items stay findable across boards, while open inbox
+	// items remain excluded from the ordinary actionable task list.
+	$add_task( 7, 'user_7', 'G inbox completed', 7 );
+	$add_task( 8, 'user_7', 'H inbox open', 7 );
+	$pdo->exec( "UPDATE wp_pandat69_tasks SET status = 'done', inbox_state = 'untriaged' WHERE id = 7" );
+	$pdo->exec( "UPDATE wp_pandat69_tasks SET status = 'pending', inbox_state = 'untriaged' WHERE id = 8" );
+	$inbox_completed = $service->getTasksForUserAcrossBoards( 7, 'inbox', 'name', 'ASC', '', 0, null, false, true, 0, 0 );
+	$assert( array( 7 ) === $ids( $inbox_completed ), 'Completed inbox items must remain in the across-board task list and open inbox items stay out; got ' . json_encode( $ids( $inbox_completed ) ) . '.' );
+	$inbox_done_only = $service->getTasksForUserAcrossBoards( 7, 'inbox', 'name', 'ASC', 'done', 0, null, false, true, 0, 0 );
+	$assert( array( 7 ) === $ids( $inbox_done_only ), 'The done filter must find a completed inbox item across boards; got ' . json_encode( $ids( $inbox_done_only ) ) . '.' );
+	$inbox_open_only = $service->getTasksForUserAcrossBoards( 7, 'inbox', 'name', 'ASC', 'open', 0, null, false, true, 0, 0 );
+	$assert( array() === $ids( $inbox_open_only ), 'The open filter must not surface open inbox items in the across-board task list; got ' . json_encode( $ids( $inbox_open_only ) ) . '.' );
+	$inbox_all = $service->getTasksForUserAcrossBoards( 7, 'inbox', 'name', 'ASC', '', 0, null, false, true, 0, 0 );
+	$assert( array( 7 ) === $ids( $inbox_all ) && ! in_array( 8, $ids( $inbox_all ), true ), 'An inbox item completed in the meantime is listed only after completion.' );
+
 	if ( ! empty( $failures ) ) {
 		fwrite( STDERR, implode( PHP_EOL, $failures ) . PHP_EOL );
 		exit( 1 );

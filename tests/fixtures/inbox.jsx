@@ -9,10 +9,10 @@ import '../../assets/scss/main.scss';
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 let tasks = [
-	{ id: 11, name: 'Idea from the weekend', inbox_state: 'untriaged', capture_source: 'pandatask_quick_add', capture_url: null, board_name: 'user_8', archived: 0, project_id: null, category_id: null },
-	{ id: 12, name: 'Article to read', inbox_state: 'untriaged', capture_source: 'browser_extension', capture_url: 'https://example.test/article', board_name: 'user_8', archived: 0, project_id: null, category_id: null },
-	{ id: 13, name: 'Voice note transcript', inbox_state: 'reviewed', capture_source: 'mcp', capture_url: null, board_name: 'user_8', archived: 0, project_id: null, category_id: null },
-	{ id: 14, name: 'Email thread to file', inbox_state: 'untriaged', capture_source: 'email', capture_url: null, board_name: 'user_8', archived: 0, project_id: null, category_id: null },
+	{ id: 11, name: 'Idea from the weekend', status: 'pending', inbox_state: 'untriaged', capture_source: 'pandatask_quick_add', capture_url: null, board_name: 'user_8', archived: 0, project_id: null, category_id: null },
+	{ id: 12, name: 'Article to read', status: 'pending', inbox_state: 'untriaged', capture_source: 'browser_extension', capture_url: 'https://example.test/article', board_name: 'user_8', archived: 0, project_id: null, category_id: null },
+	{ id: 13, name: 'Voice note transcript', status: 'pending', inbox_state: 'reviewed', capture_source: 'mcp', capture_url: null, board_name: 'user_8', archived: 0, project_id: null, category_id: null },
+	{ id: 14, name: 'Email thread to file', status: 'pending', inbox_state: 'untriaged', capture_source: 'email', capture_url: null, board_name: 'user_8', archived: 0, project_id: null, category_id: null },
 ];
 let nextId = 15;
 const requests = [];
@@ -67,10 +67,12 @@ const apiClient = {
 		if (path === 'users/me/inbox/delegates') return { delegates: [] };
 		if (path === 'users/me/inbox') {
 			const search = String(params.search || '').toLowerCase();
+			const status = String(params.status || 'all');
 			const matching = tasks.filter(
 				(task) =>
 					task.archived !== 1 &&
 					task.inbox_state &&
+					(status !== 'open' || task.status !== 'done') &&
 					(!search || task.name.toLowerCase().includes(search))
 			);
 			const limit = Number(params.limit || 200);
@@ -110,6 +112,7 @@ const apiClient = {
 				id: nextId++,
 				name: data.name,
 				description: data.description || '',
+				status: 'pending',
 				inbox_state: 'untriaged',
 				capture_source: data.capture_source || 'quick_capture',
 				capture_url: data.source_url || null,
