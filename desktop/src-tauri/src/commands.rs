@@ -2485,8 +2485,12 @@ mod tests {
             Err(CaptureError::InvalidCaptureId)
         );
 
-        let raw = tauri::ipc::InvokeBody::Raw(vec![1, 2, 3]);
-        assert_eq!(replacement_body_bytes(&raw).expect("raw body"), &[1, 2, 3]);
+        let raw_bytes = vec![1_u8; 24];
+        let raw = tauri::ipc::InvokeBody::Raw(raw_bytes.clone());
+        assert_eq!(
+            replacement_body_bytes(&raw).expect("raw body"),
+            raw_bytes.as_slice()
+        );
         assert_eq!(
             replacement_body_bytes(&tauri::ipc::InvokeBody::Json(serde_json::json!([1, 2, 3]))),
             Err(CaptureError::ScreenshotCaptureFailed)
