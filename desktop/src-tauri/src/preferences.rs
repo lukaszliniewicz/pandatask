@@ -511,13 +511,15 @@ mod tests {
         with_name["clientName"] = "Synthetic laptop".into();
         assert!(serde_json::from_value::<LegacyPreferences>(with_name).is_err());
 
+        // Only the name differs, so only the name can be what is refused.
         let directory = tempfile::tempdir().expect("tempdir");
         let path = directory.path().join("preferences.json");
-        fs::write(
-            &path,
-            r#"{"version":1,"alwaysOnTop":true,"startHiddenWhenAutostarted":false,"rememberExpandedSize":true,"expandedWidth":380.0,"expandedHeight":420.0,"clientName":"line\nbreak"}"#,
-        )
-        .expect("write invalid preferences");
-        assert!(PreferencesStore::open_at(path).is_err());
+        drop(PreferencesStore::open_at(path.clone()).expect("a private file"));
+        for (name, accepted) in [("Study laptop", true), ("line\nbreak", false)] {
+            let mut document = serde_json::to_value(&defaults).unwrap();
+            document["clientName"] = name.into();
+            fs::write(&path, document.to_string()).expect("write preferences");
+            assert_eq!(PreferencesStore::open_at(path.clone()).is_ok(), accepted);
+        }
     }
 }
