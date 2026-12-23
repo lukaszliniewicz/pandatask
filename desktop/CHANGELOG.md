@@ -1,5 +1,21 @@
 # Pandatask Capture changelog
 
+## Unreleased
+
+- Notes can have a title.
+- Capture can add a task to your Pandatask Inbox. Choose Note or Task in the
+  panel, or use the new task button on the toolbar, which also takes selected
+  text. A name is enough; details and one screenshot can go with it.
+- Recent shows which captures were tasks, and opens the task in Pandatask.
+- Each new capture carries the name of the computer, so captures from several
+  computers can be told apart. Settings can change the name.
+- Titles and tasks need Pandatask 1.9.13. With an older plugin they wait on
+  the device until it is updated; other captures are sent as before.
+- The local database changes. Earlier versions refuse to open it, so copy the
+  data and configuration folders before updating: see "Install" in
+  `README.md`. Recovery exports with a title, a task or a computer name can
+  only be imported by this version or later.
+
 ## 0.2.0 (23 December 2026)
 
 - Writing, recent captures and settings now open in a panel of their own

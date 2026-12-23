@@ -20,7 +20,7 @@ export interface DeliveryStatus {
   unsupportedCount: number;
 }
 
-type CaptureDestinationKind = 'task';
+export type CaptureDestinationKind = 'task';
 
 export interface CaptureDestination {
   captureId: string;
