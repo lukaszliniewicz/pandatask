@@ -59,13 +59,16 @@ installer may also have lost its execute bit; run
 ```
 
 Add `--no-autostart` to keep the login autostart entry out. The installer
-keeps earlier versions on the device. Before updating from a release that
-uses schema 13, close Capture and copy both the data folder and the
-configuration folder named by `identity.json`. Going back to an earlier
-version is not enough by reinstalling it: restore that copy first, because
-a newer profile is refused by an older build. Captures made between the
-update and the rollback exist only in the newer profile, so export a
-recovery file before restoring the copy if you need them elsewhere.
+keeps earlier versions on the device, and up to 0.2.0 reinstalling one of
+them is the rollback path. Version 0.3.0 changes the local database, and an
+older build refuses to open it. Before updating from 0.2.0 or earlier to
+0.3.0 or later, quit Capture and copy both the data folder and the
+configuration folder named by the app ID in `identity.json`. To go back,
+quit Capture, put that copy in place and reinstall the older version.
+Captures made after the update exist only in the newer profile, so let them
+reach Pandatask first. A recovery export does not carry them back once one
+of them has a title, is a task or names the computer: older builds refuse
+such an export.
 `scripts/uninstall-linux.sh` removes the launcher and desktop entries and
 keeps release files and application data.
 
