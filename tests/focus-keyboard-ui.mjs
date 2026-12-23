@@ -364,6 +364,8 @@ try {
     await noteSection.getByRole('button', { name: 'Add working note' }).click();
     const editor = noteSection.locator('[contenteditable="true"][aria-label="Working note"]');
     await editor.waitFor({ timeout: 15000 });
+    // The editor loads on demand and takes focus on the frame after it appears.
+    await waitActiveLabel(page, 'Working note');
     assert.equal(await isActive(editor), true, 'Opening the working note editor focuses it.');
     await noteSection.getByRole('button', { name: 'Save working note' }).click();
     await noteSection.getByText('Working note saved.').waitFor({ timeout: 10000 });
