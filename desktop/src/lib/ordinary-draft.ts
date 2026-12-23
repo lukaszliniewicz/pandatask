@@ -1,7 +1,33 @@
-import type { CaptureApi, CaptureReceipt, OrdinaryDraft, PasteHint, SelectionDraftResult } from './types';
+import type { CaptureApi, CaptureDestinationKind, CaptureReceipt, OrdinaryDraft, PasteHint, SelectionDraftResult } from './types';
 
 type DraftApi = Pick<CaptureApi, 'loadOrdinaryDraft' | 'updateOrdinaryDraft' | 'commitOrdinaryDraft'>;
-type PendingCommit = { draft: OrdinaryDraft; text: string };
+type PendingCommit = { draft: OrdinaryDraft; edit: DraftEdit };
+
+/** What a person can change in the editor. */
+export interface DraftEdit {
+  text: string;
+  pasteHint: PasteHint | null;
+  title: string | null;
+  destination: CaptureDestinationKind | null;
+}
+
+/** The same words for the same place, whatever hint came with a paste. */
+export function sameContent(a: DraftEdit, b: DraftEdit): boolean {
+  return a.text === b.text && a.title === b.title && a.destination === b.destination;
+}
+
+/** Text is what a capture needs. When only the title field was filled in, its
+ * words go as the text, and Pandatask names the note or task after them. */
+function nameAsText(edit: DraftEdit, draft: OrdinaryDraft): DraftEdit {
+  return edit.title && !edit.text.trim() && !draft.screenshot
+    ? { ...edit, text: edit.title, title: null, pasteHint: null }
+    : edit;
+}
+
+function holds(draft: OrdinaryDraft, edit: DraftEdit): boolean {
+  return draft.text === edit.text && (draft.title ?? null) === edit.title && (draft.destination ?? null) === edit.destination
+    && JSON.stringify(draft.pasteHint) === JSON.stringify(edit.pasteHint);
+}
 
 /** Serializes native writes. A lost local commit response is replayed by its
  * frozen ID/revision before any queued edit can target the next draft. */
@@ -10,7 +36,7 @@ export class ProtectedDraft {
   private queue: Promise<void> = Promise.resolve();
   private pending: PendingCommit | null = null;
 
-  constructor(private api: DraftApi, private onReconciled: (receipt: CaptureReceipt, text: string) => void) {}
+  constructor(private api: DraftApi, private onReconciled: (receipt: CaptureReceipt, edit: DraftEdit) => void) {}
 
   private enqueue<T>(action: () => Promise<T>): Promise<T> {
     const operation = this.queue.then(action);
@@ -74,21 +100,20 @@ export class ProtectedDraft {
     if (result.receipt.captureId !== pending.draft.draftId) throw new Error('Invalid local receipt.');
     this.record = result.draft;
     this.pending = null;
-    if (replayed) this.onReconciled(result.receipt, pending.text);
+    if (replayed) this.onReconciled(result.receipt, pending.edit);
     return result.receipt;
   }
 
-  private async update(text: string, pasteHint: PasteHint | null): Promise<OrdinaryDraft> {
+  private async update(edit: DraftEdit): Promise<OrdinaryDraft> {
     const draft = await this.current();
-    if (draft.text === text && JSON.stringify(draft.pasteHint) === JSON.stringify(pasteHint)) return draft;
+    if (holds(draft, edit)) return draft;
     let saved: OrdinaryDraft;
     try {
-      saved = await this.api.updateOrdinaryDraft(draft.draftId, draft.revision, text, pasteHint);
+      saved = await this.api.updateOrdinaryDraft(draft.draftId, draft.revision, edit.text, edit.pasteHint, edit.title, edit.destination);
     } catch (error) {
       // A SQLite write can commit before its local IPC response is lost.
       const actual = await this.api.loadOrdinaryDraft();
-      if (actual.draftId !== draft.draftId || actual.revision !== draft.revision + 1
-        || actual.text !== text || JSON.stringify(actual.pasteHint) !== JSON.stringify(pasteHint)) throw error;
+      if (actual.draftId !== draft.draftId || actual.revision !== draft.revision + 1 || !holds(actual, edit)) throw error;
       saved = actual;
     }
     if (saved.draftId !== draft.draftId || saved.revision !== draft.revision + 1) throw new Error('Invalid draft receipt.');
@@ -96,23 +121,24 @@ export class ProtectedDraft {
     return saved;
   }
 
-  protect(text: string, pasteHint: PasteHint | null): Promise<void> {
+  protect(edit: DraftEdit): Promise<void> {
     return this.enqueue(async () => {
-      const pendingText = this.pending?.text;
+      const pending = this.pending?.edit;
       const reconciled = await this.reconcile(true);
       // A queued autosave of the just-accepted snapshot must not resurrect it.
-      if (reconciled && text === pendingText) return;
-      await this.update(text, pasteHint);
+      if (reconciled && pending && sameContent(edit, pending)) return;
+      await this.update(edit);
     });
   }
 
-  commit(text: string, pasteHint: PasteHint | null): Promise<CaptureReceipt> {
+  commit(edit: DraftEdit): Promise<CaptureReceipt> {
     return this.enqueue(async () => {
-      const pendingText = this.pending?.text;
+      const pending = this.pending?.edit;
       const reconciled = await this.reconcile(true);
-      if (reconciled && text === pendingText) return reconciled;
-      const draft = await this.update(text, pasteHint);
-      this.pending = { draft, text };
+      if (reconciled && pending && sameContent(edit, pending)) return reconciled;
+      const draft = await this.update(nameAsText(edit, await this.current()));
+      // Remember what was on the screen: a replayed save is matched against it.
+      this.pending = { draft, edit };
       return (await this.reconcile(false))!;
     });
   }

@@ -33,7 +33,7 @@ function resizeFixture() {
   style.setProperty('--fixture-toolbar-height', `${toolbarHeight}px`);
   style.setProperty('--fixture-width', `${expandedSize[0]}px`);
   style.setProperty('--fixture-height', `${expandedSize[1]}px`);
-  const size = panelRoot.hidden ? [238, toolbarHeight] : [Math.max(238, expandedSize[0]), toolbarHeight + 8 + expandedSize[1]];
+  const size = panelRoot.hidden ? [272, toolbarHeight] : [Math.max(272, expandedSize[0]), toolbarHeight + 8 + expandedSize[1]];
   if (window.parent !== window) window.parent.postMessage({ resize: size }, location.origin);
 }
 const report = (receipt: string) => {
@@ -128,10 +128,10 @@ const api: CaptureApi = {
   applyReleaseUpdate: async () => { throw new Error('Updates disabled'); },
   rollbackRelease: async () => { throw new Error('Updates disabled'); },
   loadOrdinaryDraft: async () => draftSnapshot(),
-  updateOrdinaryDraft: async (id, revision, text, pasteHint) => {
+  updateOrdinaryDraft: async (id, revision, text, pasteHint, title = null, destination = null) => {
     if (mode === 'storage-error') throw new Error('Disposable storage fault');
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
-    draft = { draftId: id, revision: revision + 1, text, pasteHint, selectionSource: text === draft.text ? draft.selectionSource : null };
+    draft = { ...draft, revision: revision + 1, text, title, destination, pasteHint, selectionSource: text === draft.text ? draft.selectionSource : null };
     report(`Draft protected in fixture memory · revision ${draft.revision}`);
     return draftSnapshot();
   },

@@ -238,6 +238,7 @@ export type ScreenshotCaptureResult =
 /** What the toolbar can ask the panel to do. */
 export type ToolbarAction =
   | 'write'
+  | 'task'
   | 'settings'
   | 'problem'
   | 'screenshot'

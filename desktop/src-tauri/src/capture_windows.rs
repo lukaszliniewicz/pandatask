@@ -43,6 +43,7 @@ pub(crate) fn tell_panel<R: Runtime, P: Serialize + Clone>(
 #[serde(rename_all = "kebab-case")]
 pub enum ToolbarAction {
     Write,
+    Task,
     Settings,
     Problem,
     Screenshot,
@@ -80,6 +81,7 @@ mod tests {
     fn toolbar_actions_use_the_names_the_interface_sends() {
         for (action, name) in [
             (ToolbarAction::Write, "write"),
+            (ToolbarAction::Task, "task"),
             (ToolbarAction::Settings, "settings"),
             (ToolbarAction::Problem, "problem"),
             (ToolbarAction::Screenshot, "screenshot"),

@@ -221,7 +221,7 @@ main.expanded {
 
 /* A column, not a grid: WebKitGTK keeps a grid row at the height its text needed while the
    window was still hidden and narrow, which leaves the editor short. */
-.capture-form { display: flex; flex-direction: column; flex: 1 0 210px; min-height: 210px; padding-top: 12px; }
+.capture-form { display: flex; flex-direction: column; flex: 1 0 252px; min-height: 252px; padding-top: 12px; }
 
 .capture-views { display: flex; flex: 0 0 auto; gap: 22px; border-bottom: 1px solid #45404e; padding: 4px 0 0; }
 .capture-views button { min-height: 34px; border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 7px 0; color: #b9b1c7; font-size: 12px; cursor: pointer; }
@@ -268,6 +268,16 @@ main.expanded {
   background: rgb(255 255 255 / 5%);
   font: inherit;
 }
+
+.capture-heading { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.capture-heading input { flex: 1 1 150px; min-width: 0; height: 34px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 8px; padding: 0 11px; color: #f5f6fa; background: rgb(5 7 11 / 50%); font-size: 14px; }
+.capture-heading input::placeholder { color: #81889b; }
+.capture-heading input:focus { border-color: #b49ae9; }
+.capture-kind { display: flex; flex: 0 0 auto; height: 34px; padding: 2px; border: 1px solid #4d445c; border-radius: 8px; }
+.capture-kind button { min-width: 48px; border: 0; border-radius: 6px; padding: 0 10px; color: #b9b1c7; background: transparent; font-size: 12px; cursor: pointer; }
+.capture-kind button:hover { color: #fff; }
+.capture-kind button[aria-pressed="true"] { color: #1a1523; background: #cbb8f3; font-weight: 600; }
+.capture-kind button:disabled { opacity: .56; cursor: progress; }
 
 .composer { display: flex; flex-direction: column; flex: 1 0 114px; min-height: 0; gap: 7px; }
 .composer textarea { flex: 1 1 auto; height: auto; }
@@ -366,6 +376,9 @@ textarea:focus { border-color: #b49ae9; }
 .preferences { padding-bottom: 10px; }
 .preference-toggle { display: flex; align-items: center; gap: 7px; margin-top: 7px; color: #b8bfd0; font-size: 12px; line-height: 1.25; cursor: pointer; }
 .preference-toggle input { width: 13px; height: 13px; accent-color: #a9b3fb; }
+.preference-field { display: block; margin-top: 12px; color: #b8bfd0; font-size: 12px; line-height: 1.35; }
+.preference-field input { display: block; width: 100%; max-width: 260px; margin: 5px 0; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; padding: 6px 8px; color: #eef1f7; background: rgb(6 8 12 / 52%); }
+.preference-field small { color: #9299ab; font-size: 11px; }
 .preference-toggle:has(input:disabled) { cursor: progress; opacity: .58; }
 .preferences-status { position: static; min-height: 12px; margin: 7px 0 0; color: #aeb7ca; font-size: 12px; }
 
@@ -452,6 +465,7 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 .receipt-open { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 9px; border: 0; color: #d9dfef; background: rgb(255 255 255 / 3%); text-align: left; cursor: pointer; }
 .receipt-open span:last-child { color: #b4c2e5; text-transform: none; }
 .capture-preview { padding: 9px; }
+.capture-title { margin: 0 0 5px; font-weight: 600; overflow-wrap: anywhere; user-select: text; }
 .capture-text { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 9px; line-height: 1.5; user-select: text; }
 .capture-context { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 8px; margin: 8px 0; font-size: 11px; }
 .capture-context dt { color: #929bb0; }
@@ -485,5 +499,5 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 
 .composer:has(.draft-attachment) textarea { min-height: 56px; }
 
-.capture-form:has(.draft-attachment) { min-height: 280px; flex-basis: 280px; }
+.capture-form:has(.draft-attachment) { min-height: 322px; flex-basis: 322px; }
 .composer:has(.draft-attachment) { flex-basis: 160px; }

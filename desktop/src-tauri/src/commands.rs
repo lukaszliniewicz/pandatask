@@ -82,7 +82,7 @@ pub struct ReleaseAction {
     pub restart_required: bool,
 }
 
-const COMPACT_WIDGET_WIDTH: f64 = 238.0;
+const COMPACT_WIDGET_WIDTH: f64 = 272.0;
 const COMPACT_WIDGET_HEIGHT: f64 = 44.0;
 const EXPANDED_MIN_WIDTH: f64 = preferences::EXPANDED_MIN_WIDTH;
 const EXPANDED_MIN_HEIGHT: f64 = preferences::EXPANDED_MIN_HEIGHT;
