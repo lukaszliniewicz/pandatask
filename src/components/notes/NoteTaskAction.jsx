@@ -11,13 +11,14 @@ import TextInput from '../ui/TextInput';
 import Field from '../ui/Field';
 import { createInterpolateElement } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import {noteName} from '../../notes/noteName.mjs';
 const store=createPendingCaptureStore();
 
 const NoteTaskAction=({note,initialCapture,onChanged,onBusyChange,onLockChange,disabled})=>{
   const {apiClient,captureAccount,currentUser}=useConfig(), boards=useUserBoards(),id=useId();
   const [expanded,setExpanded]=useState(Boolean(initialCapture));
   const initial=initialCapture?.payload.actionRequest;
-  const [name,setName]=useState(initial?.name || note.title),[board,setBoard]=useState(initial?.board_name || (note.scope==='private'?`user_${currentUser.id}`:note.board_name));
+  const [name,setName]=useState(initial?.name || noteName(note)),[board,setBoard]=useState(initial?.board_name || (note.scope==='private'?`user_${currentUser.id}`:note.board_name));
   const [copy,setCopy]=useState(Boolean(initial?.description)),[record,setRecord]=useState(initialCapture || null);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[result,setResult]=useState(null),[rejected,setRejected]=useState(Boolean(initialCapture?.payload.failure?.definitive));
   const working=(value)=>{setBusy(value);onBusyChange(value);};

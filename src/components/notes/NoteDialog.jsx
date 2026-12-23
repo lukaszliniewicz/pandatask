@@ -18,6 +18,7 @@ import TextInput from '../ui/TextInput';
 import Field from '../ui/Field';
 import {Menu,MenuItem} from '../ui';
 import Icon from '../Icon';
+import NoteHeading from './NoteHeading';
 import {useQueryClient} from '@tanstack/react-query';
 import {formatDateTimeWithZone} from '../../dateFormat.mjs';
 import { __, sprintf } from '@wordpress/i18n';
@@ -83,7 +84,7 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},onClose,onSaved,o
     {activeId && !deletedId && query.isError && <p className="pandat69-error" role="alert">{__( 'This note is unavailable. It may have been removed or your access may have changed.', 'pandatask' )}{' '}<button type="button" onClick={()=>query.refetch()}>{__( 'Try again', 'pandatask' )}</button></p>}
     {editing && note && (!note.can_edit || note.trashed_at) && <p role="alert">{__( 'This note can no longer be edited. Reload before continuing.', 'pandatask' )}</p>}
     {editing && (!activeId || (note?.can_edit && !note.trashed_at)) && <NoteForm key={activeId || initialCapture?.captureId || 'new'} note={editNote} initialCapture={activeId?null:initialCapture} defaults={defaults} registerClose={registerClose} onSaved={(saved,options)=>{setAssetCapture(options?.capture || null);openNote(saved.id);setJustSaved(saved);setNotice(saved.scope==='private'?__( 'Saved to notes only you can see.', 'pandatask' ):__( 'Saved to the board.', 'pandatask' ));onSaved?.(saved);}}/>}
-    {note && !editing && <article className="pandat69-note-detail"><header><h2>{note.title}</h2><p className="pandat69-ui-field-hint">{interpolateTextParts(
+    {note && !editing && <article className="pandat69-note-detail"><header><NoteHeading note={note} as="h2"/><p className="pandat69-ui-field-hint">{interpolateTextParts(
         note.trashed_at ? (
             /* translators: 1: note visibility or destination, 2: note version number, 3: date the note was moved to trash. */
             __( '%1$s · version %2$s · in trash since %3$s', 'pandatask' )

@@ -3,6 +3,7 @@ import NoteSnapshot from './NoteSnapshot';
 import Button from '../ui/Button';
 import { formatDateTimeWithZone } from '../../dateFormat.mjs';
 import { __, sprintf } from '@wordpress/i18n';
+import NoteHeading from './NoteHeading';
 
 const NoteHistory = ({history,note,disabled,onRestore}) => <>
   {history.error && <p role="alert">{history.error}</p>}
@@ -46,6 +47,6 @@ const NoteHistory = ({history,note,disabled,onRestore}) => <>
       /* translators: %s: version number. */
       __( 'Version %s', 'pandatask' ),
       history.past.version
-    )}</h3><h4>{history.past.note.title}</h4><NoteSnapshot note={history.past.note} />{note.can_edit && !note.trashed_at && <Button disabled={disabled || history.busy} onClick={() => onRestore(history.past.version)}>{__( 'Restore as a new version', 'pandatask' )}</Button>}</section>}
+    )}</h3><NoteHeading note={history.past.note} as="h4" /><NoteSnapshot note={history.past.note} />{note.can_edit && !note.trashed_at && <Button disabled={disabled || history.busy} onClick={() => onRestore(history.past.version)}>{__( 'Restore as a new version', 'pandatask' )}</Button>}</section>}
 </>;
 export default NoteHistory;

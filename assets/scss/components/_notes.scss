@@ -108,6 +108,7 @@
 	gap: 8px;
 	width: 100%;
 	padding: 18px 12px;
+	line-height: 1.35;
 	text-align: start;
 	background: transparent;
 	border: 0;
@@ -129,6 +130,17 @@
 	font-size: 16px;
 	font-weight: 600;
 	overflow-wrap: anywhere;
+}
+
+/* A note without a title: its text, once. */
+.pandat69-note-list-text {
+	display: -webkit-box;
+	overflow: hidden;
+	font-size: var(--pandatask-text-md);
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
 }
 
 .pandat69-note-list-excerpt,

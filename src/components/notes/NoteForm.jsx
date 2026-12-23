@@ -22,6 +22,7 @@ import NoteQuickCommands from "./NoteQuickCommands";
 import Button from '../ui/Button';
 import { Menu, MenuItem } from '../ui';
 import Icon from '../Icon';
+import NoteHeading from './NoteHeading';
 import Select from '../ui/Select';
 import TextInput from '../ui/TextInput';
 import Textarea from '../ui/Textarea';
@@ -460,7 +461,7 @@ const NoteForm = ({
           <summary>{__( 'Organise and sources', 'pandatask' )}</summary>
           <fieldset>
             <legend className="pandat69-visually-hidden">{__( 'Organise, sources and instructions', 'pandatask' )}</legend>
-          <Field label={__( 'Title', 'pandatask' )}>
+          <Field label={__( 'Title', 'pandatask' )} hint={__( 'Optional. Without a title, the note is listed by its text.', 'pandatask' )}>
             <TextInput
               id={`${id}-title`}
               value={title}
@@ -589,7 +590,7 @@ const NoteForm = ({
             __( 'Current saved version · %s', 'pandatask' ),
             conflictNote.version
           )}</summary>
-          <h4>{conflictNote.title}</h4>
+          <NoteHeading note={conflictNote} as="h4" />
           <NoteSnapshot note={conflictNote} />
           <p>{__( 'Your next save replaces title, content, category, sources and instructions. Compare all of them before keeping your edits.', 'pandatask' )}</p>
           <Button

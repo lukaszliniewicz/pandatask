@@ -9,6 +9,7 @@ import Icon from '../Icon';
 import { EmptyState } from '../ui';
 import { Checkbox } from '../ui';
 import NoteDialog from './NoteDialog';
+import { htmlText, isNamedByText, noteName } from '../../notes/noteName.mjs';
 import Button from '../ui/Button';
 import { useConfirm } from '../ui';
 import Field from '../ui/Field';
@@ -243,6 +244,7 @@ const NoteCollection = ( {
 								>
 									{ record.payload.noteRequest?.title ||
 										record.payload.noteTitle ||
+										htmlText( record.payload.noteRequest?.content ).trim().slice( 0, 70 ) ||
 										( record.payload.phase === 'draft'
 											? __( 'Note draft', 'pandatask' )
 											: __( 'Unconfirmed note capture', 'pandatask' ) ) }
@@ -290,12 +292,14 @@ const NoteCollection = ( {
 								setDialog( { noteId: note.id } );
 							} }
 						>
-							<span className="pandat69-note-list-title">
-								{ note.title }
-							</span>
-							<span className="pandat69-note-list-excerpt">
-								{ note.excerpt }
-							</span>
+							{ isNamedByText( note, note.excerpt ) ? (
+								<span className="pandat69-note-list-text">{ note.excerpt }</span>
+							) : (
+								<>
+									<span className="pandat69-note-list-title">{ noteName( note ) }</span>
+									{ note.excerpt && <span className="pandat69-note-list-excerpt">{ note.excerpt }</span> }
+								</>
+							) }
 							<small>
 								{ note.scope === 'private'
 									? sprintf(
