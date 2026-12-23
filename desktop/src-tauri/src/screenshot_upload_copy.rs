@@ -115,6 +115,7 @@ impl<K: KeyProvider> Spool<K> {
         if children.len() > MAX_GROUP_CHILDREN {
             return Err(CaptureError::CaptureTooLarge);
         }
+        let mut merged_annotation_text = false;
         for (relation_id, child_id) in children {
             let stored = read_capture_by_id(&transaction, &child_id, &self.device_id)?
                 .ok_or(CaptureError::UnreadableCapture)?;
@@ -126,6 +127,9 @@ impl<K: KeyProvider> Spool<K> {
             };
             if child.parent_relation.as_ref() != Some(&expected_relation) {
                 return Err(CaptureError::UnreadableCapture);
+            }
+            if !child.text.is_empty() {
+                merged_annotation_text = true;
             }
             append_copy_text(
                 &mut text,
@@ -208,6 +212,11 @@ impl<K: KeyProvider> Spool<K> {
             root.destination
         };
         let title = copy_source_title(&root);
+        let content_format = if merged_annotation_text {
+            None
+        } else {
+            root.content_format
+        };
         for (mut descriptor, reader) in audio {
             descriptor.attachment_id = Uuid::now_v7().to_string();
             inputs.push(AttachmentInput {
@@ -220,6 +229,7 @@ impl<K: KeyProvider> Spool<K> {
             Some(&text),
             title.as_deref(),
             destination,
+            content_format,
             inputs,
             None,
             true,
@@ -556,6 +566,7 @@ mod tests {
                 None,
                 title.map(str::to_owned),
                 destination,
+                None,
             )
             .expect("stage metadata");
         let draft = spool
@@ -767,6 +778,7 @@ mod tests {
                     Some("Root task body"),
                     Some("Root task title"),
                     Some(CaptureDestinationKind::Task),
+                    None,
                     vec![
                         input(png_bytes(4000, 4, false), true, None),
                         input(b"root audio".to_vec(), false, None),
@@ -1240,5 +1252,61 @@ mod tests {
                 .unwrap_err(),
             CaptureError::UnreadableCapture
         );
+    }
+
+    #[test]
+    fn upload_copy_keeps_markdown_only_when_no_annotation_text_is_merged() {
+        let (_directory, mut spool) = spool();
+        let png = png_bytes(4000, 4, false);
+        let markdown_root = saved(
+            spool
+                .save_attachment_capture_inputs_with_policy(
+                    CaptureEnvelopeKind::Screenshot,
+                    Some("**Order** the chairs"),
+                    None,
+                    None,
+                    Some(crate::capture::CaptureContentFormat::Markdown),
+                    vec![input(png.clone(), true, None)],
+                    None,
+                    false,
+                )
+                .unwrap(),
+        );
+        let copy = spool
+            .create_screenshot_upload_copy(&markdown_root.capture_id)
+            .unwrap();
+        let capture = spool.get_capture(&copy.capture_id).unwrap();
+        assert_eq!(
+            capture.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
+
+        let annotated_root = saved(
+            spool
+                .save_attachment_capture_inputs_with_policy(
+                    CaptureEnvelopeKind::Screenshot,
+                    Some("**Order** the chairs"),
+                    None,
+                    None,
+                    Some(crate::capture::CaptureContentFormat::Markdown),
+                    vec![input(png, true, None)],
+                    Some(AnnotationIntentSeed {
+                        intent_id: Uuid::now_v7().to_string(),
+                        mode: AnnotationIntentMode::Write,
+                        relation: None,
+                    }),
+                    false,
+                )
+                .unwrap(),
+        );
+        spool
+            .save_annotation_text(&annotated_root.capture_id, "plain annotation text")
+            .unwrap();
+        let copy = spool
+            .create_screenshot_upload_copy(&annotated_root.capture_id)
+            .unwrap();
+        let capture = spool.get_capture(&copy.capture_id).unwrap();
+        assert_eq!(capture.content_format, None);
+        assert!(capture.text.contains("plain annotation text"));
     }
 }

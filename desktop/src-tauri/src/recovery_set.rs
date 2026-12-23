@@ -222,10 +222,15 @@ impl RecoverySetSnapshot {
         drop(preview);
         drop(metadata);
         drop(identities);
-        let draft_needs_v6 = manifest
-            .ordinary_draft
-            .as_ref()
-            .is_some_and(|draft| draft.title.is_some() || draft.destination.is_some());
+        let draft_payload_version = manifest.ordinary_draft.as_ref().and_then(|draft| {
+            if draft.content_format.is_some() {
+                Some(crate::recovery::ARCHIVE_PAYLOAD_VERSION)
+            } else if draft.title.is_some() || draft.destination.is_some() {
+                Some(crate::recovery::METADATA_ARCHIVE_PAYLOAD_VERSION)
+            } else {
+                None
+            }
+        });
         let mut temporary = PrivateDirectory::create(destination)?;
         for part in &mut manifest.parts {
             let mut captures = Vec::new();
@@ -258,7 +263,7 @@ impl RecoverySetSnapshot {
                 &temporary.path.join(&part.filename),
                 captures,
                 passphrase,
-                draft_needs_v6,
+                draft_payload_version,
             )?;
             let bytes = read_fixed_file(
                 &temporary.directory,
@@ -945,6 +950,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .expect("autosave");
         let snapshot = source.recovery_set_snapshot().expect("read-only snapshot");
@@ -1377,6 +1383,7 @@ mod tests {
                 None,
                 Some("Synthetic task title".into()),
                 Some(crate::capture::CaptureDestinationKind::Task),
+                None,
             )
             .unwrap();
         let committed = source
@@ -1391,6 +1398,7 @@ mod tests {
                 None,
                 Some("Synthetic draft title".into()),
                 Some(crate::capture::CaptureDestinationKind::Task),
+                None,
             )
             .expect("pending titled draft");
         let destination = directory.path().join("titled-set");
@@ -1401,7 +1409,7 @@ mod tests {
             .unwrap();
         assert_eq!(exported.capture_count, 1);
         let part = fs::read(destination.join("part-000001.ccra")).unwrap();
-        assert_eq!(part[5], crate::recovery::ARCHIVE_PAYLOAD_VERSION);
+        assert_eq!(part[5], crate::recovery::METADATA_ARCHIVE_PAYLOAD_VERSION);
 
         let (_target_dir, mut target) = fixture();
         let mut imported =
@@ -1447,6 +1455,7 @@ mod tests {
                 None,
                 Some("Synthetic draft title".into()),
                 None,
+                None,
             )
             .unwrap();
         let destination = directory.path().join("draft-title-set");
@@ -1456,7 +1465,7 @@ mod tests {
             .export(&destination, PASSWORD)
             .unwrap();
         let part = fs::read(destination.join("part-000001.ccra")).unwrap();
-        assert_eq!(part[5], crate::recovery::ARCHIVE_PAYLOAD_VERSION);
+        assert_eq!(part[5], crate::recovery::METADATA_ARCHIVE_PAYLOAD_VERSION);
 
         let (_old_dir, mut old_source) = fixture();
         old_source
@@ -1474,5 +1483,66 @@ mod tests {
             RecoverySetImport::open(&legacy_destination.join(MANIFEST_NAME), PASSWORD).unwrap();
         let (_target_dir, mut target) = fixture();
         assert!(imported.import_into(&mut target).unwrap().complete);
+    }
+
+    #[test]
+    fn markdown_draft_and_capture_force_payload_seven_and_round_trip() {
+        let (directory, mut source) = fixture();
+        source
+            .save_text_capture("Synthetic legacy capture")
+            .unwrap();
+        let draft = source.load_ordinary_draft().unwrap();
+        let draft = source
+            .update_ordinary_draft(
+                &draft.draft_id,
+                0,
+                "**Pending** Markdown draft",
+                None,
+                None,
+                None,
+                Some(crate::capture::CaptureContentFormat::Markdown),
+            )
+            .unwrap();
+        let draft_destination = directory.path().join("markdown-draft-set");
+        source
+            .recovery_set_snapshot()
+            .unwrap()
+            .export(&draft_destination, PASSWORD)
+            .unwrap();
+        let part = fs::read(draft_destination.join("part-000001.ccra")).unwrap();
+        assert_eq!(part[5], crate::recovery::ARCHIVE_PAYLOAD_VERSION);
+        let (_target_dir, mut target) = fixture();
+        RecoverySetImport::open(&draft_destination.join(MANIFEST_NAME), PASSWORD)
+            .unwrap()
+            .import_into(&mut target)
+            .unwrap();
+        assert_eq!(
+            target.load_ordinary_draft().unwrap().content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
+
+        let committed = source
+            .commit_ordinary_draft(&draft.draft_id, draft.revision)
+            .unwrap();
+        let capture_destination = directory.path().join("markdown-capture-set");
+        source
+            .recovery_set_snapshot()
+            .unwrap()
+            .export(&capture_destination, PASSWORD)
+            .unwrap();
+        let part = fs::read(capture_destination.join("part-000001.ccra")).unwrap();
+        assert_eq!(part[5], crate::recovery::ARCHIVE_PAYLOAD_VERSION);
+        let (_capture_target_dir, mut capture_target) = fixture();
+        let mut imported =
+            RecoverySetImport::open(&capture_destination.join(MANIFEST_NAME), PASSWORD).unwrap();
+        assert!(imported.import_into(&mut capture_target).unwrap().complete);
+        let capture = capture_target
+            .get_capture(&committed.receipt.capture_id)
+            .expect("imported Markdown capture");
+        assert_eq!(capture.text, "**Pending** Markdown draft");
+        assert_eq!(
+            capture.content_format,
+            Some(crate::capture::CaptureContentFormat::Markdown)
+        );
     }
 }

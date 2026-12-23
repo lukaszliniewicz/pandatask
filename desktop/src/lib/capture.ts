@@ -45,7 +45,7 @@ export const tauriCaptureApi: CaptureApi = {
         'x-pandatask-expected-revision': String(expectedRevision),
       },
     }),
-  updateOrdinaryDraft: (draftId, expectedRevision, text, pasteHint, title = null, destination = null) => invoke<OrdinaryDraft>('update_ordinary_draft', { draftId, expectedRevision, text, pasteHint, title, destination }),
+  updateOrdinaryDraft: (draftId, expectedRevision, text, pasteHint, title = null, destination = null, contentFormat = null) => invoke<OrdinaryDraft>('update_ordinary_draft', { draftId, expectedRevision, text, pasteHint, title, destination, contentFormat }),
   commitOrdinaryDraft: (draftId, expectedRevision) => invoke<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>('commit_ordinary_draft', { draftId, expectedRevision }),
   getShortcutStatus: () => invoke<ShortcutStatus>('get_shortcut_status'),
   retryShortcuts: () => invoke<void>('retry_shortcuts'),

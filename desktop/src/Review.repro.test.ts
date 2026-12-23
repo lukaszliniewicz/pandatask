@@ -273,7 +273,7 @@ describe('Review regression protections', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Review 0.1.5' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Apply and restart' }));
     await waitFor(() => expect(api.applyReleaseUpdate).toHaveBeenCalledTimes(1));
-    expect(api.updateOrdinaryDraft).toHaveBeenCalledWith(expect.any(String), expect.any(Number), 'Unfinished typed thought', null, null, null);
+    expect(api.updateOrdinaryDraft).toHaveBeenCalledWith(expect.any(String), expect.any(Number), 'Unfinished typed thought', null, null, null, null);
     expect(vi.mocked(api.updateOrdinaryDraft).mock.invocationCallOrder.at(-1)).toBeLessThan(vi.mocked(api.applyReleaseUpdate).mock.invocationCallOrder[0]);
     expect(api.saveTextCapture).not.toHaveBeenCalled();
   });

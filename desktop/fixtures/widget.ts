@@ -166,10 +166,10 @@ const api: CaptureApi = {
   applyReleaseUpdate: async () => { throw new Error('Updates disabled'); },
   rollbackRelease: async () => { throw new Error('Updates disabled'); },
   loadOrdinaryDraft: async () => draftSnapshot(),
-  updateOrdinaryDraft: async (id, revision, text, pasteHint, title = null, destination = null) => {
+  updateOrdinaryDraft: async (id, revision, text, pasteHint, title = null, destination = null, contentFormat = null) => {
     if (mode === 'storage-error') throw new Error('Disposable storage fault');
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
-    draft = { ...draft, revision: revision + 1, text, title, destination, pasteHint, selectionSource: text === draft.text ? draft.selectionSource : null };
+    draft = { ...draft, revision: revision + 1, text, title, destination, contentFormat, pasteHint, selectionSource: text === draft.text ? draft.selectionSource : null };
     report(`Draft protected in fixture memory · revision ${draft.revision}`);
     return draftSnapshot();
   },

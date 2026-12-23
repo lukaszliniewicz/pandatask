@@ -21,6 +21,8 @@ export interface DeliveryStatus {
 }
 
 export type CaptureDestinationKind = 'task';
+/** Plain text is never named. */
+export type CaptureTextFormat = 'markdown';
 
 export interface CaptureDestination {
   captureId: string;
@@ -64,6 +66,7 @@ export interface DecryptedCapture extends CaptureReceipt {
   title?: string | null;
   destination?: CaptureDestinationKind | null;
   clientName?: string | null;
+  contentFormat?: CaptureTextFormat | null;
   browserSelection?: BrowserSelectionCapture;
   sourceObservation?: SourceObservationCapture;
   attachmentCapture?: { kind: string; attachments: AttachmentDescriptor[] };
@@ -288,7 +291,7 @@ export interface CaptureApi {
   readDraftScreenshot(draftId: string, expectedRevision: number): Promise<ArrayBuffer>;
   /** Put a marked picture in its place; the plain one is deleted. */
   replaceDraftScreenshot(draftId: string, expectedRevision: number, png: Uint8Array): Promise<OrdinaryDraft>;
-  updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null, title?: string | null, destination?: CaptureDestinationKind | null): Promise<OrdinaryDraft>;
+  updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null, title?: string | null, destination?: CaptureDestinationKind | null, contentFormat?: CaptureTextFormat | null): Promise<OrdinaryDraft>;
   commitOrdinaryDraft(draftId: string, expectedRevision: number): Promise<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>;
   getShortcutStatus(): Promise<ShortcutStatus>;
   retryShortcuts(): Promise<void>;
@@ -352,6 +355,7 @@ export interface OrdinaryDraft {
   text: string;
   title?: string | null;
   destination?: CaptureDestinationKind | null;
+  contentFormat?: CaptureTextFormat | null;
   pasteHint: PasteHint | null;
   selectionSource?: SourceObservationCapture | null;
   screenshot?: { captureId: string; attachment: AttachmentDescriptor } | null;

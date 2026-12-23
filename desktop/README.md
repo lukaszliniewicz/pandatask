@@ -55,20 +55,20 @@ installer may also have lost its execute bit; run
 ./scripts/install-linux.sh \
   --appimage /absolute/path/Pandatask-Capture.AppImage \
   --signature /absolute/path/Pandatask-Capture.AppImage.sig \
-  --version 0.3.0
+  --version 0.4.0
 ```
 
 Add `--no-autostart` to keep the login autostart entry out. The installer
 keeps earlier versions on the device, and up to 0.2.0 reinstalling one of
-them is the rollback path. Version 0.3.0 changes the local database, and an
-older build refuses to open it. Before updating from 0.2.0 or earlier to
-0.3.0 or later, quit Capture and copy both the data folder and the
-configuration folder named by the app ID in `identity.json`. To go back,
-quit Capture, put that copy in place and reinstall the older version.
-Captures made after the update exist only in the newer profile, so let them
-reach Pandatask first. A recovery export does not carry them back once one
-of them has a title, is a task or names the computer: older builds refuse
-such an export.
+them is the rollback path. Versions 0.3.0 and 0.4.0 each change the local
+database, and an older build refuses to open it. Before updating to either,
+quit Capture and copy both the data folder and the configuration folder
+named by the app ID in `identity.json`. To go back, quit Capture, put that
+copy in place and reinstall the older version. Captures made after the
+update exist only in the newer profile, so let them reach Pandatask first. A
+recovery export does not carry them back once a capture or the pending draft
+has something the older version does not know: a title, a task or a computer
+name before 0.3.0, and formatting before 0.4.0. Such an export is refused.
 `scripts/uninstall-linux.sh` removes the launcher and desktop entries and
 keeps release files and application data.
 

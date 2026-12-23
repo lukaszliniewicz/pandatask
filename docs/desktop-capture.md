@@ -5,7 +5,7 @@ Its small floating toolbar offers writing, explicit selection capture, screensho
 and voice notes without opening the task board. Pandatask's WordPress plugin is
 the backend. No separate Python backend or browser extension is needed.
 
-**Capture 0.3.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
+**Capture 0.4.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
 schema 1.0.34. Account pairing and native workstation acceptance remain
 separate from the source checks and the bounded native focus/selection tests.
 The capture service also accepts optional capture titles, client names and task
@@ -44,6 +44,16 @@ becomes the name, and can carry one screenshot: the screenshot is kept in a
 private Note that the task links to. Voice notes are always saved on their own.
 Titles and tasks need Pandatask 1.9.13 on the server; with an older plugin they
 wait on this device until it is updated.
+
+The **Aa button** under the text turns on formatting and shows its tools. Bold is
+Ctrl+B, italic Ctrl+I, a link Ctrl+K, a bulleted list Ctrl+Shift+8, a numbered
+list Ctrl+Shift+7 and a quote Ctrl+Shift+B, as in Pandatask's own editor. Using
+any of them turns formatting on. The text box shows Markdown signs, such as
+`**bold**`, and the Note or Task shows the result. Shift+Enter goes on with a
+list or a quote, and on an empty item ends it. With formatting off, signs are
+sent as ordinary characters. Pandatask formats captures since 1.9.14; an older
+plugin gets the same text with its signs. Annotations are always plain text.
+Ctrl+Z takes back typing and formatting, and Ctrl+Shift+Z brings it back.
 
 The **task button** on the toolbar works like the pencil: it adds highlighted
 text and opens the editor as a Task. If a note is already started there, it
@@ -312,12 +322,13 @@ restoring into a nonempty draft reports a conflict and keeps the incoming image
 as a visible protected-local capture. The compact screenshot palette retains its
 standalone screenshot/text/audio behavior. Voice notes remain separate captures.
 
-The local database is at version 13 since Capture 0.3.0, which added tasks as a
-destination. Older versions refuse to open it, so going back to 0.2.0 or earlier
-takes the copy of the data and configuration folders made before the update as
-well as the older version: installing an old version alone does not change the
-data back. Keep the newer folders until you have what you need from them.
-Keyring credentials are unchanged.
+The local database is at version 14 since Capture 0.4.0, which added formatting;
+0.3.0 brought version 13 with tasks as a destination. Older versions refuse to
+open a newer database, so going back to 0.3.0 or earlier takes the copy of the
+data and configuration folders made before the update as well as the older
+version: installing an old version alone does not change the data back. Keep the
+newer folders until you have what you need from them. Keyring credentials are
+unchanged.
 
 ## Marking up a screenshot
 
@@ -371,7 +382,7 @@ download against the release `SHA256SUMS` first, then install:
 
 ```sh
 ./scripts/install-linux.sh --appimage /absolute/path/Pandatask-Capture.AppImage \
-  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.3.0
+  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.4.0
 ```
 
 The installer stores immutable version directories under

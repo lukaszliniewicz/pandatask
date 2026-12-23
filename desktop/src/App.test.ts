@@ -69,8 +69,8 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
       return { ...protectedState };
     }),
     loadOrdinaryDraft: vi.fn(async () => ({ ...protectedState })),
-    updateOrdinaryDraft: vi.fn(async (draftId, expectedRevision, text, pasteHint, title = null, destination = null) => {
-      protectedState = { ...protectedState, draftId, revision: expectedRevision + 1, text, pasteHint, title, destination };
+    updateOrdinaryDraft: vi.fn(async (draftId, expectedRevision, text, pasteHint, title = null, destination = null, contentFormat = null) => {
+      protectedState = { ...protectedState, draftId, revision: expectedRevision + 1, text, pasteHint, title, destination, contentFormat };
       return { ...protectedState };
     }),
     commitOrdinaryDraft: vi.fn(async () => {
@@ -984,6 +984,12 @@ describe('Capture capture surface', () => {
       await fireEvent.click(sheet, { clientX: 100, clientY: 100 });
       const words = await panel().findByRole('textbox', { name: 'Words on the picture' });
       await fireEvent.input(words, { target: { value: 'Not this one' } });
+      // Undo is for the words here, not for the marks on the picture.
+      const execCommand = vi.fn();
+      Object.assign(document, { execCommand });
+      await fireEvent.keyDown(words, { key: 'z', ctrlKey: true });
+      Reflect.deleteProperty(document, 'execCommand');
+      expect(execCommand).toHaveBeenCalledWith('undo');
       await fireEvent.keyDown(words, { key: 'Enter' });
       expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
       await fireEvent.click(sheet, { clientX: 100, clientY: 200 });
@@ -1076,6 +1082,89 @@ describe('Capture capture surface', () => {
     });
   });
 
+  describe('formatting', () => {
+    const editor = () => panel().getByLabelText<HTMLTextAreaElement>('What do you want to remember?');
+    const toggle = () => panel().getByRole('button', { name: 'Formatting' });
+    async function write(text: string, start = text.length, end = start) {
+      await fireEvent.input(editor(), { target: { value: text } });
+      editor().setSelectionRange(start, end);
+    }
+
+    it('marks the words, turns itself on, and saves the note as Markdown', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await openPanel();
+      expect(toggle().getAttribute('aria-pressed')).toBe('false');
+      expect(panel().queryByRole('button', { name: 'Bold' })).toBeNull();
+      await write('Order the chairs', 0, 5);
+      await fireEvent.keyDown(editor(), { key: 'b', code: 'KeyB', ctrlKey: true });
+      expect(editor().value).toBe('**Order** the chairs');
+      expect([editor().selectionStart, editor().selectionEnd]).toEqual([2, 7]);
+      expect(toggle().getAttribute('aria-pressed')).toBe('true');
+      await fireEvent.click(panel().getByRole('button', { name: 'Bulleted list' }));
+      expect(editor().value).toBe('- **Order** the chairs');
+      await fireEvent.keyDown(editor(), { key: 'Enter' });
+      await panelClosed();
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), '- **Order** the chairs', null, null, null, 'markdown');
+      // The next note starts plain.
+      await openPanel();
+      expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('goes on with a list on Shift and Enter, only while it is on', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await openPanel();
+      await write('- chairs');
+      await fireEvent.keyDown(editor(), { key: 'Enter', shiftKey: true });
+      expect(editor().value).toBe('- chairs');
+      await fireEvent.click(toggle());
+      await fireEvent.keyDown(editor(), { key: 'Enter', shiftKey: true });
+      expect(editor().value).toBe('- chairs\n- ');
+      expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
+    });
+
+    it('can be turned off, which sends the signs as they are', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await openPanel();
+      await write('2 * 3 = 6');
+      await fireEvent.click(toggle());
+      await fireEvent.click(toggle());
+      await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
+      await panelClosed();
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), '2 * 3 = 6', null, null, null, null);
+    });
+
+    it('takes back typing and formatting in every text box', async () => {
+      const execCommand = vi.fn();
+      Object.assign(document, { execCommand });
+      try {
+        await renderCapture(apiWith());
+        await openPanel();
+        for (const box of [editor(), panel().getByRole('textbox', { name: 'Title (optional)' })]) {
+          execCommand.mockClear();
+          for (const keys of [{ key: 'z' }, { key: 'Z', shiftKey: true }, { key: 'y' }]) await fireEvent.keyDown(box, { ...keys, ctrlKey: true });
+          await fireEvent.keyDown(box, { key: 'z' });
+          expect(execCommand.mock.calls).toEqual([['undo'], ['redo'], ['redo']]);
+        }
+        execCommand.mockClear();
+        await fireEvent.keyDown(toggle(), { key: 'z', ctrlKey: true });
+        expect(execCommand).not.toHaveBeenCalled();
+      } finally {
+        Reflect.deleteProperty(document, 'execCommand');
+      }
+    });
+
+    it('comes back with a protected draft', async () => {
+      const api = apiWith({ loadOrdinaryDraft: vi.fn().mockResolvedValue({ draftId: receipt.captureId, revision: 4, text: '**Chairs**', pasteHint: null, contentFormat: 'markdown' }) });
+      await renderCapture(api);
+      await openPanel();
+      expect(toggle().getAttribute('aria-pressed')).toBe('true');
+      expect(panel().getByRole('group', { name: 'Formatting' })).toBeDefined();
+    });
+  });
+
   describe('titles and tasks', () => {
     const title = () => panel().getByRole('textbox', { name: /^(Title \(optional\)|Task name)$/ }) as HTMLInputElement;
     const kind = (name: 'Note' | 'Task') => within(panel().getByRole('group', { name: 'What to capture' })).getByRole('button', { name });
@@ -1088,7 +1177,7 @@ describe('Capture capture surface', () => {
       await fireEvent.input(panel().getByLabelText('What do you want to remember?'), { target: { value: 'Bring the list' } });
       await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
       await panelClosed();
-      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), 'Bring the list', null, 'Committee notes', null);
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), 'Bring the list', null, 'Committee notes', null, null);
       await openPanel();
       expect(title().value).toBe('');
     });
@@ -1104,7 +1193,7 @@ describe('Capture capture surface', () => {
       await fireEvent.input(title(), { target: { value: 'Call the printer' } });
       await fireEvent.keyDown(title(), { key: 'Enter' });
       await panelClosed();
-      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), 'Call the printer', null, null, 'task');
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), 'Call the printer', null, null, 'task', null);
       expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce();
       // The next capture is a note again.
       await openPanel();
@@ -1127,7 +1216,7 @@ describe('Capture capture surface', () => {
       await fireEvent.input(title(), { target: { value: 'Broken page' } });
       await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
       await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
-      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), '', null, 'Broken page', 'task');
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), '', null, 'Broken page', 'task', null);
     });
 
     it('turns a started note into a task when asked, and never the other way round', async () => {

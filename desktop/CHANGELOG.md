@@ -1,5 +1,21 @@
 # Pandatask Capture changelog
 
+## 0.4.0 (23 December 2026)
+
+- Notes and tasks can be formatted: bold, italic, links, lists and quotes. The
+  Aa button under the text shows the tools, and the usual keys work: Ctrl+B,
+  Ctrl+I and Ctrl+K, Ctrl+Shift+8 and Ctrl+Shift+7 for lists, and Ctrl+Shift+B
+  for a quote. The text box shows Markdown signs; Pandatask shows the result.
+- Shift+Enter goes on with a list or a quote while formatting is on. On an
+  empty item it ends the list.
+- Ctrl+Z takes back typing and formatting in every text box, and Ctrl+Shift+Z or
+  Ctrl+Y brings it back. These keys did nothing before.
+- Formatting needs Pandatask 1.9.14. An older plugin gets the same text with
+  its signs.
+- The local database changes again, so 0.3.0 and earlier refuse to open it. The
+  advice under "Install" in `README.md` is the same: copy the data and
+  configuration folders before updating.
+
 ## 0.3.0 (23 December 2026)
 
 - Screenshots can be marked up before they are saved: arrows, boxes, words,

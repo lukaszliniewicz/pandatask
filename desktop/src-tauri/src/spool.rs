@@ -78,7 +78,7 @@ const MIGRATION_V9: &str = include_str!("../migrations/0009_ordinary_draft.sql")
 const MIGRATION_V10: &str = include_str!("../migrations/0010_capture_destination.sql");
 const MIGRATION_V11: &str = include_str!("../migrations/0011_ordinary_draft_screenshot.sql");
 const MIGRATION_V12: &str = include_str!("../migrations/0012_capture_tasks.sql");
-const SCHEMA_VERSION: &str = "13";
+const SCHEMA_VERSION: &str = "14";
 const UNSUPPORTED_ATTACHMENT_ERROR: &str = "attachment_bytes_unavailable";
 const LOCAL_CAPTURE_UNREADABLE_ERROR: &str = "local_capture_unreadable";
 const MAX_DELIVERY_METADATA_BYTES: usize = 512;
@@ -322,7 +322,7 @@ impl AnnotationIntentSeed {
 fn add_client_name_to_envelope(client_name: Option<&str>, envelope: &[u8]) -> Result<Vec<u8>> {
     match client_name {
         Some(client_name) => {
-            crate::capture::add_capture_metadata(envelope, None, None, Some(client_name))
+            crate::capture::add_capture_metadata(envelope, None, None, Some(client_name), None)
         }
         None => Ok(envelope.to_vec()),
     }
@@ -904,7 +904,7 @@ impl<K: KeyProvider> Spool<K> {
         annotation: Option<AnnotationIntentSeed>,
     ) -> Result<AttachmentCaptureSaveOutcome> {
         self.save_attachment_capture_inputs_with_policy(
-            kind, text, None, None, inputs, annotation, false,
+            kind, text, None, None, None, inputs, annotation, false,
         )
     }
 
@@ -915,6 +915,7 @@ impl<K: KeyProvider> Spool<K> {
         text: Option<&str>,
         title: Option<&str>,
         destination: Option<CaptureDestinationKind>,
+        content_format: Option<crate::capture::CaptureContentFormat>,
         mut inputs: Vec<AttachmentInput<Box<dyn Read>>>,
         annotation: Option<AnnotationIntentSeed>,
         force_local: bool,
@@ -932,7 +933,13 @@ impl<K: KeyProvider> Spool<K> {
             Some(relation) => encode_related_attachment_capture(kind, text, descriptors, relation)?,
             None => encode_attachment_capture(kind, text, descriptors)?,
         };
-        let envelope = crate::capture::add_capture_metadata(&envelope, title, destination, None)?;
+        let envelope = crate::capture::add_capture_metadata(
+            &envelope,
+            title,
+            destination,
+            None,
+            content_format,
+        )?;
         let envelope = if annotation
             .as_ref()
             .and_then(AnnotationIntentSeed::relation)
@@ -1462,6 +1469,7 @@ impl<K: KeyProvider> Spool<K> {
             title: payload.title,
             destination: payload.destination,
             client_name: payload.client_name,
+            content_format: payload.content_format,
             browser_selection: payload.browser_selection,
             source_observation: payload.source_observation,
             attachment_capture: payload.attachment_capture,
@@ -1815,6 +1823,7 @@ impl<K: KeyProvider> Spool<K> {
                     title: payload.title,
                     destination: payload.destination,
                     client_name: payload.client_name,
+                    content_format: payload.content_format,
                     browser_selection: payload.browser_selection,
                     source_observation: payload.source_observation,
                     attachment_capture: payload.attachment_capture,
@@ -3687,6 +3696,7 @@ fn read_schema_version(connection: &Connection) -> Result<String> {
                     | "10"
                     | "11"
                     | "12"
+                    | "13"
                     | SCHEMA_VERSION
             )
         })
@@ -3798,7 +3808,7 @@ fn migrate(connection: &mut Connection) -> Result<()> {
                 )
                 .map_err(|_| CaptureError::StorageUnavailable)?;
         }
-        Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12") => {
+        Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13") => {
             transaction
                 .execute(
                     "UPDATE spool_metadata SET value = ?1 WHERE key = 'schema_version'",
@@ -4431,6 +4441,7 @@ struct DecryptedStoredCapture {
     title: Option<String>,
     destination: Option<crate::capture::CaptureDestinationKind>,
     client_name: Option<String>,
+    content_format: Option<crate::capture::CaptureContentFormat>,
     browser_selection: Option<BrowserSelectionCapture>,
     source_observation: Option<SourceObservationCapture>,
     attachment_capture: Option<crate::capture::DecodedAttachmentCapture>,
@@ -4457,6 +4468,7 @@ fn decrypt_capture_payload(
         title: decoded.title,
         destination: decoded.destination,
         client_name: decoded.client_name,
+        content_format: decoded.content_format,
         browser_selection: decoded.browser_selection,
         source_observation: decoded.source_observation,
         attachment_capture: decoded.attachment_capture,
@@ -8508,7 +8520,15 @@ mod tests {
 
         let draft = spool.load_ordinary_draft().expect("draft");
         let draft = spool
-            .update_ordinary_draft(&draft.draft_id, 0, "Synthetic draft save", None, None, None)
+            .update_ordinary_draft(
+                &draft.draft_id,
+                0,
+                "Synthetic draft save",
+                None,
+                None,
+                None,
+                None,
+            )
             .expect("write draft");
         let committed = spool
             .commit_ordinary_draft(&draft.draft_id, draft.revision)
@@ -8579,6 +8599,7 @@ mod tests {
                 None,
                 Some("Synthetic-title-marker-71".into()),
                 Some(crate::capture::CaptureDestinationKind::Task),
+                None,
             )
             .expect("write draft");
         for suffix in ["", "-wal"] {

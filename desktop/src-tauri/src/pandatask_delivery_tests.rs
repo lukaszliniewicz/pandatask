@@ -1,8 +1,9 @@
 use super::*;
 use crate::{
     capture::{
-        AttachmentDimensions, CaptureDestinationKind, CaptureEnvelopeKind, CaptureReceipt,
-        DecryptedCapture, DeliveryState, SourceCaptureAction, SourceObservationCapture,
+        AttachmentDimensions, CaptureContentFormat, CaptureDestinationKind, CaptureEnvelopeKind,
+        CaptureReceipt, DecryptedCapture, DeliveryState, SourceCaptureAction,
+        SourceObservationCapture,
     },
     key_store::TestKeyProvider,
     spool::{AttachmentInput, CaptureDestination},
@@ -251,6 +252,7 @@ fn text_pending(fixture: &str) -> PendingCaptureDelivery {
             title: manifest.title.clone(),
             destination: manifest.destination,
             client_name: manifest.client_name.clone(),
+            content_format: manifest.content_format,
             browser_selection: None,
             source_observation: None,
             attachment_capture,
@@ -717,6 +719,7 @@ fn expired_generation_restarts_with_exact_frozen_bytes() {
                 title: None,
                 destination: None,
                 client_name: None,
+                content_format: None,
                 observation: None,
                 parent_capture_id: None,
                 parent_note_version: None,
@@ -758,6 +761,7 @@ fn expired_generation_restarts_with_exact_frozen_bytes() {
         title: None,
         destination: None,
         client_name: None,
+        content_format: None,
         observation: None,
         parent_capture_id: None,
         parent_note_version: None,
@@ -1735,6 +1739,7 @@ fn edited_quoted_draft_is_delivered_with_independent_excerpt_and_digest() {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
         spool
@@ -1929,6 +1934,7 @@ fn caps_with_capture_features(actor: u64) -> serde_json::Value {
     let mut capabilities = caps(actor);
     capabilities["capture_titles"] = serde_json::json!(true);
     capabilities["capture_client_names"] = serde_json::json!(true);
+    capabilities["capture_markdown"] = serde_json::json!(true);
     capabilities["capture_task_kinds"] = serde_json::json!(["text", "selection", "screenshot"]);
     capabilities
 }
@@ -1949,6 +1955,28 @@ fn save_ordinary_capture(
             None,
             title.map(str::to_owned),
             destination,
+            None,
+        )
+        .unwrap();
+    spool
+        .commit_ordinary_draft(&draft.draft_id, draft.revision)
+        .unwrap()
+        .receipt
+        .capture_id
+}
+
+fn save_markdown_capture(driver: &TestDriver, text: &str) -> String {
+    let mut spool = driver.spool.lock().unwrap();
+    let draft = spool.load_ordinary_draft().unwrap();
+    let draft = spool
+        .update_ordinary_draft(
+            &draft.draft_id,
+            0,
+            text,
+            None,
+            None,
+            None,
+            Some(CaptureContentFormat::Markdown),
         )
         .unwrap();
     spool
@@ -1969,6 +1997,10 @@ fn capture_metadata_fixtures_preserve_exact_wire_bytes_and_hashes() {
         (
             include_str!("../../contracts/text-task-v1.json").trim_end(),
             "46befd9cc1e5ce556ded57c6b4724ac90d6fbd97ea4ea3c973e387d2bb3f9a00",
+        ),
+        (
+            include_str!("../../contracts/markdown-note-v1.json").trim_end(),
+            "28d46636b9b6d57239f47010c1e5b589eaee411692681dc74e9064eb4f4c4e56",
         ),
     ] {
         let pending = text_pending(fixture);
@@ -2050,6 +2082,12 @@ fn manifest_metadata_validation_bounds_labels_and_task_requirements() {
             "unsupported_capture"
         );
     }
+    let mut markdown_annotation = annotation.clone();
+    markdown_annotation.content_format = Some(CaptureContentFormat::Markdown);
+    assert_eq!(
+        validate_manifest(&markdown_annotation).unwrap_err().code(),
+        "unsupported_capture"
+    );
 
     manifest.kind = "audio".into();
     manifest.destination = Some(CaptureDestinationKind::Task);
@@ -2071,6 +2109,12 @@ fn manifest_metadata_validation_bounds_labels_and_task_requirements() {
     screenshot.text = "Fallback name".into();
     screenshot.destination = Some(CaptureDestinationKind::Task);
     assert!(validate_manifest(&screenshot).is_ok());
+    screenshot.content_format = Some(CaptureContentFormat::Markdown);
+    screenshot.text = " \n\t".into();
+    assert_eq!(
+        validate_manifest(&screenshot).unwrap_err().code(),
+        "unsupported_capture"
+    );
 }
 
 #[test]
@@ -2701,4 +2745,149 @@ fn accepted_screenshot_task_falls_back_to_task_when_the_note_is_gone() {
     assert_eq!(requests.len(), 4);
     assert!(requests[2].path.contains("/notes/55?"));
     assert_eq!(requests[3].path, "/sub/wp-json/pandatask/v1/tasks/88");
+}
+
+#[test]
+fn markdown_manifest_follows_capability_and_is_omitted_not_blocking() {
+    for supports in [false, true] {
+        let server = Server::start(4, move |r| {
+            if r.path.ends_with("/wp/v2/users/me") {
+                return reply(200, serde_json::json!({"id": 7}));
+            }
+            if r.path.ends_with("/capture-capabilities") {
+                let mut capabilities = caps_with_capture_features(7);
+                if supports {
+                    capabilities["capture_markdown"] = serde_json::json!(true);
+                } else {
+                    capabilities
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("capture_markdown");
+                }
+                return reply(200, capabilities);
+            }
+            if r.method == "GET" {
+                return reply(404, serde_json::json!({"code": "not_found"}));
+            }
+            let manifest: Manifest = serde_json::from_slice(&r.body).unwrap();
+            assert_eq!(manifest.text, "**Order** the chairs");
+            assert_eq!(
+                manifest.content_format,
+                supports.then_some(CaptureContentFormat::Markdown)
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&r.body).contains("\"content_format\":\"markdown\""),
+                supports
+            );
+            receipt(
+                &manifest.capture_id,
+                &format!("{:x}", Sha256::digest(&r.body)),
+                "committed",
+                serde_json::json!([]),
+            )
+        });
+        let (_dir, driver, _) = setup(&server.root);
+        let id = save_markdown_capture(&driver, "**Order** the chairs");
+        driver
+            .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+            .unwrap();
+        let spool = driver.spool.lock().unwrap();
+        let destination = spool.destination_for_capture(&id).unwrap();
+        assert_eq!(destination.state, "accepted");
+        assert_eq!(destination.error_code, None);
+        drop(spool);
+        let requests = server.finish();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request.method == "POST")
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn frozen_markdown_request_requires_capability_and_resumes_unchanged_after_upgrade() {
+    let updated = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&updated);
+    let server = Server::start(6, move |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            let mut capabilities = caps_with_capture_features(7);
+            if !flag.load(Ordering::SeqCst) {
+                capabilities["capture_markdown"] = serde_json::json!(false);
+            }
+            return reply(200, capabilities);
+        }
+        if r.method == "GET" {
+            return reply(404, serde_json::json!({"code": "not_found"}));
+        }
+        let manifest: Manifest = serde_json::from_slice(&r.body).unwrap();
+        assert_eq!(
+            manifest.content_format,
+            Some(CaptureContentFormat::Markdown)
+        );
+        receipt(
+            &manifest.capture_id,
+            &format!("{:x}", Sha256::digest(&r.body)),
+            "committed",
+            serde_json::json!([]),
+        )
+    });
+    let (_dir, driver, profile) = setup(&server.root);
+    let id = save_markdown_capture(&driver, "**Order** the chairs");
+    let pending = {
+        let spool = driver.spool.lock().unwrap();
+        PendingCaptureDelivery {
+            destination: spool.destination_for_capture(&id).unwrap(),
+            profile: profile.clone(),
+            capture: spool.get_capture(&id).unwrap(),
+            manifest: None,
+            parent_capture_id: None,
+            parent_receipt: None,
+        }
+    };
+    let bytes = serde_json::to_vec(&driver.build_manifest(&pending).unwrap()).unwrap();
+    let digest = driver
+        .spool
+        .lock()
+        .unwrap()
+        .freeze_capture_request(&id, &profile.profile_id, &bytes)
+        .unwrap();
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    {
+        let spool = driver.spool.lock().unwrap();
+        let destination = spool.destination_for_capture(&id).unwrap();
+        assert_eq!(destination.state, "queued");
+        assert_eq!(destination.error_code.as_deref(), Some("upgrade_required"));
+        assert_eq!(destination.request_digest.as_deref(), Some(digest.as_str()));
+    }
+    updated.store(true, Ordering::SeqCst);
+    driver
+        .spool
+        .lock()
+        .unwrap()
+        .retry_capture_delivery()
+        .unwrap();
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    let spool = driver.spool.lock().unwrap();
+    let destination = spool.destination_for_capture(&id).unwrap();
+    assert_eq!(destination.state, "accepted");
+    assert_eq!(destination.request_digest.as_deref(), Some(digest.as_str()));
+    drop(spool);
+    let requests = server.finish();
+    assert_eq!(requests.len(), 6);
+    let posts: Vec<_> = requests
+        .iter()
+        .filter(|request| request.method == "POST")
+        .collect();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(posts[0].body, bytes);
 }

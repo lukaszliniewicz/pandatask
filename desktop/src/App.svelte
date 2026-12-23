@@ -3,6 +3,7 @@
 
   import Markup from './Markup.svelte';
   import { tauriCaptureApi } from './lib/capture';
+  import { applyFormat, continueLine, FORMATS, formatForKeys, letterOf, type Format, type TextEdit } from './lib/markdown';
   import { markupPanelSize } from './lib/markup';
   import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
   import { ProtectedDraft, sameContent, type DraftEdit } from './lib/ordinary-draft';
@@ -34,6 +35,8 @@
   let draft = $state('');
   let draftTitle = $state('');
   let draftKind = $state<'note' | 'task'>('note');
+  /** The draft's signs are Markdown, for Pandatask to show as formatting. */
+  let draftFormatted = $state(false);
   let draftReady = $state(false);
   let draftProtection = $state<'dirty' | 'saving' | 'saved' | 'error'>('saved');
   let draftTimer: number | undefined;
@@ -604,6 +607,7 @@
       // One line without control characters is what a title may be.
       title: draftTitle.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim() || null,
       destination: draftKind === 'task' ? 'task' : null,
+      contentFormat: draftFormatted ? 'markdown' : null,
     };
   }
 
@@ -612,6 +616,7 @@
     draft = record.text;
     draftTitle = record.title ?? '';
     draftKind = record.destination ?? 'note';
+    draftFormatted = record.contentFormat === 'markdown';
     pendingPasteHint = record.pasteHint;
     if (record.screenshot?.attachment.attachmentId !== draftScreenshot?.attachment.attachmentId) pasteWouldReplace = false;
     draftScreenshot = record.screenshot ?? null;
@@ -624,6 +629,7 @@
     draft = '';
     draftTitle = '';
     draftKind = 'note';
+    draftFormatted = false;
     pendingPasteHint = null;
     draftScreenshot = null;
     pasteWouldReplace = false;
@@ -1417,14 +1423,66 @@
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return;
+    const format = formatForKeys(event);
+    if (format) {
+      event.preventDefault();
+      formatDraft(format);
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void save();
+    } else if (event.key === 'Enter' && draftFormatted && textarea) {
+      const edit = continueLine(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+      if (edit) {
+        event.preventDefault();
+        editDraft(edit);
+      }
     }
     if (event.key === 'Escape' && !draft && !draftTitle) {
       event.preventDefault();
       void setPanelOpen(false);
     }
+  }
+
+  /** WebKitGTK remembers typing but gives no keys to take it back. */
+  function undoTyping(event: KeyboardEvent) {
+    if (!(event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)) return;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+    const key = letterOf(event);
+    if (key !== 'z' && (key !== 'y' || event.shiftKey)) return;
+    event.preventDefault();
+    document.execCommand?.(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+  }
+
+  function toggleFormatting() {
+    draftFormatted = !draftFormatted;
+    scheduleOrdinaryDraft();
+    textarea?.focus();
+  }
+
+  function formatDraft(format: Format) {
+    if (!textarea || !draftReady || screenshotBusy) return;
+    draftFormatted = true;
+    editDraft(applyFormat(format, textarea.value, textarea.selectionStart, textarea.selectionEnd));
+    scheduleOrdinaryDraft();
+  }
+
+  /** Goes through the browser's own editing, so that undo takes it back like typing. */
+  function editDraft({ from, to, insert, selectionStart, selectionEnd }: TextEdit) {
+    if (!textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(from, to);
+    if (from !== to || insert) {
+      const before = textarea.value;
+      const wanted = before.slice(0, from) + insert + before.slice(to);
+      document.execCommand?.(insert ? 'insertText' : 'delete', false, insert);
+      if (textarea.value !== wanted) {
+        textarea.value = wanted;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    textarea.setSelectionRange(selectionStart, selectionEnd);
   }
 
   function handlePaste(event: ClipboardEvent) {
@@ -1693,6 +1751,8 @@
   }
 </script>
 
+<svelte:window onkeydowncapture={undoTyping} />
+
 <main class="expanded" inert={lifecycleBusy || selectionBusy} aria-label="Pandatask Capture panel">
   <header class="window-bar" aria-label="Capture window controls" role="toolbar" tabindex="-1" onpointerdown={startWidgetDrag}>
     <div class="drag-region" data-tauri-drag-region>
@@ -1801,6 +1861,15 @@
     </div>
     <label class="sr-only" for="capture-text">{draftKind === 'task' ? 'Task details' : 'What do you want to remember?'}</label>
     <div class="composer">
+      {#if draftFormatted}
+        <div class="formatting" role="group" aria-label="Formatting">
+          {#each FORMATS as { format, label, keys, path } (format)}
+            <button type="button" onclick={() => formatDraft(format)} onpointerdown={(event) => event.preventDefault()} disabled={!draftReady || screenshotBusy} aria-label={label} aria-keyshortcuts={keys.replace('Ctrl', 'Control')} title={`${label} (${keys})`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
+            </button>
+          {/each}
+        </div>
+      {/if}
       <textarea
         id="capture-text"
         disabled={!draftReady || screenshotBusy}
@@ -1845,6 +1914,9 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3Zm-6 7a6 6 0 0 0 12 0M12 17v3m-4 0h8" /></svg>
           </button>
           {/if}
+          <button type="button" class="toolbar-button format-toggle" onclick={toggleFormatting} disabled={!draftReady || screenshotBusy} aria-label="Formatting" aria-pressed={draftFormatted} title={draftFormatted ? 'Formatting is on: Pandatask shows these signs as formatting. Press to send them as plain text' : 'Turn on formatting: bold, italic, links, lists and quotes'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 8 6l5 12M5 14h6M20 12v6M20 15a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0Z" /></svg>
+          </button>
         </div>
       <button class="save-button" type="submit" disabled={saving || screenshotBusy || !draftReady} aria-busy={saving} aria-label="Save capture" title="Save capture">
         {#if saving}
