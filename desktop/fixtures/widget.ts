@@ -11,7 +11,28 @@ let nativeFocusListener: ((focused: boolean) => void) | null = null;
 let plainOpenPending = false;
 let pendingShortcut: string | null = null;
 const selectionExample = new URLSearchParams(location.search).get('selection') ?? 'empty';
-const expandedSize = new URLSearchParams(location.search).get('size') === 'minimum' ? [352, 252] : [440, 480];
+const normalSize = new URLSearchParams(location.search).get('size') === 'minimum' ? [352, 252] : [440, 480];
+let expandedSize = normalSize;
+let markedPicture: Uint8Array | null = null;
+
+/** A made-up page, the size the fixture's screenshot claims to be. */
+async function examplePicture(): Promise<ArrayBuffer> {
+  const page = new OffscreenCanvas(1200, 720);
+  const pen = page.getContext('2d')!;
+  pen.fillStyle = '#f7f6f3';
+  pen.fillRect(0, 0, 1200, 720);
+  pen.fillStyle = '#24424f';
+  pen.fillRect(0, 0, 1200, 64);
+  pen.fillRect(860, 560, 200, 48);
+  pen.fillStyle = '#ffffff';
+  pen.font = '600 22px sans-serif';
+  pen.fillText('Example membership page', 32, 40);
+  pen.fillText('Renew', 930, 591);
+  pen.fillStyle = '#2b2b2b';
+  pen.font = '20px sans-serif';
+  ['Name: Jan Example', 'Membership number: 0000-1234', 'Renewal date: 31 January', 'Status: waiting for a decision'].forEach((line, index) => pen.fillText(line, 60, 150 + index * 46));
+  return (await page.convertToBlob({ type: 'image/png' })).arrayBuffer();
+}
 let draft: OrdinaryDraft = { draftId: crypto.randomUUID(), revision: 0, text: '', pasteHint: null };
 let audio: AudioRecordingStatus = { state: 'idle', elapsedMs: 0 };
 let recordingStarted = 0;
@@ -74,6 +95,7 @@ const api: CaptureApi = {
   attachScreenshotToDraft: async (id, revision) => {
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
     if (mode === 'storage-error') throw new Error('Disposable storage fault');
+    markedPicture = null;
     draft = { ...draft, revision: revision + 1, screenshot: { captureId: crypto.randomUUID(), attachment: { attachmentId: crypto.randomUUID(), role: 'screenshot', mediaType: 'image/png', expectedSize: 512, sha256: 'a'.repeat(64), dimensions: { width: 1200, height: 720 } } } };
     report('Screenshot attached to draft (simulated); no Note saved.');
     return { status: 'attached', draft: draftSnapshot() };
@@ -83,6 +105,22 @@ const api: CaptureApi = {
     if (draft.screenshot && !replace) return { status: 'occupied' };
     const attached = await api.attachScreenshotToDraft(id, revision);
     return attached.status === 'attached' ? attached : { status: 'empty' };
+  },
+  readDraftScreenshot: async (id, revision) => {
+    if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
+    return markedPicture?.slice().buffer ?? examplePicture();
+  },
+  replaceDraftScreenshot: async (id, revision, png) => {
+    if (id !== draft.draftId || revision !== draft.revision || !draft.screenshot) throw new Error('Revision conflict');
+    if (mode === 'storage-error') throw new Error('Disposable storage fault');
+    markedPicture = new Uint8Array(png);
+    draft = { ...draft, revision: revision + 1, screenshot: { ...draft.screenshot, attachment: { ...draft.screenshot.attachment, attachmentId: crypto.randomUUID(), expectedSize: png.length } } };
+    report('Marked screenshot kept in fixture memory; the plain one is gone.');
+    return draftSnapshot();
+  },
+  setPanelMarkup: async (open, width, height) => {
+    expandedSize = open ? [Math.min(width, 1000), Math.min(height, 760)] : normalSize;
+    resizeFixture();
   },
   removeDraftScreenshot: async (id, revision) => {
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
