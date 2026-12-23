@@ -234,9 +234,7 @@ fn copy_source_title(root: &crate::capture::DecodedCapturePayload) -> Option<Str
     if let Some(title) = root.title.as_ref() {
         return Some(title.clone());
     }
-    if root.destination.is_none() {
-        return None;
-    }
+    root.destination?;
     let line = root
         .text
         .lines()
