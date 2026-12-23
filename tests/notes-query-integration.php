@@ -185,7 +185,9 @@ try {
 		$check( is_array( $found ) && in_array( $foreign_note, array_column( $found['notes'], 'id' ), true ), 'Notes are found by text beyond ASCII: ' . $term );
 	}
 	$cleaned = ( new NoteTitleCleanup() )->run( false, $foreign_note - 1, 1 );
-	$check( is_array( $cleaned ) && 1 === $cleaned['cleared'] && '' === $wpdb->get_var( $wpdb->prepare( "SELECT title FROM {$prefix}notes WHERE id = %d", $foreign_note ) ), 'The clean-up clears an automatic title beyond ASCII.' );
+	$check( is_array( $cleaned ) && 1 === $cleaned['cleared'], 'The clean-up clears an automatic title beyond ASCII: ' . ( is_array( $cleaned ) ? (string) wp_json_encode( $cleaned ) : $wpdb->last_error ) );
+	// get_var() turns an empty string into null, so count the row instead.
+	$check( '1' === $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$prefix}notes WHERE id = %d AND title = '' AND version = 1", $foreign_note ) ), 'The cleared title is stored empty, and nothing else marks the note as edited.' );
 	foreach ( array( 'notes' => 'content_text', 'note_assets' => 'alt', 'note_actions' => 'capture_hash', 'capture_ingest' => 'manifest_json' ) as $table => $column ) {
 		$count = static function ( string $value ) use ( $wpdb, $prefix, $table, $column ): string {
 			$wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$prefix}{$table} WHERE {$column} = %s", $value ) );
