@@ -526,8 +526,20 @@ struct ScreenshotWindowGuard<R: Runtime> {
     restore: Vec<tauri::WebviewWindow<R>>,
 }
 
+/// KWin forgets where a window stood once it is hidden, so ask beforehand.
+/// Without an answer the toolbar goes back to where it was last seen.
+async fn note_toolbar_place<R: Runtime>(app: &AppHandle<R>) {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    if capture_windows::toolbar(app).is_ok_and(|window| window.is_visible().unwrap_or(false)) {
+        let _ = crate::source_context::observe(app, None, false).await;
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    let _ = app;
+}
+
 impl<R: Runtime> ScreenshotWindowGuard<R> {
-    fn begin(app: &AppHandle<R>) -> Result<Self> {
+    async fn begin(app: &AppHandle<R>) -> Result<Self> {
+        note_toolbar_place(app).await;
         SCREENSHOT_PENDING
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map_err(|_| CaptureError::ScreenshotUnavailable)?;
@@ -599,7 +611,9 @@ impl<R: Runtime> Drop for ScreenshotWindowGuard<R> {
 pub async fn take_screenshot<R: Runtime>(
     app: AppHandle<R>,
 ) -> std::result::Result<ScreenshotCaptureResult, String> {
-    let _window_guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
+    let _window_guard = ScreenshotWindowGuard::begin(&app)
+        .await
+        .map_err(command_error)?;
     let file = match request_screenshot_file(&app).await.map_err(command_error)? {
         Some(file) => file,
         None => return Ok(ScreenshotCaptureResult::Cancelled),
@@ -629,7 +643,9 @@ pub async fn take_screenshot_with_annotation<R: Runtime>(
     app: AppHandle<R>,
     mode: AnnotationIntentMode,
 ) -> std::result::Result<ScreenshotCaptureResult, String> {
-    let _window_guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
+    let _window_guard = ScreenshotWindowGuard::begin(&app)
+        .await
+        .map_err(command_error)?;
     let file = match request_screenshot_file(&app).await.map_err(command_error)? {
         Some(file) => file,
         None => return Ok(ScreenshotCaptureResult::Cancelled),
@@ -752,7 +768,9 @@ pub async fn attach_screenshot_to_draft<R: Runtime>(
     expected_revision: u64,
 ) -> std::result::Result<DraftScreenshotResult, String> {
     current_draft(&app, &draft_id, expected_revision).map_err(command_error)?;
-    let _guard = ScreenshotWindowGuard::begin(&app).map_err(command_error)?;
+    let _guard = ScreenshotWindowGuard::begin(&app)
+        .await
+        .map_err(command_error)?;
     let Some(file) = request_screenshot_file(&app).await.map_err(command_error)? else {
         return Ok(DraftScreenshotResult::Cancelled);
     };
@@ -1342,11 +1360,9 @@ pub fn consume_quick_capture_request(state: State<'_, AppState>) -> Option<Quick
 }
 
 #[tauri::command]
-pub fn hide_capture_window<R: Runtime>(
-    app: AppHandle<R>,
-    state: State<'_, AppState>,
-) -> std::result::Result<(), String> {
-    state
+pub async fn hide_capture_window<R: Runtime>(app: AppHandle<R>) -> std::result::Result<(), String> {
+    note_toolbar_place(&app).await;
+    app.state::<AppState>()
         .audio
         .while_idle(|| {
             close_panel(&app)?;
