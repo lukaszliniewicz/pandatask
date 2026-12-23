@@ -1857,7 +1857,7 @@ fn close_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
         .preferences
         .lock()
         .map_err(|_| CaptureError::StorageUnavailable)?
-        .set_panel_markup(false);
+        .set_panel_markup(None);
     remembered?;
     window.hide().map_err(|_| CaptureError::StorageUnavailable)
 }
@@ -2026,8 +2026,7 @@ fn apply_panel_markup<R: Runtime>(
 ) -> Result<()> {
     let window = capture_windows::panel(app)?;
     let size = if open {
-        // A size set by hand is what the panel returns to. While markup is
-        // open this keeps nothing, so asking again cannot store its size.
+        // A size set by hand is what the panel returns to.
         if window.is_visible().unwrap_or(false) {
             let _ = remember_expanded_size(app, &window);
         }
@@ -2046,7 +2045,7 @@ fn apply_panel_markup<R: Runtime>(
         .preferences
         .lock()
         .map_err(|_| CaptureError::StorageUnavailable)?
-        .set_panel_markup(open);
+        .set_panel_markup(open.then_some((size.width, size.height)));
     #[cfg(target_os = "linux")]
     {
         crate::kwin::place_panel_beside_toolbar();
@@ -2097,12 +2096,16 @@ fn remember_expanded_size<R: Runtime>(
     if logical_size.width < EXPANDED_MIN_WIDTH || logical_size.height < EXPANDED_MIN_HEIGHT {
         return Ok(());
     }
-    let remembered = clamp_expanded_size(logical_size);
-    app.state::<AppState>()
+    let state = app.state::<AppState>();
+    let mut preferences = state
         .preferences
         .lock()
-        .map_err(|_| CaptureError::StorageUnavailable)?
-        .remember_expanded_size(remembered.width, remembered.height)
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    if preferences.is_markup_size(logical_size.width, logical_size.height) {
+        return Ok(());
+    }
+    let remembered = clamp_expanded_size(logical_size);
+    preferences.remember_expanded_size(remembered.width, remembered.height)
 }
 
 pub fn show_window<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
