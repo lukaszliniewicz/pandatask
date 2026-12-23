@@ -38,7 +38,6 @@ const unpairedDelivery: DeliveryStatus = {
 function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
   let protectedState = { draftId: receipt.captureId, revision: 0, text: '', pasteHint: null as import('./lib/types').PasteHint | null };
   const api: CaptureApi = {
-    primeSelectionSource: async () => undefined,
     forgetSelectionSource: async () => undefined,
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn().mockResolvedValue({ status: 'cancelled' }),
@@ -82,12 +81,14 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     retryDelivery: vi.fn().mockResolvedValue(unpairedDelivery),
     showCaptureWindow: vi.fn(),
     hideCaptureWindow: vi.fn().mockResolvedValue(undefined),
-    consumeQuickCaptureRequest: vi.fn().mockResolvedValue(null),
+    consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce({ kind: 'open' }).mockResolvedValue(null),
     onOpenQuickCapture: vi.fn().mockResolvedValue(() => undefined),
     onWindowFocusChanged: vi.fn().mockResolvedValue(() => undefined),
     startWidgetDrag: vi.fn().mockResolvedValue(undefined),
     startWidgetResize: vi.fn().mockResolvedValue(undefined),
-    setWidgetExpanded: vi.fn().mockResolvedValue(undefined),
+    setPanelOpen: vi.fn().mockResolvedValue(undefined),
+    publishToolbarState: vi.fn().mockResolvedValue(undefined),
+    onToolbarAction: vi.fn().mockResolvedValue(() => undefined),
     getCapturePreferences: vi.fn().mockResolvedValue({
       version: 1,
       alwaysOnTop: true,
@@ -174,11 +175,10 @@ function captureStatus() {
   return screen.getByRole('status', { name: 'Capture status' });
 }
 
-async function expandWidget() {
-  const button = screen.getByRole('button', { name: 'Open quick capture' });
-  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-  await fireEvent.click(button);
-  await screen.findByLabelText('What do you want to remember?');
+/** The panel opens itself for the shortcut that `apiWith` leaves waiting. */
+async function panelOpened() {
+  const editor = screen.getByLabelText('What do you want to remember?');
+  await waitFor(() => expect(document.activeElement).toBe(editor));
 }
 
 async function selectView(name: 'Write' | 'Recent' | 'Settings') {
@@ -208,15 +208,15 @@ describe('Review regression protections', () => {
       updateAnnotationDraft: vi.fn().mockRejectedValue(new Error('disposable storage fault')),
     });
     render(App, { props: { api } });
-    await expandWidget();
+    await panelOpened();
     await fireEvent.input(await screen.findByLabelText('Annotation for saved screenshot'), { target: { value: 'Keep this annotation' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
     await waitFor(() => expect(captureStatus().textContent).toContain('Couldn’t protect'));
     vi.mocked(api.updateAnnotationDraft).mockResolvedValue(undefined);
     await fireEvent.click(screen.getByRole('button', { name: 'Save annotation' }));
     await waitFor(() => expect(screen.queryByLabelText('Annotation for saved screenshot')).toBeNull());
-    expect((screen.getByRole('button', { name: 'Collapse Capture details' }) as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByRole('button', { name: 'Resize expanded Capture widget' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Close panel' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Resize panel' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('freezes the submitted annotation while its local save resolves', async () => {
@@ -230,7 +230,7 @@ describe('Review regression protections', () => {
       saveAnnotationText: vi.fn().mockReturnValue(saved.promise),
     });
     render(App, { props: { api } });
-    await expandWidget();
+    await panelOpened();
     const annotation = await screen.findByLabelText('Annotation for saved screenshot');
     await fireEvent.input(annotation, { target: { value: 'Submitted annotation' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save annotation' }));
@@ -245,7 +245,7 @@ describe('Review regression protections', () => {
   it('does not submit Enter while an IME composition is active', async () => {
     const api = apiWith();
     render(App, { props: { api } });
-    await expandWidget();
+    await panelOpened();
     const editor = screen.getByRole('textbox', { name: 'What do you want to remember?' });
     await fireEvent.input(editor, { target: { value: '日本語' } });
     await fireEvent.compositionStart(editor);
@@ -261,7 +261,7 @@ describe('Review regression protections', () => {
       checkForReleaseUpdate: vi.fn().mockResolvedValue({ available: true, version: '0.1.5', notes: 'Disposable update fixture.', reviewFingerprint: 'a'.repeat(64) }),
     });
     render(App, { props: { api } });
-    await expandWidget();
+    await panelOpened();
     await fireEvent.input(screen.getByRole('textbox', { name: 'What do you want to remember?' }), { target: { value: 'Unfinished typed thought' } });
     await selectView('Settings');
     await waitFor(() => expect((screen.getByRole('button', { name: 'Check for updates' }) as HTMLButtonElement).disabled).toBe(false));

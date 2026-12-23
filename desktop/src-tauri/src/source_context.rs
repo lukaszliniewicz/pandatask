@@ -23,9 +23,8 @@ const SCRIPT_LIFETIME_MS: u64 = 600;
 /// A takeover can unload one policy script (250 ms), then GetNameOwner,
 /// loadScript and run can each use the 250 ms call limit before the script's
 /// 600 ms life starts; 200 ms covers main-loop scheduling.
-const RESULT_WAIT: Duration = Duration::from_millis(
-    (KWIN_CALL_TIMEOUT_MS as u64) * 4 + SCRIPT_LIFETIME_MS + 200,
-);
+const RESULT_WAIT: Duration =
+    Duration::from_millis((KWIN_CALL_TIMEOUT_MS as u64) * 4 + SCRIPT_LIFETIME_MS + 200);
 /// Closing the flight may unload the script with one more bounded KWin call.
 const CLOSE_WAIT: Duration = Duration::from_millis(KWIN_CALL_TIMEOUT_MS as u64 + 750);
 
@@ -138,9 +137,10 @@ pub(crate) async fn observe<R: Runtime>(
         match start(reference, details, sender.clone()) {
             Ok(flight) => {
                 ACTIVE.with_borrow_mut(|active| *active = Some((operation.clone(), flight)));
-                glib::timeout_add_local_once(Duration::from_millis(SCRIPT_LIFETIME_MS), move || {
-                    finish(&operation)
-                });
+                glib::timeout_add_local_once(
+                    Duration::from_millis(SCRIPT_LIFETIME_MS),
+                    move || finish(&operation),
+                );
             }
             Err(reason) => {
                 crate::kwin::end_source_query();
@@ -162,13 +162,10 @@ pub(crate) async fn observe<R: Runtime>(
         let _ = done.try_send(());
     });
     if handoff.is_ok() {
-        let _ = futures_lite::future::or(
-            async { completed.recv().await },
-            async {
-                async_io::Timer::after(CLOSE_WAIT).await;
-                None
-            },
-        )
+        let _ = futures_lite::future::or(async { completed.recv().await }, async {
+            async_io::Timer::after(CLOSE_WAIT).await;
+            None
+        })
         .await;
     }
     match result {
@@ -277,7 +274,8 @@ fn start(
     >,
 ) -> std::result::Result<Flight, SourceUnavailableReason> {
     use SourceUnavailableReason::Failed;
-    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).map_err(|_| Failed)?;
+    let bus =
+        gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).map_err(|_| Failed)?;
     let reply = call(
         &bus,
         "org.freedesktop.DBus",
@@ -301,14 +299,16 @@ fn start(
             move |_, caller, _, _, method, params, invocation| {
                 // Only KWin's current unique owner may supply this private callback.
                 let value = if caller == owner && method == "Record" && params.size() <= 16 * 1024 {
-                    params.get::<(String,)>().and_then(|(json,)| {
-                        parse_script_reply(&json, expected.as_ref(), details)
-                    })
+                    params
+                        .get::<(String,)>()
+                        .and_then(|(json,)| parse_script_reply(&json, expected.as_ref(), details))
                 } else {
                     None
                 };
                 invocation.return_value(None);
-                if caller == owner && let Some(value) = value {
+                if caller == owner
+                    && let Some(value) = value
+                {
                     let _ = sender.try_send(value);
                 }
             },
@@ -417,7 +417,11 @@ mod tests {
             Some(Err(SourceUnavailableReason::OwnWindow))
         );
         assert_eq!(
-            parse_script_reply(r#"{"unavailable":"window_gone"}"#, Some(&own_reference()), true),
+            parse_script_reply(
+                r#"{"unavailable":"window_gone"}"#,
+                Some(&own_reference()),
+                true
+            ),
             Some(Err(SourceUnavailableReason::WindowGone))
         );
         assert_eq!(

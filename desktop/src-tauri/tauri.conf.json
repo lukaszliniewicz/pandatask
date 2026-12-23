@@ -29,6 +29,22 @@
         "focus": false,
         "focusable": false,
         "visible": false
+      },
+      {
+        "label": "panel",
+        "title": "Pandatask Capture panel",
+        "width": 440,
+        "height": 480,
+        "minWidth": 1,
+        "minHeight": 1,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "focusable": true,
+        "visible": false
       }
     ],
     "security": {

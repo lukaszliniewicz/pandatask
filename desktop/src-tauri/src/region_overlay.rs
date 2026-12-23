@@ -699,7 +699,7 @@ pub(crate) async fn select<R: tauri::Runtime>(
     app.run_on_main_thread(move || {
         use tauri::Manager;
         let application = ui_app
-            .get_webview_window("main")
+            .get_webview_window(crate::capture_windows::TOOLBAR)
             .and_then(|w| w.gtk_window().ok())
             .and_then(|w| w.application());
         if let Err(error) = begin(id, frames, sender, application.as_ref()) {

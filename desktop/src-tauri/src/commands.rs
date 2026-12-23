@@ -13,6 +13,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::{
     audio_capture::{AudioCaptureReceipt, AudioRecorder, AudioRecordingStatus},
     capture::{CaptureReceipt, DecryptedCapture, DeleteReceipt, PasteHint, PendingAppendIntent},
+    capture_windows::{self, ToolbarAction, ToolbarState},
     desktop_vault::DesktopKeyProvider,
     error::{CaptureError, Result},
     pandatask_delivery::CaptureDeliveryController,
@@ -29,7 +30,8 @@ pub struct AppState {
     pub delivery: CaptureDeliveryController,
     pub quick_capture_pending: AtomicBool,
     pub exit_authorized: AtomicBool,
-    pub widget_accepts_focus: Arc<AtomicBool>,
+    pub toolbar_accepts_focus: Arc<AtomicBool>,
+    pub toolbar_state: Mutex<Option<ToolbarState>>,
     pub pending_activation_token: Mutex<Option<String>>,
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     pub selection_capture_pending: AtomicBool,
@@ -163,8 +165,15 @@ pub async fn complete_exit<R: Runtime>(app: AppHandle<R>) -> std::result::Result
     .map_err(command_error)?;
     let exiting = app.clone();
     app.run_on_main_thread(move || {
-        #[cfg(target_os = "linux")]
-        crate::kwin::cancel();
+        for label in [capture_windows::PANEL, capture_windows::TOOLBAR] {
+            if let Some(window) = exiting.get_webview_window(label) {
+                if label == capture_windows::PANEL && window.is_visible().unwrap_or(false) {
+                    let _ = remember_expanded_size(&exiting, &window);
+                }
+                #[cfg(target_os = "linux")]
+                crate::kwin::cancel(&window);
+            }
+        }
         exiting.exit(0);
     })
     .map_err(|_| command_error(CaptureError::StorageUnavailable))?;
@@ -316,13 +325,9 @@ pub async fn capture_selection_for_note<R: Runtime>(
             {
                 return Ok(SelectionDraftResult::Unavailable);
             }
-            crate::note_selection::read_for_note(
-                &app,
-                state.widget_accepts_focus.clone(),
-                &mut None,
-            )
-            .await
-            .map_err(command_error)?
+            crate::note_selection::read_for_note(&app, &mut None)
+                .await
+                .map_err(command_error)?
         };
         let target = app.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
@@ -498,11 +503,11 @@ fn recover_audio_after_failed_finalize<K: crate::key_store::KeyProvider>(
 
 static SCREENSHOT_PENDING: AtomicBool = AtomicBool::new(false);
 
-/// Restores the visible widget on success, cancellation, error or future drop.
+/// Restores the visible windows on success, cancellation, error or future drop.
 /// Keeping the lease for the entire native operation prevents overlapping
 /// screenshot commands from restoring a window into each other's capture.
 struct ScreenshotWindowGuard<R: Runtime> {
-    restore: Option<tauri::WebviewWindow<R>>,
+    restore: Vec<tauri::WebviewWindow<R>>,
 }
 
 impl<R: Runtime> ScreenshotWindowGuard<R> {
@@ -512,18 +517,19 @@ impl<R: Runtime> ScreenshotWindowGuard<R> {
             .map_err(|_| CaptureError::ScreenshotUnavailable)?;
         #[cfg(target_os = "linux")]
         crate::kwin::suspend();
-        let mut guard = Self { restore: None };
-        let window = app
-            .get_webview_window("main")
-            .ok_or(CaptureError::ScreenshotUnavailable)?;
-        if window
-            .is_visible()
-            .map_err(|_| CaptureError::ScreenshotUnavailable)?
-        {
-            guard.restore = Some(window.clone());
-            window
-                .hide()
-                .map_err(|_| CaptureError::ScreenshotUnavailable)?;
+        let mut guard = Self {
+            restore: Vec::new(),
+        };
+        for window in [capture_windows::toolbar(app)?, capture_windows::panel(app)?] {
+            if window
+                .is_visible()
+                .map_err(|_| CaptureError::ScreenshotUnavailable)?
+            {
+                guard.restore.push(window.clone());
+                window
+                    .hide()
+                    .map_err(|_| CaptureError::ScreenshotUnavailable)?;
+            }
         }
         Ok(guard)
     }
@@ -533,13 +539,16 @@ impl<R: Runtime> Drop for ScreenshotWindowGuard<R> {
     fn drop(&mut self) {
         #[cfg(target_os = "linux")]
         crate::kwin::resume();
-        if let Some(window) = self.restore.take() {
+        // The toolbar comes back first, so that the panel can be placed against it.
+        for window in self.restore.drain(..) {
+            let is_panel = window.label() == capture_windows::PANEL;
+            let accepts_focus = is_panel
+                || window
+                    .app_handle()
+                    .state::<AppState>()
+                    .toolbar_accepts_focus
+                    .load(Ordering::Acquire);
             let _ = window.show();
-            let accepts_focus = window
-                .app_handle()
-                .state::<AppState>()
-                .widget_accepts_focus
-                .load(Ordering::Acquire);
             if accepts_focus {
                 let _ = window.set_focus();
             }
@@ -547,6 +556,9 @@ impl<R: Runtime> Drop for ScreenshotWindowGuard<R> {
             {
                 let restoring = window.clone();
                 let _ = window.run_on_main_thread(move || {
+                    if is_panel {
+                        crate::kwin::place_panel_beside_toolbar();
+                    }
                     crate::kwin::request(&restoring, None, accepts_focus)
                 });
             }
@@ -1172,14 +1184,10 @@ pub(crate) fn open_quick_capture<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
 }
 
 fn queue_quick_capture<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
-    show_window(app)?;
     app.state::<AppState>()
         .quick_capture_pending
         .store(true, Ordering::Release);
-    app.get_webview_window("main")
-        .ok_or(CaptureError::StorageUnavailable)?
-        .emit("capture-open-quick-capture", ())
-        .map_err(|_| CaptureError::StorageUnavailable)
+    capture_windows::tell_panel(app, "capture-open-quick-capture", ())
 }
 
 /// Retain the one-use portal token until the renderer has made the editor
@@ -1224,13 +1232,9 @@ pub(crate) fn request_selection_review_with_token<R: Runtime>(
         if !has_pending {
             // This is the same bounded AT-SPI/PRIMARY reader used by the pencil.
             // Snapshot first: the following open event may focus Capture.
-            let selection = crate::note_selection::read_for_note(
-                &app,
-                state.widget_accepts_focus.clone(),
-                &mut token,
-            )
-            .await
-            .unwrap_or(NoteSelection::Unavailable);
+            let selection = crate::note_selection::read_for_note(&app, &mut token)
+                .await
+                .unwrap_or(NoteSelection::Unavailable);
             let Ok(mut pending) = state.selection_review.lock() else {
                 return;
             };
@@ -1266,9 +1270,10 @@ pub fn hide_capture_window<R: Runtime>(
     state
         .audio
         .while_idle(|| {
-            app.get_webview_window("main")
-                .ok_or(CaptureError::StorageUnavailable)
-                .and_then(|window| window.hide().map_err(|_| CaptureError::StorageUnavailable))
+            close_panel(&app)?;
+            capture_windows::toolbar(&app)?
+                .hide()
+                .map_err(|_| CaptureError::StorageUnavailable)
         })
         .map_err(command_error)
 }
@@ -1279,8 +1284,13 @@ pub fn hide_capture_window<R: Runtime>(
 pub(crate) fn hide_window_if_audio_idle<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
     // The frontend owns the flush/recording decision; taking the operation
     // mutex here could stall GTK while a recording is being finalized.
-    app.emit("capture-lifecycle-request", "hide")
-        .map_err(|_| CaptureError::StorageUnavailable)
+    capture_windows::tell_panel(app, "capture-lifecycle-request", "hide")
+}
+
+/// The window manager asked to close the panel. Its renderer protects the
+/// newest typing first and then hides it; Capture keeps running.
+pub(crate) fn close_panel_safely<R: Runtime>(app: &AppHandle<R>) {
+    let _ = capture_windows::tell_panel(app, "capture-lifecycle-request", "close");
 }
 
 /// A tray quit must never silently lose a recording. When audio is active or
@@ -1289,21 +1299,15 @@ pub(crate) fn hide_window_if_audio_idle<R: Runtime>(app: &AppHandle<R>) -> Resul
 pub(crate) fn quit_from_tray<R: Runtime>(app: &AppHandle<R>) {
     match app.state::<AppState>().audio.status() {
         Ok(status) if status.state != crate::audio_capture::AudioRecordingState::Idle => {
-            let _ = show_window(app);
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.emit("capture-tray-quit-blocked", ());
-            }
+            let _ = capture_windows::tell_panel(app, "capture-tray-quit-blocked", ());
         }
         Ok(_) => {
-            let _ = app.emit("capture-lifecycle-request", "quit");
+            let _ = capture_windows::tell_panel(app, "capture-lifecycle-request", "quit");
         }
         // If the recorder state cannot be read, retain the process and make
         // the visible window the recovery route rather than guessing it safe.
         Err(_) => {
-            let _ = show_window(app);
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.emit("capture-tray-quit-blocked", ());
-            }
+            let _ = capture_windows::tell_panel(app, "capture-tray-quit-blocked", ());
         }
     }
 }
@@ -1346,7 +1350,10 @@ pub fn update_capture_preferences<R: Runtime>(
     if next.always_on_top != current.always_on_top {
         // Compositors are allowed to decline pinning. The durable preference
         // is authoritative and will be retried whenever Capture is shown.
-        if let Some(window) = app.get_webview_window("main") {
+        for label in [capture_windows::TOOLBAR, capture_windows::PANEL] {
+            let Some(window) = app.get_webview_window(label) else {
+                continue;
+            };
             let _ = window.set_always_on_top(saved.always_on_top);
             #[cfg(target_os = "linux")]
             {
@@ -1470,20 +1477,15 @@ pub fn rollback_release<R: Runtime>(
     }
 }
 
-#[tauri::command]
-pub async fn set_widget_expanded<R: Runtime>(
-    app: AppHandle<R>,
-    expanded: bool,
-    screenshot_menu: Option<bool>,
+/// Run window work on GTK's main thread and wait for its answer.
+async fn on_main_thread<R: Runtime>(
+    app: &AppHandle<R>,
+    work: impl FnOnce(&AppHandle<R>) -> Result<()> + Send + 'static,
 ) -> std::result::Result<(), String> {
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
     let target = app.clone();
     app.run_on_main_thread(move || {
-        let _ = sender.try_send(resize_widget_surface(
-            &target,
-            expanded,
-            screenshot_menu.unwrap_or(false),
-        ));
+        let _ = sender.try_send(work(&target));
     })
     .map_err(|_| command_error(CaptureError::StorageUnavailable))?;
     receiver
@@ -1493,147 +1495,264 @@ pub async fn set_widget_expanded<R: Runtime>(
         .map_err(command_error)
 }
 
+/// Show or hide the panel. The toolbar keeps its size and position.
 #[tauri::command]
-pub fn start_widget_drag<R: Runtime>(app: AppHandle<R>) -> std::result::Result<(), String> {
-    app.get_webview_window("main")
-        .ok_or(CaptureError::StorageUnavailable)
-        .and_then(|window| {
-            window
-                .start_dragging()
-                .map_err(|_| CaptureError::StorageUnavailable)
-        })
-        .map_err(command_error)
-}
-
-pub(crate) fn resize_widget<R: Runtime>(app: &AppHandle<R>, expanded: bool) -> Result<()> {
-    resize_widget_surface(app, expanded, false)
-}
-
-fn resize_widget_surface<R: Runtime>(
-    app: &AppHandle<R>,
-    expanded: bool,
-    screenshot_menu: bool,
-) -> Result<()> {
-    app.get_webview_window("main")
-        .ok_or(CaptureError::StorageUnavailable)
-        .and_then(|window| {
-            let accepts_focus = expanded || screenshot_menu;
-            #[cfg(target_os = "linux")]
-            crate::window_activation::set_focusable(&window, accepts_focus)?;
-            #[cfg(not(target_os = "linux"))]
-            window
-                .set_focusable(accepts_focus)
-                .map_err(|_| CaptureError::StorageUnavailable)?;
-            let size = if expanded {
-                expanded_widget_size(app)?
-            } else {
-                remember_expanded_size(app, &window)?;
-                LogicalSize::new(
-                    COMPACT_WIDGET_WIDTH,
-                    if screenshot_menu {
-                        128.0
-                    } else {
-                        COMPACT_WIDGET_HEIGHT
-                    },
-                )
-            };
-            #[cfg(all(target_os = "linux", feature = "desktop"))]
-            {
-                use gtk::prelude::{ContainerExt, GtkWindowExt, WidgetExt};
-
-                // This function already runs on GTK's main thread. Configure
-                // the native surface here; a with_webview callback must not
-                // silently skip geometry when a nested window lookup fails.
-                let native = window
-                    .gtk_window()
-                    .map_err(|_| CaptureError::StorageUnavailable)?;
-                let container = window
-                    .default_vbox()
-                    .map_err(|_| CaptureError::StorageUnavailable)?;
-                // Wry packs the sole WebKit view directly into this GtkBox.
-                // `-1` restores WebKit's 200px natural request, so clear both
-                // requests to a real 1px minimum before resizing the toplevel.
-                container.set_size_request(1, 1);
-                for child in container.children() {
-                    child.set_size_request(1, 1);
-                }
-                let minimum = widget_size(expanded);
-                let hints = gtk::gdk::Geometry::new(
-                    minimum.width as i32,
-                    minimum.height as i32,
-                    0,
-                    0,
-                    0,
-                    0,
-                    1,
-                    1,
-                    0.,
-                    0.,
-                    gtk::gdk::Gravity::NorthWest,
-                );
-                native.set_resizable(expanded);
-                native.set_geometry_hints(
-                    None::<&gtk::Widget>,
-                    Some(&hints),
-                    gtk::gdk::WindowHints::MIN_SIZE,
-                );
-                native.resize(size.width as i32, size.height as i32);
-                if std::env::var("PANDATASK_CAPTURE_WINDOW_DIAGNOSTICS").as_deref() == Ok("1") {
-                    let (width, height) = native.size();
-                    eprintln!(
-                        "[capture-window] expanded={expanded} resizable={} requested={}x{} gtk-current={width}x{height}",
-                        native.is_resizable(), size.width, size.height
-                    );
-                }
-                crate::kwin::request(&window, None, accepts_focus);
-            }
-            #[cfg(not(all(target_os = "linux", feature = "desktop")))]
-            {
-                window
-                    .set_min_size(Some(widget_size(expanded)))
-                    .map_err(|_| CaptureError::StorageUnavailable)?;
-                window
-                    .set_resizable(expanded)
-                    .map_err(|_| CaptureError::StorageUnavailable)?;
-                window
-                    .set_size(size)
-                    .map_err(|_| CaptureError::StorageUnavailable)?;
-            }
-            app.state::<AppState>()
-                .widget_accepts_focus
-                .store(accepts_focus, Ordering::Release);
-            if accepts_focus && !SCREENSHOT_PENDING.load(Ordering::Acquire) {
-                let token = app
-                    .state::<AppState>()
-                    .pending_activation_token
-                    .lock()
-                    .map_err(|_| CaptureError::StorageUnavailable)?
-                    .take();
-                #[cfg(target_os = "linux")]
-                let _ = crate::window_activation::present_for_input(&window, token.as_deref());
-                #[cfg(not(target_os = "linux"))]
-                {
-                    let _ = token;
-                    let _ = window.set_focus();
-                }
-            }
-            Ok(())
-        })
-}
-
-fn widget_size(expanded: bool) -> LogicalSize<f64> {
-    LogicalSize::new(
-        if expanded {
-            EXPANDED_MIN_WIDTH
+pub async fn set_panel_open<R: Runtime>(
+    app: AppHandle<R>,
+    open: bool,
+) -> std::result::Result<(), String> {
+    on_main_thread(&app, move |app| {
+        if open {
+            open_panel(app)
         } else {
-            COMPACT_WIDGET_WIDTH
-        },
-        if expanded {
-            EXPANDED_MIN_HEIGHT
+            close_panel(app)
+        }
+    })
+    .await
+}
+
+/// Make room under the toolbar for its screenshot actions, or take it back.
+#[tauri::command]
+pub async fn set_toolbar_menu<R: Runtime>(
+    app: AppHandle<R>,
+    open: bool,
+) -> std::result::Result<(), String> {
+    on_main_thread(&app, move |app| resize_toolbar(app, open)).await
+}
+
+/// The toolbar passes a click on; the panel's renderer decides what happens.
+#[tauri::command]
+pub fn request_panel_action<R: Runtime>(
+    app: AppHandle<R>,
+    action: ToolbarAction,
+) -> std::result::Result<(), String> {
+    capture_windows::tell_panel(&app, "capture-toolbar-action", action).map_err(command_error)
+}
+
+/// The panel tells the toolbar what to show. The last state is kept for a
+/// toolbar that starts listening later.
+#[tauri::command]
+pub fn publish_toolbar_state<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    toolbar: ToolbarState,
+) -> std::result::Result<(), String> {
+    *state
+        .toolbar_state
+        .lock()
+        .map_err(|_| command_error(CaptureError::StorageUnavailable))? = Some(toolbar.clone());
+    app.emit_to(capture_windows::TOOLBAR, "capture-toolbar-state", toolbar)
+        .map_err(|_| command_error(CaptureError::StorageUnavailable))
+}
+
+#[tauri::command]
+pub fn get_toolbar_state(
+    state: State<'_, AppState>,
+) -> std::result::Result<Option<ToolbarState>, String> {
+    state
+        .toolbar_state
+        .lock()
+        .map(|toolbar| toolbar.clone())
+        .map_err(|_| command_error(CaptureError::StorageUnavailable))
+}
+
+/// Each window drags itself: the caller is the window whose bar was pressed.
+#[tauri::command]
+pub fn start_widget_drag<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+) -> std::result::Result<(), String> {
+    window
+        .start_dragging()
+        .map_err(|_| command_error(CaptureError::StorageUnavailable))
+}
+
+pub(crate) fn resize_toolbar<R: Runtime>(app: &AppHandle<R>, menu_open: bool) -> Result<()> {
+    let window = capture_windows::toolbar(app)?;
+    set_accepts_focus(&window, menu_open)?;
+    let compact = LogicalSize::new(COMPACT_WIDGET_WIDTH, COMPACT_WIDGET_HEIGHT);
+    let size = LogicalSize::new(
+        COMPACT_WIDGET_WIDTH,
+        if menu_open {
+            128.0
         } else {
             COMPACT_WIDGET_HEIGHT
         },
-    )
+    );
+    shape_window(&window, size, compact, false)?;
+    #[cfg(target_os = "linux")]
+    crate::kwin::request(&window, None, menu_open);
+    app.state::<AppState>()
+        .toolbar_accepts_focus
+        .store(menu_open, Ordering::Release);
+    if menu_open {
+        present(app, &window)?;
+    }
+    Ok(())
+}
+
+/// Open the panel for a caller that already holds the shortcut's token.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+pub(crate) fn open_panel_with_token<R: Runtime>(
+    app: &AppHandle<R>,
+    token: Option<String>,
+) -> Result<()> {
+    if token.is_some() {
+        *app.state::<AppState>()
+            .pending_activation_token
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)? = token;
+    }
+    open_panel(app)
+}
+
+fn open_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    // A screenshot in progress restores the windows it hid; opening one now
+    // would put it in the picture.
+    if SCREENSHOT_PENDING.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let window = capture_windows::panel(app)?;
+    let opening = !window
+        .is_visible()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    set_accepts_focus(&window, true)?;
+    if opening {
+        let minimum = LogicalSize::new(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT);
+        shape_window(&window, expanded_widget_size(app)?, minimum, true)?;
+        let _ = window.set_always_on_top(always_on_top(app)?);
+        #[cfg(target_os = "linux")]
+        crate::kwin::place_panel_beside_toolbar();
+        window
+            .show()
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+    }
+    present(app, &window)
+}
+
+fn close_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    let window = capture_windows::panel(app)?;
+    if window
+        .is_visible()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+    {
+        remember_expanded_size(app, &window)?;
+    }
+    window.hide().map_err(|_| CaptureError::StorageUnavailable)
+}
+
+fn set_accepts_focus<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    accepts_focus: bool,
+) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    return crate::window_activation::set_focusable(window, accepts_focus);
+    #[cfg(not(target_os = "linux"))]
+    window
+        .set_focusable(accepts_focus)
+        .map_err(|_| CaptureError::StorageUnavailable)
+}
+
+/// Bring a window forward for typing, with the shortcut's one-use token if any.
+fn present<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>) -> Result<()> {
+    if SCREENSHOT_PENDING.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let token = app
+        .state::<AppState>()
+        .pending_activation_token
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .take();
+    #[cfg(target_os = "linux")]
+    let _ = crate::window_activation::present_for_input(window, token.as_deref());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = token;
+        let _ = window.set_focus();
+    }
+    Ok(())
+}
+
+fn shape_window<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    size: LogicalSize<f64>,
+    minimum: LogicalSize<f64>,
+    resizable: bool,
+) -> Result<()> {
+    #[cfg(all(target_os = "linux", feature = "desktop"))]
+    {
+        use gtk::prelude::{ContainerExt, GtkWindowExt, WidgetExt};
+
+        // Callers are on GTK's main thread. Configure the native surface here;
+        // a with_webview callback must not silently skip geometry when a
+        // nested window lookup fails.
+        let native = window
+            .gtk_window()
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        let container = window
+            .default_vbox()
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        // Wry packs the sole WebKit view directly into this GtkBox.
+        // `-1` restores WebKit's 200px natural request, so clear both
+        // requests to a real 1px minimum before resizing the toplevel.
+        container.set_size_request(1, 1);
+        for child in container.children() {
+            child.set_size_request(1, 1);
+        }
+        let hints = gtk::gdk::Geometry::new(
+            minimum.width as i32,
+            minimum.height as i32,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0.,
+            0.,
+            gtk::gdk::Gravity::NorthWest,
+        );
+        native.set_resizable(resizable);
+        native.set_geometry_hints(
+            None::<&gtk::Widget>,
+            Some(&hints),
+            gtk::gdk::WindowHints::MIN_SIZE,
+        );
+        native.resize(size.width as i32, size.height as i32);
+        if std::env::var("PANDATASK_CAPTURE_WINDOW_DIAGNOSTICS").as_deref() == Ok("1") {
+            let (width, height) = native.size();
+            eprintln!(
+                "[capture-window] window={} resizable={} requested={}x{} gtk-current={width}x{height}",
+                window.label(),
+                native.is_resizable(),
+                size.width,
+                size.height
+            );
+        }
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop")))]
+    {
+        window
+            .set_min_size(Some(minimum))
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        window
+            .set_resizable(resizable)
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        window
+            .set_size(size)
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+    }
+    Ok(())
+}
+
+fn always_on_top<R: Runtime>(app: &AppHandle<R>) -> Result<bool> {
+    Ok(app
+        .state::<AppState>()
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .get()
+        .always_on_top)
 }
 
 fn clamp_expanded_size(size: LogicalSize<f64>) -> LogicalSize<f64> {
@@ -1690,25 +1809,17 @@ pub fn show_window<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
     if SCREENSHOT_PENDING.load(Ordering::Acquire) {
         return Ok(());
     }
-    let window = app
-        .get_webview_window("main")
-        .ok_or(CaptureError::StorageUnavailable)?;
+    let window = capture_windows::toolbar(app)?;
     // Pinning is desirable, but a compositor that declines it must not make
     // the capture surface itself unavailable.
-    let always_on_top = app
-        .state::<AppState>()
-        .preferences
-        .lock()
-        .map_err(|_| CaptureError::StorageUnavailable)?
-        .get()
-        .always_on_top;
+    let always_on_top = always_on_top(app)?;
     let _ = window.set_always_on_top(always_on_top);
     #[cfg(target_os = "linux")]
     {
         let showing = window.clone();
         let activate = app
             .state::<AppState>()
-            .widget_accepts_focus
+            .toolbar_accepts_focus
             .load(Ordering::Acquire);
         let _ = window.run_on_main_thread(move || {
             crate::kwin::request(&showing, Some(always_on_top), activate)
@@ -1719,7 +1830,7 @@ pub fn show_window<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
         .map_err(|_| CaptureError::StorageUnavailable)?;
     if app
         .state::<AppState>()
-        .widget_accepts_focus
+        .toolbar_accepts_focus
         .load(Ordering::Acquire)
     {
         window
@@ -1849,18 +1960,21 @@ mod tests {
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     #[test]
     fn selection_result_marks_unknown_source_and_omits_the_reason_code() {
-        let unknown_source = crate::capture::SourceObservationCapture::desktop_accessibility_selection(
-            crate::capture::SourceCaptureAction::Save,
-            1,
-            None,
-            None,
-        );
+        let unknown_source =
+            crate::capture::SourceObservationCapture::desktop_accessibility_selection(
+                crate::capture::SourceCaptureAction::Save,
+                1,
+                None,
+                None,
+            );
         let result = stage_note_selection(
             NoteSelection::Text {
                 text: Zeroizing::new("Selected passage".to_owned()),
                 source: Some(Box::new(unknown_source.clone())),
                 primary: false,
-                source_reason: Some(crate::source_context::SourceUnavailableReason::ProcessMismatch),
+                source_reason: Some(
+                    crate::source_context::SourceUnavailableReason::ProcessMismatch,
+                ),
             },
             |text, source| {
                 Ok(crate::spool::OrdinaryDraft {
@@ -1881,12 +1995,13 @@ mod tests {
         assert!(!serialized.contains("process_mismatch"));
         assert!(!serialized.contains("sourceReason"));
 
-        let known_source = crate::capture::SourceObservationCapture::desktop_accessibility_selection(
-            crate::capture::SourceCaptureAction::Save,
-            1,
-            Some("Synthetic Reader".to_owned()),
-            None,
-        );
+        let known_source =
+            crate::capture::SourceObservationCapture::desktop_accessibility_selection(
+                crate::capture::SourceCaptureAction::Save,
+                1,
+                Some("Synthetic Reader".to_owned()),
+                None,
+            );
         let known = stage_note_selection(
             NoteSelection::Text {
                 text: Zeroizing::new("Selected passage".to_owned()),

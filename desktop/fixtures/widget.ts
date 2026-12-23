@@ -1,6 +1,8 @@
 import { mount } from 'svelte';
 import App from '../src/App.svelte';
+import Toolbar from '../src/Toolbar.svelte';
 import '../src/app.css';
+import { joinWindows } from './join-windows';
 import type { AudioRecordingStatus, CaptureApi, CaptureReceipt, CaptureDestination, ConnectionProfile, DeliveryStatus, OrdinaryDraft, CapturePreferences, PendingAnnotationIntent } from '../src/lib/types';
 
 let mode = 'normal';
@@ -9,7 +11,7 @@ let nativeFocusListener: ((focused: boolean) => void) | null = null;
 let plainOpenPending = false;
 let pendingShortcut: string | null = null;
 const selectionExample = new URLSearchParams(location.search).get('selection') ?? 'empty';
-const expandedSize = new URLSearchParams(location.search).get('size') === 'minimum' ? [352, 252] : [380, 420];
+const expandedSize = new URLSearchParams(location.search).get('size') === 'minimum' ? [352, 252] : [440, 480];
 let draft: OrdinaryDraft = { draftId: crypto.randomUUID(), revision: 0, text: '', pasteHint: null };
 let audio: AudioRecordingStatus = { state: 'idle', elapsedMs: 0 };
 let recordingStarted = 0;
@@ -23,7 +25,18 @@ const texts = new Map<string, string>();
 const profiles: ConnectionProfile[] = [];
 const destinations = new Map<string, CaptureDestination>();
 let activeProfile: ConnectionProfile | null = null;
-let lifecycle: ((kind: 'hide' | 'quit') => void) | null = null;
+let lifecycle: ((kind: 'hide' | 'quit' | 'close') => void) | null = null;
+const panelRoot = document.querySelector<HTMLElement>('#panel')!;
+let menuOpen = false;
+function resizeFixture() {
+  const toolbarHeight = menuOpen ? 128 : 44;
+  const style = document.documentElement.style;
+  style.setProperty('--fixture-toolbar-height', `${toolbarHeight}px`);
+  style.setProperty('--fixture-width', `${expandedSize[0]}px`);
+  style.setProperty('--fixture-height', `${expandedSize[1]}px`);
+  const size = panelRoot.hidden ? [238, toolbarHeight] : [Math.max(238, expandedSize[0]), toolbarHeight + 8 + expandedSize[1]];
+  if (window.parent !== window) window.parent.postMessage({ resize: size }, location.origin);
+}
 const report = (receipt: string) => {
   if (window.parent === window) document.querySelector('#fixture-result')!.textContent = receipt;
   else window.parent.postMessage({ receipt }, location.origin);
@@ -58,7 +71,6 @@ function recordingStatus(): AudioRecordingStatus {
   return audio.state === 'recording' ? { ...audio, elapsedMs: Date.now() - recordingStarted } : audio;
 }
 const api: CaptureApi = {
-  primeSelectionSource: async () => undefined,
   forgetSelectionSource: async () => undefined,
   attachScreenshotToDraft: async (id, revision) => {
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
@@ -149,16 +161,12 @@ const api: CaptureApi = {
     return null;
   },
   completeExit: async () => report('Quit accepted after draft protection (simulated).'),
-  hideCaptureWindow: async () => report('Hide accepted after draft protection (simulated).'),
+  hideCaptureWindow: async () => { panelRoot.hidden = true; resizeFixture(); report('Hide accepted after draft protection (simulated).'); },
   startWidgetDrag: async () => undefined,
   startWidgetResize: async () => undefined,
-  setWidgetExpanded: async (expanded, screenshotMenu = false) => {
-    const [width, height] = expanded ? expandedSize : [238, screenshotMenu ? 128 : 44];
-    document.documentElement.style.setProperty('--fixture-width', `${width}px`);
-    document.documentElement.style.setProperty('--fixture-height', `${height}px`);
-    nativeFocusListener?.(expanded || screenshotMenu);
-    if (window.parent !== window) window.parent.postMessage({ resize: [width, height] }, location.origin);
-  },
+  setPanelOpen: async (open) => { panelRoot.hidden = !open; resizeFixture(); nativeFocusListener?.(open); },
+  publishToolbarState: async () => undefined,
+  onToolbarAction: async () => () => undefined,
   startAudioCapture: async () => {
     if (mode === 'mic-error') throw new Error('Disposable microphone fault');
     recordingStarted = Date.now();
@@ -182,4 +190,9 @@ const api: CaptureApi = {
   saveAnnotationText: async (_id, text) => { annotation = null; return accepted(undefined, text); },
   discardAnnotationIntent: async () => { annotation = null; },
 };
-mount(App, { target: document.querySelector('#app')!, props: { api } });
+const windows = joinWindows(api, {
+  setToolbarMenu: async (open) => { menuOpen = open; resizeFixture(); },
+});
+mount(Toolbar, { target: document.querySelector('#toolbar')!, props: { api: windows.toolbar } });
+mount(App, { target: panelRoot, props: { api: windows.panel } });
+resizeFixture();

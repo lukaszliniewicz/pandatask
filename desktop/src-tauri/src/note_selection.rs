@@ -9,6 +9,7 @@ use crate::{
     capture::{
         MAX_CAPTURE_BYTES, SourceCaptureAction, SourceObservationCapture, SourceObservationQuote,
     },
+    capture_windows,
     error::{CaptureError, Result},
     source_context::{self, SourceUnavailableReason, WindowContext, WindowReference},
 };
@@ -236,10 +237,7 @@ pub(crate) struct SourceAnchorState(std::sync::Mutex<SourceAnchorSlot>);
 /// The accessibility anchor keeps its own three-second freshness limit, and
 /// no Text/Document user content is requested here.
 pub(crate) fn prime_source<R: Runtime>(app: &AppHandle<R>) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    if window.is_focused().unwrap_or(true) {
+    if capture_windows::any_focused(app) {
         return;
     }
     let Some(state) = app.try_state::<SourceAnchorState>() else {
@@ -291,13 +289,10 @@ pub(crate) fn forget_source<R: Runtime>(app: &AppHandle<R>) {
 }
 
 async fn resolve_probe(probe: AnchorProbe) -> ProbeOutcome {
-    let outcome = futures_lite::future::or(
-        async { probe.job.await.ok() },
-        async {
-            async_io::Timer::after(PROBE_WAIT).await;
-            None
-        },
-    )
+    let outcome = futures_lite::future::or(async { probe.job.await.ok() }, async {
+        async_io::Timer::after(PROBE_WAIT).await;
+        None
+    })
     .await;
     match outcome {
         Some(outcome) => ProbeOutcome {
@@ -325,7 +320,6 @@ async fn take_anchor<R: Runtime>(app: &AppHandle<R>) -> ProbeOutcome {
 
 async fn primary_with_context<R: Runtime>(
     app: &AppHandle<R>,
-    focusable: std::sync::Arc<std::sync::atomic::AtomicBool>,
     activation_token: Option<String>,
     context: Option<WindowContext>,
     lookup_reason: Option<SourceUnavailableReason>,
@@ -346,7 +340,7 @@ async fn primary_with_context<R: Runtime>(
         }
         None => None,
     };
-    let mut selection = read_primary_once(app, focusable, activation_token).await?;
+    let mut selection = read_primary_once(app, activation_token).await?;
     if let NoteSelection::Text {
         text,
         source,
@@ -428,15 +422,11 @@ fn match_anchored_primary(anchored: NoteSelection, primary: NoteSelection) -> No
 
 pub(crate) async fn read_for_note<R: Runtime>(
     app: &AppHandle<R>,
-    focusable: std::sync::Arc<std::sync::atomic::AtomicBool>,
     activation_token: &mut Option<String>,
 ) -> Result<NoteSelection> {
-    // Some compositors can activate a toolbar despite its non-focusable hint.
     // Never mistake Capture's own editor for the app the user selected from.
-    let widget = app
-        .get_webview_window("main")
-        .ok_or(CaptureError::StorageUnavailable)?;
-    if widget.is_focused().unwrap_or(true) {
+    // Some compositors can also activate a toolbar despite its non-focusable hint.
+    if capture_windows::any_focused(app) {
         let probe = take_anchor(app).await;
         let mut lookup_reason = probe.reason;
         let context = if let Some(native) = probe.native {
@@ -466,7 +456,7 @@ pub(crate) async fn read_for_note<R: Runtime>(
             };
             let anchored = accessibility_result(result, context.as_ref(), None, lookup_reason)?;
             if matches!(anchored, NoteSelection::Text { .. }) {
-                let primary = read_primary_once(app, focusable, activation_token.take()).await?;
+                let primary = read_primary_once(app, activation_token.take()).await?;
                 return Ok(match_anchored_primary(anchored, primary));
             }
             if !matches!(anchored, NoteSelection::Unavailable) {
@@ -475,14 +465,7 @@ pub(crate) async fn read_for_note<R: Runtime>(
         }
         #[cfg(feature = "native-fixture")]
         eprintln!("[fixture] selection: Capture focused; PRIMARY path");
-        return primary_with_context(
-            app,
-            focusable,
-            activation_token.take(),
-            context,
-            lookup_reason,
-        )
-        .await;
+        return primary_with_context(app, activation_token.take(), context, lookup_reason).await;
     }
     // Finish any hover-only native query before starting another script. Its
     // old context is ignored here: the external app is still focused, so use a
@@ -527,49 +510,33 @@ pub(crate) async fn read_for_note<R: Runtime>(
     if !matches!(selection, NoteSelection::Unavailable) {
         return Ok(selection);
     }
-    primary_with_context(
-        app,
-        focusable,
-        activation_token.take(),
-        context,
-        lookup_reason,
-    )
-    .await
+    primary_with_context(app, activation_token.take(), context, lookup_reason).await
 }
 
 async fn read_primary_once<R: Runtime>(
     app: &AppHandle<R>,
-    focusable: std::sync::Arc<std::sync::atomic::AtomicBool>,
     activation_token: Option<String>,
 ) -> Result<NoteSelection> {
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
     let ui_app = app.clone();
     app.run_on_main_thread(move || {
-        let Some(window) = ui_app.get_webview_window("main") else {
-            let _ = sender.try_send(NoteSelection::Unavailable);
-            return;
-        };
-        // Wayland offers PRIMARY only to the focused client. Accessibility has
-        // finished before this activation; do not guess its source afterwards.
-        if crate::window_activation::present_for_input(&window, activation_token.as_deref())
-            .is_err()
-        {
-            let _ = crate::window_activation::set_focusable(
-                &window,
-                focusable.load(std::sync::atomic::Ordering::Acquire),
-            );
+        // Wayland offers PRIMARY only to the focused client, so the panel opens
+        // before the read instead of after it. Accessibility has finished by
+        // now; do not guess its source afterwards.
+        if crate::commands::open_panel_with_token(&ui_app, activation_token).is_err() {
             let _ = sender.try_send(NoteSelection::Unavailable);
             return;
         }
-        let Ok(native) = window.gtk_window() else {
+        let Some(native) = capture_windows::panel(&ui_app)
+            .ok()
+            .and_then(|panel| panel.gtk_window().ok())
+        else {
             let _ = sender.try_send(NoteSelection::Unavailable);
             return;
         };
         let deadline = Rc::new(RefCell::new(None::<glib::SourceId>));
         let focus_wait = Rc::new(RefCell::new(None::<glib::SourceId>));
         let timer_sender = sender.clone();
-        let timer_window = window.clone();
-        let timer_focusable = focusable.clone();
         let timer_deadline = deadline.clone();
         let timer_focus_wait = focus_wait.clone();
         *deadline.borrow_mut() = Some(glib::timeout_add_local_once(
@@ -579,10 +546,6 @@ async fn read_primary_once<R: Runtime>(
                 if let Some(wait) = timer_focus_wait.take() {
                     wait.remove();
                 }
-                let _ = crate::window_activation::set_focusable(
-                    &timer_window,
-                    timer_focusable.load(std::sync::atomic::Ordering::Acquire),
-                );
                 let _ = timer_sender.try_send(NoteSelection::Unavailable);
             },
         ));
@@ -597,10 +560,6 @@ async fn read_primary_once<R: Runtime>(
                     if let Some(timer) = deadline.take() {
                         timer.remove();
                     }
-                    let _ = crate::window_activation::set_focusable(
-                        &window,
-                        focusable.load(std::sync::atomic::Ordering::Acquire),
-                    );
                     return glib::ControlFlow::Break;
                 }
                 if !native.is_active() {
@@ -608,8 +567,6 @@ async fn read_primary_once<R: Runtime>(
                 }
                 active_focus_wait.take();
                 let request_deadline = deadline.clone();
-                let request_window = window.clone();
-                let request_focusable = focusable.clone();
                 let request_sender = sender.clone();
                 let clipboard = gtk::Clipboard::get(&gdk::SELECTION_PRIMARY);
                 // Let GTK negotiate the producer's text MIME type. Qt and
@@ -623,10 +580,6 @@ async fn read_primary_once<R: Runtime>(
                     let result = text.map_or(NoteSelection::Unavailable, |text| {
                         classify_primary(text.as_bytes())
                     });
-                    let _ = crate::window_activation::set_focusable(
-                        &request_window,
-                        request_focusable.load(std::sync::atomic::Ordering::Acquire),
-                    );
                     let _ = request_sender.try_send(result);
                 });
                 glib::ControlFlow::Break
@@ -900,7 +853,10 @@ mod tests {
         else {
             panic!("exact accessibility selection")
         };
-        assert_eq!(source.source.method, SourceObservationMethod::DesktopAccessibilitySelection);
+        assert_eq!(
+            source.source.method,
+            SourceObservationMethod::DesktopAccessibilitySelection
+        );
         assert_eq!(source.source.confidence, SourceObservationConfidence::Exact);
         assert_eq!(source.source.application.as_deref(), Some("Exposed reader"));
         assert_eq!(source.source.window.as_deref(), Some("Compositor window"));

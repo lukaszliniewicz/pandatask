@@ -5,6 +5,8 @@ pub mod attachment;
 pub mod audio_capture;
 pub mod capture;
 #[cfg(any(feature = "desktop", feature = "desktop-commands"))]
+mod capture_windows;
+#[cfg(any(feature = "desktop", feature = "desktop-commands"))]
 mod commands;
 pub mod crypto;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
@@ -96,6 +98,8 @@ pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(not(feature = "native-fixture"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // Starting Capture again brings back a hidden toolbar as well.
+        let _ = commands::show_window(app);
         let _ = open_quick_capture(app);
     }));
     // global-hotkey initializes X11 resources; do not even load it on Wayland.
@@ -166,26 +170,34 @@ pub fn run() {
                 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
                 selection_review: std::sync::Mutex::new(None),
                 pending_activation_token: std::sync::Mutex::new(None),
-                widget_accepts_focus: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+                toolbar_accepts_focus: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
                     false,
                 )),
+                toolbar_state: std::sync::Mutex::new(None),
                 audio,
                 preferences: std::sync::Mutex::new(preferences),
                 release_update: std::sync::Mutex::new(None),
             });
             #[cfg(target_os = "linux")]
-            if let Some(window) = app.get_webview_window("main") {
+            for label in [capture_windows::TOOLBAR, capture_windows::PANEL] {
                 use gtk::prelude::{GtkWindowExt, WidgetExt};
 
+                let Some(window) = app.get_webview_window(label) else {
+                    continue;
+                };
                 let native = window.gtk_window()?;
                 // Keep a custom, hidden titlebar: None lets GTK insert a new
                 // default 28px bar when the editor becomes resizable on Wayland.
-                // The widget provides its own controls and drag area.
+                // Each window provides its own controls and drag area.
                 let titlebar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
                 titlebar.set_no_show_all(true);
                 native.set_titlebar(Some(&titlebar));
                 native.set_decorated(false);
-                native.connect_hide(|_| kwin::cancel());
+                let hidden = window.clone();
+                native.connect_hide(move |_| kwin::cancel(&hidden));
+            }
+            #[cfg(target_os = "linux")]
+            {
                 let above = app
                     .state::<AppState>()
                     .preferences
@@ -193,12 +205,14 @@ pub fn run() {
                     .map_err(|_| "Capture preferences are unavailable.")?
                     .get()
                     .always_on_top;
-                kwin::request(&window, Some(above), false);
+                if let Some(window) = app.get_webview_window(capture_windows::TOOLBAR) {
+                    kwin::request(&window, Some(above), false);
+                }
             }
             // Some GTK/WebKit compositors apply their own first-show minimum.
             // Reassert the compact contract after the native window exists so
             // Capture never flashes as a conventional application window.
-            commands::resize_widget(app.handle(), false).map_err(|error| error.to_string())?;
+            commands::resize_toolbar(app.handle(), false).map_err(|error| error.to_string())?;
             #[cfg(target_os = "linux")]
             {
                 desktop_shortcuts::start(app.handle());
@@ -217,8 +231,19 @@ pub fn run() {
                 let _ = install_linux_tray(app.handle());
             }
             #[cfg(feature = "native-fixture")]
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_title("[Fixture] Pandatask Capture — local only");
+            for (label, title) in [
+                (
+                    capture_windows::TOOLBAR,
+                    "[Fixture] Pandatask Capture — local only",
+                ),
+                (
+                    capture_windows::PANEL,
+                    "[Fixture] Pandatask Capture panel — local only",
+                ),
+            ] {
+                if let Some(window) = app.get_webview_window(label) {
+                    let _ = window.set_title(title);
+                }
             }
             let launched_by_autostart = launched_by_autostart();
             let start_hidden = app
@@ -236,7 +261,11 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                commands::quit_from_tray(window.app_handle());
+                if window.label() == capture_windows::PANEL {
+                    commands::close_panel_safely(window.app_handle());
+                } else {
+                    commands::quit_from_tray(window.app_handle());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -263,7 +292,11 @@ pub fn run() {
             commands::hide_capture_window,
             commands::consume_quick_capture_request,
             commands::start_widget_drag,
-            commands::set_widget_expanded,
+            commands::set_panel_open,
+            commands::set_toolbar_menu,
+            commands::request_panel_action,
+            commands::publish_toolbar_state,
+            commands::get_toolbar_state,
             commands::get_capture_preferences,
             commands::update_capture_preferences,
             commands::get_release_status,

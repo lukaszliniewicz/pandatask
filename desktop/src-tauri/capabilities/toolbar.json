@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-toolbar",
+  "description": "The Capture toolbar: it shows a published state and passes clicks to the panel. It can read no capture, draft or setting.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-prime-selection-source",
+    "allow-forget-selection-source",
+    "allow-start-widget-drag",
+    "allow-set-toolbar-menu",
+    "allow-request-panel-action",
+    "allow-get-toolbar-state"
+  ]
+}

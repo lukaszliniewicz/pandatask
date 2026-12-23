@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
+import { joinWindows } from '../fixtures/join-windows';
 import App from './App.svelte';
+import Toolbar from './Toolbar.svelte';
 import type {
   CaptureApi,
   CaptureReceipt,
@@ -11,6 +13,7 @@ import type {
   QuickCaptureRequest,
   SelectionDraftResult,
   OrdinaryDraft,
+  ToolbarApi,
 } from './lib/types';
 
 const receipt: CaptureReceipt = {
@@ -41,7 +44,6 @@ const unpairedDelivery: DeliveryStatus = {
 function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
   let protectedState: OrdinaryDraft = { draftId: receipt.captureId, revision: 0, text: '', pasteHint: null as import('./lib/types').PasteHint | null };
   const api: CaptureApi = {
-    primeSelectionSource: vi.fn().mockResolvedValue(undefined),
     forgetSelectionSource: vi.fn().mockResolvedValue(undefined),
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn(async (draftId, revision) => {
@@ -96,7 +98,9 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     onWindowFocusChanged: vi.fn().mockResolvedValue(() => undefined),
     startWidgetDrag: vi.fn().mockResolvedValue(undefined),
     startWidgetResize: vi.fn().mockResolvedValue(undefined),
-    setWidgetExpanded: vi.fn().mockResolvedValue(undefined),
+    setPanelOpen: vi.fn().mockResolvedValue(undefined),
+    publishToolbarState: vi.fn().mockResolvedValue(undefined),
+    onToolbarAction: vi.fn().mockResolvedValue(() => undefined),
     getCapturePreferences: vi.fn().mockResolvedValue({
       version: 1,
       alwaysOnTop: true,
@@ -179,19 +183,59 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
   return api;
 }
 
-function captureStatus() {
-  return screen.getByRole('status', { name: 'Capture status' });
+const panelWindow = () => document.querySelector<HTMLElement>('[data-window="panel"]')!;
+const panel = () => within(panelWindow());
+const toolbar = () => within(document.querySelector<HTMLElement>('[data-window="toolbar"]')!);
+
+/** Both windows in one page. The panel's is hidden and shown as the native side would. */
+async function renderCapture(api: CaptureApi, commands: Partial<ToolbarApi> = {}): Promise<ToolbarApi> {
+  const windows = joinWindows(api, {
+    primeSelectionSource: vi.fn().mockResolvedValue(undefined),
+    setToolbarMenu: vi.fn().mockResolvedValue(undefined),
+    ...commands,
+  });
+  for (const name of ['toolbar', 'panel']) {
+    const element = document.createElement('div');
+    element.dataset.window = name;
+    element.hidden = name === 'panel';
+    document.body.append(element);
+  }
+  const native: CaptureApi = {
+    ...windows.panel,
+    setPanelOpen: async (open) => { await api.setPanelOpen(open); panelWindow().hidden = !open; },
+    hideCaptureWindow: async () => { await api.hideCaptureWindow(); panelWindow().hidden = true; },
+  };
+  render(Toolbar, { target: document.querySelector('[data-window="toolbar"]')!, props: { api: windows.toolbar } });
+  render(App, { target: panelWindow(), props: { api: native } });
+  await waitFor(async () => expect(await windows.toolbar.getToolbarState()).not.toBeNull());
+  return windows.toolbar;
 }
 
-async function expandWidget() {
-  const button = screen.getByRole('button', { name: 'Open quick capture' });
+function captureStatus() {
+  return panel().getByRole('status', { name: 'Capture status' });
+}
+
+async function clickToolbar(name: string) {
+  const button = await toolbar().findByRole('button', { name });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   await fireEvent.click(button);
-  await screen.findByLabelText('What do you want to remember?');
 }
 
+async function openPanel() {
+  await clickToolbar('Open quick capture');
+  await waitFor(() => expect(panelWindow().hidden).toBe(false));
+  const close = panel().getByRole('button', { name: 'Close panel' });
+  await waitFor(() => expect((close as HTMLButtonElement).disabled).toBe(false));
+}
+
+async function closePanel() {
+  await fireEvent.click(panel().getByRole('button', { name: 'Close panel' }));
+}
+
+const panelClosed = () => waitFor(() => expect(panelWindow().hidden).toBe(true));
+
 async function selectView(name: 'Write' | 'Recent' | 'Settings') {
-  const button = screen.getByRole('button', { name });
+  const button = panel().getByRole('button', { name });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   await fireEvent.click(button);
   await waitFor(() => expect(button.getAttribute('aria-current')).toBe('page'));
@@ -226,22 +270,22 @@ function pasteEvent(
 describe('Capture capture surface', () => {
   it('primes source identity on toolbar entry but waits for the pencil before reading a selection', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    const toolbar = await screen.findByRole('toolbar', { name: 'Capture toolbar' });
-    await fireEvent.pointerEnter(toolbar);
-    expect(api.primeSelectionSource).toHaveBeenCalledOnce();
+    const commands = await renderCapture(api);
+    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
+    await fireEvent.pointerEnter(strip);
+    expect(commands.primeSelectionSource).toHaveBeenCalledOnce();
     expect(api.captureSelectionForNote).not.toHaveBeenCalled();
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Open quick capture' }));
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Open quick capture' }));
     await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledOnce());
   });
 
   it('forgets the hovered window when the pointer leaves the toolbar', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    const toolbar = await screen.findByRole('toolbar', { name: 'Capture toolbar' });
-    await fireEvent.pointerEnter(toolbar);
-    await fireEvent.pointerLeave(toolbar);
+    await renderCapture(api);
+    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
+    await fireEvent.pointerEnter(strip);
+    await fireEvent.pointerLeave(strip);
     await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
   });
 
@@ -250,29 +294,56 @@ describe('Capture capture surface', () => {
     const api = apiWith({
       captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
     });
-    render(App, { props: { api } });
-    const toolbar = await screen.findByRole('toolbar', { name: 'Capture toolbar' });
-    const pencil = screen.getByRole('button', { name: 'Open quick capture' });
+    await renderCapture(api);
+    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
+    const pencil = toolbar().getByRole('button', { name: 'Open quick capture' });
     await waitFor(() => expect((pencil as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.pointerEnter(toolbar);
+    await fireEvent.pointerEnter(strip);
     await fireEvent.pointerDown(pencil, { button: 0 });
-    await fireEvent.pointerLeave(toolbar);
+    await fireEvent.pointerLeave(strip);
     expect(api.forgetSelectionSource).not.toHaveBeenCalled();
     await fireEvent.click(pencil);
     await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledOnce());
     expect(api.forgetSelectionSource).not.toHaveBeenCalled();
   });
 
-  it('forgets a press that leaves the toolbar and ends without a click', async () => {
+  it('forgets a press on a button that leaves the toolbar and ends without a click', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    const toolbar = await screen.findByRole('toolbar', { name: 'Capture toolbar' });
-    await fireEvent.pointerEnter(toolbar);
-    await fireEvent.pointerDown(toolbar, { button: 0 });
-    await fireEvent.pointerLeave(toolbar);
+    await renderCapture(api);
+    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
+    await fireEvent.pointerEnter(strip);
+    await fireEvent.pointerDown(toolbar().getByRole('button', { name: 'Open quick capture' }), { button: 0 });
+    await fireEvent.pointerLeave(strip);
     expect(api.forgetSelectionSource).not.toHaveBeenCalled();
     await fireEvent.pointerUp(window);
     await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
+  });
+
+  it('forgets the hovered window as soon as the toolbar is dragged', async () => {
+    const api = apiWith();
+    await renderCapture(api);
+    const strip = toolbar().getByRole('toolbar', { name: 'Capture toolbar' });
+    await fireEvent.pointerEnter(strip);
+    await fireEvent.pointerDown(strip, { button: 0 });
+    expect(api.forgetSelectionSource).toHaveBeenCalledOnce();
+    expect(api.startWidgetDrag).toHaveBeenCalledOnce();
+  });
+
+  it('forgets the hovered window when a click cannot read the selection', async () => {
+    const save = deferred<CaptureReceipt>();
+    const api = apiWith({ saveTextCapture: vi.fn().mockReturnValue(save.promise) });
+    const commands = await renderCapture(api);
+    await openPanel();
+    vi.mocked(api.forgetSelectionSource).mockClear();
+    vi.mocked(api.captureSelectionForNote).mockClear();
+    await fireEvent.input(panel().getByLabelText('What do you want to remember?'), { target: { value: 'Being saved' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
+    // The click left the toolbar just before the panel said it was busy.
+    await commands.requestPanelAction('write');
+    await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
+    expect(api.captureSelectionForNote).not.toHaveBeenCalled();
+    save.resolve(receipt);
+    await panelClosed();
   });
 
   it('says when the selection source is unknown and clears the hint with the next selection', async () => {
@@ -283,15 +354,15 @@ describe('Capture capture surface', () => {
         .mockResolvedValueOnce({ status: 'imported', draft: first, primary: false, sourceUnknown: true })
         .mockResolvedValueOnce({ status: 'imported', draft: second, primary: false, sourceUnknown: false }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    expect(screen.getByText("Couldn't tell which app this came from.")).toBeDefined();
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
-    const pencil = await screen.findByRole('button', { name: 'Open quick capture' });
+    await renderCapture(api);
+    await openPanel();
+    expect(panel().getByText("Couldn't tell which app this came from.")).toBeDefined();
+    await closePanel();
+    const pencil = await toolbar().findByRole('button', { name: 'Open quick capture' });
     await waitFor(() => expect((pencil as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(pencil);
-    await waitFor(() => expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(second.text));
-    expect(screen.queryByText("Couldn't tell which app this came from.")).toBeNull();
+    await waitFor(() => expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(second.text));
+    expect(panel().queryByText("Couldn't tell which app this came from.")).toBeNull();
   });
 
   it('clears the unknown-source hint when the draft is saved', async () => {
@@ -299,12 +370,12 @@ describe('Capture capture surface', () => {
     const api = apiWith({
       captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: true }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    expect(screen.getByText("Couldn't tell which app this came from.")).toBeDefined();
-    await fireEvent.click(screen.getByRole('button', { name: 'Save capture' }));
+    await renderCapture(api);
+    await openPanel();
+    expect(panel().getByText("Couldn't tell which app this came from.")).toBeDefined();
+    await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
-    await waitFor(() => expect(screen.queryByText("Couldn't tell which app this came from.")).toBeNull());
+    await waitFor(() => expect(panel().queryByText("Couldn't tell which app this came from.")).toBeNull());
   });
 
   it('does not show the unknown-source hint for a named selection source', async () => {
@@ -312,73 +383,73 @@ describe('Capture capture surface', () => {
     const api = apiWith({
       captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    expect(screen.queryByText("Couldn't tell which app this came from.")).toBeNull();
+    await renderCapture(api);
+    await openPanel();
+    expect(panel().queryByText("Couldn't tell which app this came from.")).toBeNull();
   });
 
   it('attaches a screenshot to the open draft and saves one note with its text', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const input = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const input = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(input, { target: { value: 'A thought about this image' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(screen.getByLabelText('Draft screenshot attachment')).toBeDefined());
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Draft screenshot attachment')).toBeDefined());
     expect((input as HTMLTextAreaElement).value).toBe('A thought about this image');
     expect(api.takeScreenshot).not.toHaveBeenCalled();
     expect(api.saveTextCapture).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Save capture' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledWith(receipt.captureId, 2));
     expect(api.saveTextCapture).toHaveBeenCalledOnce();
-    await waitFor(() => expect(screen.queryByLabelText('Draft screenshot attachment')).toBeNull());
+    await waitFor(() => expect(panel().queryByLabelText('Draft screenshot attachment')).toBeNull());
   });
 
   it('allows an image-only draft, cancellation and removing the image without clearing text', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    await fireEvent.click(screen.getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(screen.getByLabelText('Draft screenshot attachment')).toBeDefined());
-    const input = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Draft screenshot attachment')).toBeDefined());
+    const input = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(input, { target: { value: 'Keep this text' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove draft screenshot' }));
-    await waitFor(() => expect(screen.queryByLabelText('Draft screenshot attachment')).toBeNull());
+    await fireEvent.click(panel().getByRole('button', { name: 'Remove draft screenshot' }));
+    await waitFor(() => expect(panel().queryByLabelText('Draft screenshot attachment')).toBeNull());
     expect((input as HTMLTextAreaElement).value).toBe('Keep this text');
     vi.mocked(api.attachScreenshotToDraft).mockResolvedValueOnce({ status: 'cancelled' });
-    await fireEvent.click(screen.getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(screen.getByLabelText('Capture status').textContent).toContain('cancelled'));
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Capture status').textContent).toContain('cancelled'));
     expect((input as HTMLTextAreaElement).value).toBe('Keep this text');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
 
   it('saves a screenshot-only composing draft without demanding text', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    await fireEvent.click(screen.getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(screen.getByLabelText('Draft screenshot attachment')).toBeDefined());
-    await fireEvent.click(screen.getByRole('button', { name: 'Save capture' }));
+    await renderCapture(api);
+    await openPanel();
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Draft screenshot attachment')).toBeDefined());
+    await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
   });
 
   it('opens Settings from the compact cog without capturing selection or losing the draft', async () => {
     const original = { draftId: receipt.captureId, revision: 2, text: 'Keep my composing text.', pasteHint: null };
     const api = apiWith({ loadOrdinaryDraft: vi.fn().mockResolvedValue(original) });
-    render(App, { props: { api } });
-    const cog = await screen.findByRole('button', { name: 'Open Capture settings' });
+    await renderCapture(api);
+    const cog = await toolbar().findByRole('button', { name: 'Open Capture settings' });
     await waitFor(() => expect((cog as HTMLButtonElement).disabled).toBe(false));
     expect(document.querySelector('.grip')).toBeNull();
     await fireEvent.pointerDown(cog, { button: 0 });
     expect(api.startWidgetDrag).not.toHaveBeenCalled();
     await fireEvent.click(cog);
-    const settings = await screen.findByRole('button', { name: 'Settings' });
+    const settings = await panel().findByRole('button', { name: 'Settings' });
     await waitFor(() => expect(settings.getAttribute('aria-current')).toBe('page'));
     await waitFor(() => expect(document.activeElement).toBe(settings));
     expect(api.captureSelectionForNote).not.toHaveBeenCalled();
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
     await selectView('Write');
-    expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(original.text);
+    expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(original.text);
   });
 
   it('focuses the writing input again after native activation and keeps the caret at the end', async () => {
@@ -392,14 +463,14 @@ describe('Capture capture surface', () => {
       onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
       onWindowFocusChanged: vi.fn(async (handler) => { focus = handler; return () => undefined; }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
     await waitFor(() => expect(open).toBeTypeOf('function'));
     pending = { kind: 'open' };
     open?.();
-    const editor = await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    const editor = await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(editor.selectionStart).toBe(original.text.length);
-    (screen.getByRole('button', { name: 'Save capture' }) as HTMLButtonElement).focus();
+    (panel().getByRole('button', { name: 'Save capture' }) as HTMLButtonElement).focus();
     focus?.(true);
     await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(editor.selectionStart).toBe(original.text.length);
@@ -410,11 +481,11 @@ describe('Capture capture surface', () => {
   it('keeps Settings focused when a late native focus event arrives', async () => {
     let focus: ((focused: boolean) => void) | undefined;
     const api = apiWith({ onWindowFocusChanged: vi.fn(async (handler) => { focus = handler; return () => undefined; }) });
-    render(App, { props: { api } });
-    const cog = await screen.findByRole('button', { name: 'Open Capture settings' });
+    await renderCapture(api);
+    const cog = await toolbar().findByRole('button', { name: 'Open Capture settings' });
     await waitFor(() => expect((cog as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(cog);
-    const settings = await screen.findByRole('button', { name: 'Settings' });
+    const settings = await panel().findByRole('button', { name: 'Settings' });
     await waitFor(() => expect(document.activeElement).toBe(settings));
     focus?.(true);
     expect(settings.getAttribute('aria-current')).toBe('page');
@@ -423,11 +494,11 @@ describe('Capture capture surface', () => {
 
   it('shows that an installed newer release requires quitting and reopening Capture', async () => {
     const api = apiWith({ getReleaseStatus: vi.fn().mockResolvedValue({ managed: true, runningVersion: '0.1.4', currentVersion: '0.1.5', previousVersion: '0.1.3', rollbackAvailable: true }) });
-    render(App, { props: { api } });
-    const cog = await screen.findByRole('button', { name: 'Open Capture settings' });
+    await renderCapture(api);
+    const cog = await toolbar().findByRole('button', { name: 'Open Capture settings' });
     await waitFor(() => expect((cog as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(cog);
-    expect(await screen.findByText('Update installed. Quit and reopen Capture to load 0.1.5.')).toBeDefined();
+    expect(await panel().findByText('Update installed. Quit and reopen Capture to load 0.1.5.')).toBeDefined();
     await waitFor(() => expect(api.getReleaseStatus).toHaveBeenCalledTimes(2));
   });
 
@@ -437,8 +508,9 @@ describe('Capture capture surface', () => {
       consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce({ kind: 'selection', requestId: 'native-snapshot' }).mockResolvedValue(null),
       captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false, sourceUnknown: false }),
     });
-    render(App, { props: { api } });
-    const editor = await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await renderCapture(api);
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    const editor = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     expect(editor.value).toBe(selected.text);
     expect(api.captureSelectionForNote).toHaveBeenCalledExactlyOnceWith(receipt.captureId, 0, 'native-snapshot');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
@@ -463,47 +535,44 @@ describe('Capture capture surface', () => {
       onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
       captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false, sourceUnknown: false }),
     });
-    render(App, { props: { api } });
-    const cog = await screen.findByRole('button', { name: 'Open Capture settings' });
+    await renderCapture(api);
+    const cog = await toolbar().findByRole('button', { name: 'Open Capture settings' });
     await waitFor(() => expect((cog as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(cog);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Settings', current: 'page' })).toBeDefined());
+    await waitFor(() => expect(panel().getByRole('button', { name: 'Settings', current: 'page' })).toBeDefined());
     pending = { kind: 'selection', requestId: 'selection-from-settings' };
     open?.();
-    const editor = screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    const editor = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     await waitFor(() => expect(editor.value).toBe(selected.text));
     await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(editor.closest('form')?.hidden).toBe(false);
     expect(editor.selectionStart).toBe(selected.text.length);
     expect(editor.selectionEnd).toBe(selected.text.length);
-    expect(screen.getByLabelText('Selection source URL or document').textContent).toBe('https://example.test/article');
-    expect(screen.getByText(/Source: Firefox · Disposable article/)).toBeDefined();
+    expect(panel().getByLabelText('Selection source URL or document').textContent).toBe('https://example.test/article');
+    expect(panel().getByText(/Source: Firefox · Disposable article/)).toBeDefined();
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
     await fireEvent.input(editor, { target: { value: `${selected.text}\nMy comment.` } });
-    expect(screen.getByLabelText('Selection source URL or document').textContent).toBe('https://example.test/article');
-    expect(screen.getByText(/original passage and source stay saved as you edit/)).toBeDefined();
+    expect(panel().getByLabelText('Selection source URL or document').textContent).toBe('https://example.test/article');
+    expect(panel().getByText(/original passage and source stay saved as you edit/)).toBeDefined();
     expect(editor.value).toContain('My comment.');
     await fireEvent.input(editor, { target: { value: '' } });
-    expect(screen.queryByLabelText('Selection source URL or document')).toBeNull();
+    expect(panel().queryByLabelText('Selection source URL or document')).toBeNull();
   });
 
-  it('keeps the editor visible until native collapse has measured its expanded size', async () => {
-    let completeCollapse: (() => void) | undefined;
-    let compactRequests = 0;
-    const api = apiWith({ setWidgetExpanded: vi.fn(async (expanded: boolean) => {
-      if (!expanded && ++compactRequests > 1) await new Promise<void>((resolve) => { completeCollapse = resolve; });
-    }) });
-    render(App, { props: { api } });
-    const pencil = await screen.findByRole('button', { name: 'Open quick capture' });
-    await waitFor(() => expect((pencil as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(pencil);
-    const editor = await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+  it('counts as open until the native close has finished', async () => {
+    const closing = deferred<void>();
+    const api = apiWith({ setPanelOpen: vi.fn((open: boolean) => open ? Promise.resolve() : closing.promise) });
+    await renderCapture(api);
+    await openPanel();
+    const editor = panel().getByLabelText('What do you want to remember?');
     await waitFor(() => expect(document.activeElement).toBe(editor));
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
-    await waitFor(() => expect(completeCollapse).toBeDefined());
-    expect(editor.closest('form')?.hidden).toBe(false);
-    completeCollapse?.();
-    await waitFor(() => expect(editor.isConnected).toBe(false));
+    await closePanel();
+    await waitFor(() => expect(api.setPanelOpen).toHaveBeenLastCalledWith(false));
+    expect(panelWindow().hidden).toBe(false);
+    expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(true);
+    closing.resolve();
+    await panelClosed();
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(false));
   });
 
   it('protects current edits before importing a shortcut snapshot and ignores duplicate open events', async () => {
@@ -516,9 +585,9 @@ describe('Capture capture surface', () => {
         ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'My unfinished thought.\n\nSelected elsewhere.', pasteHint: null }, primary: false, sourceUnknown: false }
         : { status: 'empty' }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    const editor = await screen.findByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const editor = await panel().findByLabelText('What do you want to remember?');
     await fireEvent.input(editor, { target: { value: 'My unfinished thought.' } });
     pending = { kind: 'selection', requestId: 'immutable-snapshot' };
     open?.(); open?.();
@@ -544,17 +613,17 @@ describe('Capture capture surface', () => {
         ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'Selection for the next Note.', pasteHint: null }, primary: false, sourceUnknown: false }
         : { status: 'empty' }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    await fireEvent.input(await screen.findByLabelText('What do you want to remember?'), { target: { value: 'The Note I am saving.' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save capture' }));
+    await renderCapture(api);
+    await openPanel();
+    await fireEvent.input(await panel().findByLabelText('What do you want to remember?'), { target: { value: 'The Note I am saving.' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
     pending = { kind: 'selection', requestId: 'next-selection' };
     open?.();
     await waitFor(() => expect(api.consumeQuickCaptureRequest).toHaveBeenCalledTimes(2));
     expect(api.captureSelectionForNote).toHaveBeenCalledTimes(1);
     commit.resolve({ receipt, draft: next });
-    await waitFor(() => expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Selection for the next Note.'));
+    await waitFor(() => expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Selection for the next Note.'));
     expect(api.captureSelectionForNote).toHaveBeenLastCalledWith(next.draftId, 0, 'next-selection');
     expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce();
     expect(api.updateOrdinaryDraft).toHaveBeenCalledTimes(1);
@@ -566,8 +635,9 @@ describe('Capture capture surface', () => {
       loadOrdinaryDraft: vi.fn().mockResolvedValue({ draftId: receipt.captureId, revision: 2, text: 'Keep this draft.', pasteHint: null }),
       captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'secure' }),
     });
-    render(App, { props: { api } });
-    expect((await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Keep this draft.');
+    await renderCapture(api);
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Keep this draft.');
     expect(captureStatus().textContent).toContain('protected password');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
@@ -578,27 +648,27 @@ describe('Capture capture surface', () => {
       captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
       commitOrdinaryDraft: vi.fn().mockResolvedValue({ receipt, draft: { ...imported, revision: 0, text: '' } }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    const editor = await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await renderCapture(api);
+    await openPanel();
+    const editor = await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     expect(editor.value).toBe(imported.text);
     expect(api.captureSelectionForNote).toHaveBeenCalledWith(receipt.captureId, 0);
     const readOrder = vi.mocked(api.captureSelectionForNote).mock.invocationCallOrder[0];
-    const expandOrder = vi.mocked(api.setWidgetExpanded).mock.invocationCallOrder[1];
+    const expandOrder = vi.mocked(api.setPanelOpen).mock.invocationCallOrder[0];
     expect(readOrder).toBeLessThan(expandOrder);
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
     expect(api.saveTextCapture).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(editor));
-    await fireEvent.click(screen.getByRole('button', { name: 'Save capture' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledWith(receipt.captureId, 1));
   });
 
   it('keeps an existing draft when a selection cannot be read', async () => {
     const original = { draftId: receipt.captureId, revision: 3, text: 'Already composing this thought.', pasteHint: null };
     const api = apiWith({ loadOrdinaryDraft: vi.fn().mockResolvedValue(original), captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'secure' }) });
-    render(App, { props: { api } });
-    await expandWidget();
-    expect((await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(original.text);
+    await renderCapture(api);
+    await openPanel();
+    expect((await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(original.text);
     expect(captureStatus().textContent).toContain('protected password');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
@@ -606,9 +676,9 @@ describe('Capture capture surface', () => {
   it('reviews a primary selection without asserting an application source', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'Linux primary selection text.', pasteHint: null };
     const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: true, sourceUnknown: false }) });
-    render(App, { props: { api } });
-    await expandWidget();
-    expect((await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(imported.text);
+    await renderCapture(api);
+    await openPanel();
+    expect((await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(imported.text);
     expect(captureStatus().textContent).toContain('source cannot be verified');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
@@ -616,15 +686,15 @@ describe('Capture capture surface', () => {
   it('does not start a second selection import while the first is pending', async () => {
     const pending = deferred<import('./lib/types').SelectionDraftResult>();
     const api = apiWith({ captureSelectionForNote: vi.fn(() => pending.promise) });
-    render(App, { props: { api } });
-    const open = await screen.findByRole('button', { name: 'Open quick capture' });
+    await renderCapture(api);
+    const open = await toolbar().findByRole('button', { name: 'Open quick capture' });
     await waitFor(() => expect((open as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(open);
     await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledTimes(1));
     await fireEvent.click(open);
     expect(api.captureSelectionForNote).toHaveBeenCalledTimes(1);
     pending.resolve({ status: 'empty' });
-    await screen.findByLabelText('What do you want to remember?');
+    await panel().findByLabelText('What do you want to remember?');
   });
 
   it('recovers a draft after a lost import response without automatically saving a Note', async () => {
@@ -634,25 +704,25 @@ describe('Capture capture surface', () => {
       loadOrdinaryDraft: vi.fn().mockResolvedValueOnce(oldDraft).mockResolvedValue(staged),
       captureSelectionForNote: vi.fn().mockRejectedValue(new Error('Lost response')),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    expect((await screen.findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(staged.text);
+    await renderCapture(api);
+    await openPanel();
+    expect((await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(staged.text);
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
     expect(api.captureSelectionForNote).toHaveBeenCalledOnce();
   });
 
   it('loads and saves non-secret presentation settings through the typed native API', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
     await selectView('Settings');
 
-    const alwaysOnTop = await screen.findByRole('checkbox', { name: 'Keep Capture above other windows' });
+    const alwaysOnTop = await panel().findByRole('checkbox', { name: 'Keep Capture above other windows' });
     expect((alwaysOnTop as HTMLInputElement).checked).toBe(true);
     await fireEvent.click(alwaysOnTop);
 
     await waitFor(() => expect(api.updateCapturePreferences).toHaveBeenCalledWith({ alwaysOnTop: false }));
-    expect(screen.getByRole('status', { name: 'Capture settings status' }).textContent).toContain('Settings saved.');
+    expect(panel().getByRole('status', { name: 'Capture settings status' }).textContent).toContain('Settings saved.');
   });
 
   it('surfaces a redacted tray quit block without exposing capture details', async () => {
@@ -663,7 +733,7 @@ describe('Capture capture surface', () => {
         return () => undefined;
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
     await waitFor(() => expect(blocked).toBeTypeOf('function'));
     blocked?.();
     await waitFor(() => expect(captureStatus().textContent).toContain('Finish or discard the voice note before quitting Capture.'));
@@ -671,24 +741,24 @@ describe('Capture capture surface', () => {
 
   it('uses ordinary editor paste as the fallback and saves the pasted draft durably', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    expect(screen.queryByRole('button', { name: /paste copied text/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /save copy/i })).toBeNull();
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    expect(panel().queryByRole('button', { name: /paste copied text/i })).toBeNull();
+    expect(panel().queryByRole('button', { name: /save copy/i })).toBeNull();
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(textarea, { target: { value: 'Text pasted from another application' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
 
     await waitFor(() => expect(api.saveTextCapture).toHaveBeenCalledWith('Text pasted from another application'));
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
+    await panelClosed();
   });
 
   it('retains bounded synchronous paste format hints without changing native paste or storing raw HTML', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     textarea.value = 'Before  after';
     textarea.setSelectionRange(7, 7);
     const file = new File(['not persisted'], 'research.pdf', { type: 'application/pdf', lastModified: 123 });
@@ -700,7 +770,7 @@ describe('Capture capture surface', () => {
     }, [file]);
     await fireEvent.input(textarea, { target: { value: 'Before pasted fact after' } });
 
-    expect(screen.getByText(/Paste includes 1 reported link.*1 content link.*1 file metadata item/i)).toBeDefined();
+    expect(panel().getByText(/Paste includes 1 reported link.*1 content link.*1 file metadata item/i)).toBeDefined();
     await fireEvent.keyDown(textarea, { key: 'Enter' });
     await waitFor(() => expect(api.saveTextCapture).toHaveBeenCalledWith(
       'Before pasted fact after',
@@ -722,23 +792,23 @@ describe('Capture capture surface', () => {
 
   it('drops a paste hint on a later edit while still saving the ordinary draft', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     await pasteEvent(textarea, { 'text/plain': 'pasted fact', 'text/uri-list': 'https://reported.example.test/a' });
     await fireEvent.input(textarea, { target: { value: 'pasted fact' } });
     await fireEvent.input(textarea, { target: { value: 'pasted fact, edited' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
 
     await waitFor(() => expect(api.saveTextCapture).toHaveBeenCalledWith('pasted fact, edited'));
-    expect(screen.queryByText(/Paste includes/i)).toBeNull();
+    expect(panel().queryByText(/Paste includes/i)).toBeNull();
   });
 
   it('omits malformed or oversized optional paste metadata without blocking a text save', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     await pasteEvent(textarea, {
       'text/plain': 'safe paste',
       'text/uri-list': `https://safe.example.test/${'x'.repeat(3_000)}`,
@@ -755,89 +825,100 @@ describe('Capture capture surface', () => {
 
   it('opens a compact screenshot palette, supports arrow keys and restores focus on Escape', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    const trigger = screen.getByRole('button', { name: 'Choose screenshot action' });
+    const commands = await renderCapture(api);
+    const trigger = toolbar().getByRole('button', { name: 'Choose screenshot action' });
     await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(trigger);
-    const only = await screen.findByRole('button', { name: 'Screenshot only' });
+    const only = await toolbar().findByRole('button', { name: 'Screenshot only' });
     await waitFor(() => expect(document.activeElement).toBe(only));
-    expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false, true);
-    expect(screen.queryByLabelText('What do you want to remember?')).toBeNull();
+    expect(commands.setToolbarMenu).toHaveBeenLastCalledWith(true);
+    expect(panelWindow().hidden).toBe(true);
     await fireEvent.keyDown(only, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Screenshot + text' }));
+    expect(document.activeElement).toBe(toolbar().getByRole('button', { name: 'Screenshot + text' }));
     await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull());
-    expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false, false);
+    await waitFor(() => expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull());
+    expect(commands.setToolbarMenu).toHaveBeenLastCalledWith(false);
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(api.takeScreenshot).not.toHaveBeenCalled();
   });
 
-  it('cancels attaching a screenshot without collapsing or losing a draft', async () => {
+  it('cancels attaching a screenshot without closing the panel or losing a draft', async () => {
     const api = apiWith({ attachScreenshotToDraft: vi.fn().mockResolvedValue({ status: 'cancelled' }) });
-    render(App, { props: { api } });
-    await expandWidget();
-    const editor = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const editor = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(editor, { target: { value: 'Keep this thought.' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(screen.getByLabelText('Capture status').textContent).toContain('cancelled'));
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Capture status').textContent).toContain('cancelled'));
     expect((editor as HTMLTextAreaElement).value).toBe('Keep this thought.');
-    expect(screen.getByRole('button', { name: 'Collapse Capture details' })).toBeDefined();
+    expect(panelWindow().hidden).toBe(false);
   });
 
   it('opens the editor with one click while the compact palette is open', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await screen.findByRole('toolbar', { name: 'Screenshot actions' });
-    const open = screen.getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement;
+    await renderCapture(api);
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
+    await toolbar().findByRole('toolbar', { name: 'Screenshot actions' });
+    const open = toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement;
     await waitFor(() => expect(open.disabled).toBe(false));
     await fireEvent.pointerDown(open);
     expect(open.disabled).toBe(false);
     await fireEvent.click(open);
-    await screen.findByLabelText('What do you want to remember?');
-    await waitFor(() => expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(true));
-    expect(screen.queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
+    await waitFor(() => expect(api.setPanelOpen).toHaveBeenLastCalledWith(true));
+    expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
   });
 
   it('keeps a cancelled screenshot compact and never creates an annotation', async () => {
     const api = apiWith({ takeScreenshotWithAnnotation: vi.fn().mockResolvedValue({ status: 'cancelled' }) });
-    render(App, { props: { api } });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Screenshot + text' }));
+    await renderCapture(api);
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot + text' }));
     await waitFor(() => expect(api.takeScreenshotWithAnnotation).toHaveBeenCalledWith('write'));
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.queryByLabelText('Annotation for saved screenshot')).toBeNull();
-    expect(api.setWidgetExpanded).not.toHaveBeenCalledWith(true);
-    expect(screen.queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(panel().queryByLabelText('Annotation for saved screenshot')).toBeNull();
+    expect(panelWindow().hidden).toBe(true);
+    expect(api.setPanelOpen).not.toHaveBeenCalledWith(true);
+    expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
   });
 
-  it('closes the palette before hiding the widget', async () => {
+  it('hides both windows from the toolbar while its menu is open', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await screen.findByRole('toolbar', { name: 'Screenshot actions' });
-    await fireEvent.click(screen.getByRole('button', { name: 'Hide Capture widget' }));
+    await renderCapture(api);
+    await openPanel();
+    await clickToolbar('Choose screenshot action');
+    await toolbar().findByRole('toolbar', { name: 'Screenshot actions' });
+    await fireEvent.pointerDown(toolbar().getByRole('button', { name: 'Hide Capture' }));
+    await waitFor(() => expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull());
+    await clickToolbar('Hide Capture');
     await waitFor(() => expect(api.hideCaptureWindow).toHaveBeenCalledTimes(1));
-    expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false, false);
-    expect(screen.queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
+    await panelClosed();
+  });
+
+  it('takes no screenshot while its own menu could not be closed', async () => {
+    const api = apiWith();
+    await renderCapture(api, { setToolbarMenu: vi.fn(async (open: boolean) => { if (!open) throw new Error('compositor refused'); }) });
+    await clickToolbar('Choose screenshot action');
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot only' }));
+    expect((await toolbar().findByRole('alert')).textContent).toContain('isn’t responding');
+    expect(api.takeScreenshot).not.toHaveBeenCalled();
   });
 
   it('offers an explicit plain Snap action from the compact toolbar without exposing a path', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Screenshot only' }));
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot only' }));
     await waitFor(() => expect(api.takeScreenshot).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
-    const screenshotButton = await screen.findByRole('button', { name: 'Choose screenshot action' });
+    await waitFor(() => expect(toolbar().queryByRole('button', { name: 'Screenshot picker open' })).toBeNull());
+    expect(panelWindow().hidden).toBe(true);
+    const screenshotButton = await toolbar().findByRole('button', { name: 'Choose screenshot action' });
     expect(screenshotButton.classList).not.toContain('toolbar-button--saved');
     expect(screenshotButton.classList).not.toContain('toolbar-button--recording');
-    expect(screen.queryByText(/\/home\//i)).toBeNull();
+    expect(panel().queryByText(/\/home\//i)).toBeNull();
   });
 
   it('captures Snap + write first, then saves a separate durable annotation child', async () => {
@@ -857,20 +938,20 @@ describe('Capture capture surface', () => {
         },
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Screenshot + text' }));
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot + text' }));
     await waitFor(() => expect(api.takeScreenshotWithAnnotation).toHaveBeenCalledWith('write'));
 
-    const annotation = await screen.findByLabelText('Annotation for saved screenshot');
+    const annotation = await panel().findByLabelText('Annotation for saved screenshot');
     await fireEvent.input(annotation, { target: { value: 'The paragraph to revisit.' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save annotation' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Save annotation' }));
 
     await waitFor(() => expect(api.updateAnnotationDraft).toHaveBeenCalledWith(parentCaptureId, 'The paragraph to revisit.'));
     await waitFor(() => expect(api.saveAnnotationText).toHaveBeenCalledWith(parentCaptureId, 'The paragraph to revisit.'));
-    await waitFor(() => expect(screen.queryByLabelText('Annotation for saved screenshot')).toBeNull());
+    await waitFor(() => expect(panel().queryByLabelText('Annotation for saved screenshot')).toBeNull());
   });
 
   it('lets an annotation be discarded without deleting the prior screenshot', async () => {
@@ -890,12 +971,12 @@ describe('Capture capture surface', () => {
         },
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Screenshot + text' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Discard annotation' }));
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot + text' }));
+    await fireEvent.click(await panel().findByRole('button', { name: 'Discard annotation' }));
 
     await waitFor(() => expect(api.discardAnnotationIntent).toHaveBeenCalledWith(parentCaptureId));
     expect(api.deleteCapture).not.toHaveBeenCalled();
@@ -911,13 +992,13 @@ describe('Capture capture surface', () => {
         draft: 'A durably saved draft from before restart.',
       }]),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await expandWidget();
-    const annotation = await screen.findByLabelText('Annotation for saved screenshot');
+    await openPanel();
+    const annotation = await panel().findByLabelText('Annotation for saved screenshot');
     expect((annotation as HTMLTextAreaElement).value).toBe('A durably saved draft from before restart.');
     await fireEvent.input(annotation, { target: { value: 'A revised draft.' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save annotation' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Save annotation' }));
     await waitFor(() => expect(api.saveAnnotationText).toHaveBeenCalledWith(parentCaptureId, 'A revised draft.'));
   });
 
@@ -933,23 +1014,23 @@ describe('Capture capture surface', () => {
       }]),
       updateAnnotationDraft: vi.fn().mockReturnValue(update.promise),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await expandWidget();
-    const annotation = await screen.findByLabelText('Annotation for saved screenshot');
-    vi.mocked(api.setWidgetExpanded).mockClear();
+    await openPanel();
+    const annotation = await panel().findByLabelText('Annotation for saved screenshot');
+    vi.mocked(api.setPanelOpen).mockClear();
     await fireEvent.input(annotation, { target: { value: 'newest private edit' } });
-    expect(screen.getByText('Draft has unsaved changes.')).toBeDefined();
+    expect(panel().getByText('Draft has unsaved changes.')).toBeDefined();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
+    await closePanel();
     await waitFor(() => expect(api.updateAnnotationDraft).toHaveBeenCalledWith(parentCaptureId, 'newest private edit'));
-    expect(screen.getByText('Protecting draft…')).toBeDefined();
-    expect(api.setWidgetExpanded).not.toHaveBeenCalledWith(false);
+    expect(panel().getByText('Protecting draft…')).toBeDefined();
+    expect(api.setPanelOpen).not.toHaveBeenCalledWith(false);
 
     update.reject(new Error('durable write unavailable'));
-    await waitFor(() => expect(screen.getByText('Draft couldn’t be protected; keep this panel open.')).toBeDefined());
-    expect(screen.getByLabelText('Annotation for saved screenshot')).toBeDefined();
-    expect(api.setWidgetExpanded).not.toHaveBeenCalledWith(false);
+    await waitFor(() => expect(panel().getByText('Draft couldn’t be protected; keep this panel open.')).toBeDefined());
+    expect(panel().getByLabelText('Annotation for saved screenshot')).toBeDefined();
+    expect(api.setPanelOpen).not.toHaveBeenCalledWith(false);
   });
 
   it('collapses only after the dirty screenshot draft has been protected', async () => {
@@ -964,19 +1045,19 @@ describe('Capture capture surface', () => {
       }]),
       updateAnnotationDraft: vi.fn().mockReturnValue(update.promise),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await expandWidget();
-    const annotation = await screen.findByLabelText('Annotation for saved screenshot');
-    vi.mocked(api.setWidgetExpanded).mockClear();
+    await openPanel();
+    const annotation = await panel().findByLabelText('Annotation for saved screenshot');
+    vi.mocked(api.setPanelOpen).mockClear();
     await fireEvent.input(annotation, { target: { value: 'keep this before toolbar' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
+    await closePanel();
     await waitFor(() => expect(api.updateAnnotationDraft).toHaveBeenCalledWith(parentCaptureId, 'keep this before toolbar'));
-    expect(api.setWidgetExpanded).not.toHaveBeenCalledWith(false);
+    expect(api.setPanelOpen).not.toHaveBeenCalledWith(false);
 
     update.resolve();
-    await waitFor(() => expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false));
-    expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined();
+    await waitFor(() => expect(api.setPanelOpen).toHaveBeenLastCalledWith(false));
+    expect(toolbar().getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined();
   });
 
   it('records a Snap + speak child only after the screenshot intent exists', async () => {
@@ -996,20 +1077,20 @@ describe('Capture capture surface', () => {
         },
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Screenshot + audio' }));
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot + audio' }));
     await waitFor(() => expect(api.takeScreenshotWithAnnotation).toHaveBeenCalledWith('speak'));
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Start recording' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Start recording' }));
+    await waitFor(() => expect((panel().getByRole('button', { name: 'Start recording' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(panel().getByRole('button', { name: 'Start recording' }));
     await waitFor(() => expect(api.startAudioCapture).toHaveBeenCalledTimes(1));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Stop and save' }));
+    await fireEvent.click(await panel().findByRole('button', { name: 'Stop and save' }));
 
     await waitFor(() => expect(api.stopAudioCaptureForAnnotation).toHaveBeenCalledWith(parentCaptureId));
     expect(api.stopAudioCapture).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Start recording' })).toBeNull();
+    expect(panel().queryByRole('button', { name: 'Start recording' })).toBeNull();
   });
 
   it('does not run another native capture or hide while the screenshot picker is pending', async () => {
@@ -1022,15 +1103,15 @@ describe('Capture capture surface', () => {
       state: 'saved';
     }>();
     const api = apiWith({ takeScreenshot: vi.fn().mockReturnValue(screenshot.promise) });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Choose screenshot action' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Screenshot only' }));
+    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot only' }));
     await waitFor(() => expect(api.takeScreenshot).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
-    expect((screen.getByRole('button', { name: 'Screenshot picker open' }) as HTMLButtonElement).disabled).toBe(true);
-    const hide = screen.getByRole('button', { name: 'Wait for the screenshot picker before hiding Capture' });
+    expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
+    expect((toolbar().getByRole('button', { name: 'Screenshot picker open' }) as HTMLButtonElement).disabled).toBe(true);
+    const hide = toolbar().getByRole('button', { name: 'Wait for the screenshot picker before hiding Capture' });
     expect((hide as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.click(hide);
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
@@ -1043,57 +1124,57 @@ describe('Capture capture surface', () => {
       height: 800,
       state: 'saved',
     });
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
+    await panelClosed();
   });
 
-  it('starts and saves an explicit voice note from the compact toolbar without expanding it', async () => {
+  it('starts and saves an explicit voice note from the toolbar without opening the panel', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    const microphone = screen.getByRole('button', { name: 'Start voice note' });
-    expect(screen.getByRole('button', { name: 'Open quick capture' }).classList).not.toContain('toolbar-button--primary');
+    const microphone = toolbar().getByRole('button', { name: 'Start voice note' });
+    expect(toolbar().getByRole('button', { name: 'Open quick capture' }).classList).not.toContain('toolbar-button--primary');
     await fireEvent.click(microphone);
     await waitFor(() => expect(api.startAudioCapture).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' }).classList).toContain('toolbar-button--recording'));
-    expect(screen.queryByLabelText('What do you want to remember?')).toBeNull();
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' }).classList).toContain('toolbar-button--recording'));
+    expect(panelWindow().hidden).toBe(true);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    await fireEvent.click(screen.getByRole('button', { name: 'Stop and save voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
 
     await waitFor(() => expect(api.stopAudioCapture).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Start voice note' }).classList).not.toContain('toolbar-button--recording'));
-    expect(screen.getByRole('button', { name: 'Start voice note' }).classList).not.toContain('toolbar-button--attention');
-    expect(screen.queryByLabelText('What do you want to remember?')).toBeNull();
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Start voice note' }).classList).not.toContain('toolbar-button--recording'));
+    expect(toolbar().getByRole('button', { name: 'Start voice note' }).classList).not.toContain('toolbar-button--attention');
+    expect(panelWindow().hidden).toBe(true);
   });
 
   it('does not permit hiding Capture while a voice note needs a visible stop or discard decision', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Start voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    const blockedHide = screen.getByRole('button', { name: 'Stop or discard the voice note before hiding Capture' });
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Start voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    const blockedHide = toolbar().getByRole('button', { name: 'Stop or discard the voice note before hiding Capture' });
     expect((blockedHide as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.click(blockedHide);
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Stop and save voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Hide Capture widget' })).toBeDefined());
-    expect((screen.getByRole('button', { name: 'Hide Capture widget' }) as HTMLButtonElement).disabled).toBe(false);
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Hide Capture' })).toBeDefined());
+    expect((toolbar().getByRole('button', { name: 'Hide Capture' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('does not run a second audio operation while an explicit start is pending', async () => {
     const start = deferred<{ state: 'recording'; elapsedMs: number; sampleRateHz: number }>();
     const api = apiWith({ startAudioCapture: vi.fn().mockReturnValue(start.promise) });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    const microphone = screen.getByRole('button', { name: 'Start voice note' });
+    const microphone = toolbar().getByRole('button', { name: 'Start voice note' });
     await fireEvent.click(microphone);
     await fireEvent.click(microphone);
     await waitFor(() => expect(api.startAudioCapture).toHaveBeenCalledTimes(1));
 
     start.resolve({ state: 'recording', elapsedMs: 0, sampleRateHz: 16_000 });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
   });
 
   it('keeps a finalized local voice note visible for retry or explicit discard after a save failure', async () => {
@@ -1103,24 +1184,24 @@ describe('Capture capture surface', () => {
         .mockResolvedValueOnce({ state: 'idle', elapsedMs: 0 })
         .mockResolvedValueOnce({ state: 'finalizing', elapsedMs: 250, sampleRateHz: 16_000 }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
     await waitFor(() => expect(api.getAudioRecordingStatus).toHaveBeenCalledTimes(1));
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Start voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    await fireEvent.click(screen.getByRole('button', { name: 'Stop and save voice note' }));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Start voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
 
-    const retryButton = await screen.findByRole('button', { name: 'Retry saving voice note' });
+    const retryButton = await toolbar().findByRole('button', { name: 'Retry saving voice note' });
     expect(retryButton.classList).toContain('toolbar-button--attention');
     expect(retryButton.classList).not.toContain('toolbar-button--recording');
     expect(
-      (screen.getByRole('button', {
+      (toolbar().getByRole('button', {
         name: 'Stop or discard the voice note before hiding Capture',
       }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    await expandWidget();
-    expect(screen.getByText('Voice note finalized locally — retry save or discard it.')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Discard current voice note' })).toBeDefined();
+    await openPanel();
+    expect(panel().getByText('Voice note finalized locally — retry save or discard it.')).toBeDefined();
+    expect(toolbar().getByRole('button', { name: 'Discard current voice note' })).toBeDefined();
   });
 
   it('reports a post-commit attachment-journal repair as durable acceptance', async () => {
@@ -1132,23 +1213,23 @@ describe('Capture capture surface', () => {
         state: 'repair_pending',
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Start voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    await fireEvent.click(screen.getByRole('button', { name: 'Stop and save voice note' }));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Start voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
 
-    await expandWidget();
+    await openPanel();
     await waitFor(() => expect(captureStatus().textContent).toContain('durably accepted'));
   });
 
   it('offers explicit discard only after expanding an active voice note', async () => {
     const api = apiWith({ getAudioRecordingStatus: vi.fn().mockResolvedValue({ state: 'recording', elapsedMs: 2_000, sampleRateHz: 16_000 }) });
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Discard current voice note' })).toBeDefined());
-    await fireEvent.click(screen.getByRole('button', { name: 'Discard current voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Discard current voice note' })).toBeDefined());
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Discard current voice note' }));
     await waitFor(() => expect(api.cancelAudioCapture).toHaveBeenCalledTimes(1));
     expect(captureStatus().textContent).toContain('Voice note discarded');
   });
@@ -1156,30 +1237,30 @@ describe('Capture capture surface', () => {
   it('does not let a delayed older recording status overwrite a completed stop', async () => {
     const oldStatus = deferred<{ state: 'recording'; elapsedMs: number; sampleRateHz: number }>();
     const api = apiWith({ getAudioRecordingStatus: vi.fn().mockReturnValueOnce(oldStatus.promise) });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Start voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    await fireEvent.click(screen.getByRole('button', { name: 'Stop and save voice note' }));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Start voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
     await waitFor(() => expect(api.stopAudioCapture).toHaveBeenCalledTimes(1));
     oldStatus.resolve({ state: 'recording', elapsedMs: 9_000, sampleRateHz: 16_000 });
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Start voice note' })).toBeDefined());
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Start voice note' })).toBeDefined());
   });
 
   it('does not let a delayed older recording status overwrite an explicit discard', async () => {
     const oldStatus = deferred<{ state: 'recording'; elapsedMs: number; sampleRateHz: number }>();
     const api = apiWith({ getAudioRecordingStatus: vi.fn().mockReturnValueOnce(oldStatus.promise) });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Start voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    await expandWidget();
-    await fireEvent.click(screen.getByRole('button', { name: 'Discard current voice note' }));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Start voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await openPanel();
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Discard current voice note' }));
     await waitFor(() => expect(api.cancelAudioCapture).toHaveBeenCalledTimes(1));
     oldStatus.resolve({ state: 'recording', elapsedMs: 9_000, sampleRateHz: 16_000 });
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard current voice note' })).toBeNull());
+    await waitFor(() => expect(toolbar().queryByRole('button', { name: 'Discard current voice note' })).toBeNull());
   });
 
   it('suppresses status polling throughout delayed stop and discard operations', async () => {
@@ -1194,12 +1275,12 @@ describe('Capture capture surface', () => {
       stopAudioCapture: vi.fn().mockReturnValue(stop.promise),
       cancelAudioCapture: vi.fn().mockReturnValue(discard.promise),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
     await waitFor(() => expect(api.getAudioRecordingStatus).toHaveBeenCalledTimes(1));
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Start voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    await fireEvent.click(screen.getByRole('button', { name: 'Stop and save voice note' }));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Start voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
     await waitFor(() => expect(api.stopAudioCapture).toHaveBeenCalledTimes(1));
     const callsDuringStop = vi.mocked(api.getAudioRecordingStatus).mock.calls.length;
     await new Promise((resolve) => window.setTimeout(resolve, 850));
@@ -1210,18 +1291,18 @@ describe('Capture capture surface', () => {
       bytes: 8_044,
       state: 'saved',
     });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Start voice note' })).toBeDefined());
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Start voice note' })).toBeDefined());
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Start voice note' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
-    await expandWidget();
-    await fireEvent.click(screen.getByRole('button', { name: 'Discard current voice note' }));
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Start voice note' }));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
+    await openPanel();
+    await fireEvent.click(toolbar().getByRole('button', { name: 'Discard current voice note' }));
     await waitFor(() => expect(api.cancelAudioCapture).toHaveBeenCalledTimes(1));
     const callsDuringDiscard = vi.mocked(api.getAudioRecordingStatus).mock.calls.length;
     await new Promise((resolve) => window.setTimeout(resolve, 850));
     expect(api.getAudioRecordingStatus).toHaveBeenCalledTimes(callsDuringDiscard);
     discard.resolve(true);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard current voice note' })).toBeNull());
+    await waitFor(() => expect(toolbar().queryByRole('button', { name: 'Discard current voice note' })).toBeNull());
   });
 
   it('expands and focuses the draft when the native quick-capture event arrives', async () => {
@@ -1238,15 +1319,15 @@ describe('Capture capture surface', () => {
         return () => undefined;
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
     await waitFor(() => expect(openQuickCapture).toBeTypeOf('function'));
     nativeRequestPending = true;
     openQuickCapture?.();
 
-    const textarea = await screen.findByLabelText('What do you want to remember?');
+    const textarea = await panel().findByLabelText('What do you want to remember?');
     await waitFor(() => expect(document.activeElement).toBe(textarea));
-    expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(true);
+    expect(api.setPanelOpen).toHaveBeenLastCalledWith(true);
   });
 
   it('loads each pending browser append once, then acknowledges it after applying it', async () => {
@@ -1255,47 +1336,47 @@ describe('Capture capture surface', () => {
       text: 'Selected browser text',
     };
     const api = apiWith({ listPendingAppendIntents: vi.fn().mockResolvedValue([appendIntent]) });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await expandWidget();
-    const textarea = await screen.findByLabelText('What do you want to remember?');
+    await openPanel();
+    const textarea = await panel().findByLabelText('What do you want to remember?');
     await waitFor(() => expect((textarea as HTMLTextAreaElement).value).toBe('Selected browser text'));
     await waitFor(() => expect(api.acknowledgeAppendIntent).toHaveBeenCalledWith(appendIntent.captureId));
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
-    await expandWidget();
-    expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Selected browser text');
+    await closePanel();
+    await panelClosed();
+    await openPanel();
+    expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Selected browser text');
     expect(api.acknowledgeAppendIntent).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the old backend disabled while local capture is available', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
     await selectView('Settings');
-    expect(screen.getByLabelText('Pandatask REST address')).toBeDefined();
-    expect(screen.queryByLabelText('Carlina address')).toBeNull();
+    expect(panel().getByLabelText('Pandatask REST address')).toBeDefined();
+    expect(panel().queryByLabelText('Carlina address')).toBeNull();
     expect(api.connectPandatask).not.toHaveBeenCalled();
   });
 
   it('shows granted portal bindings and offers configuration explicitly', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
     await selectView('Settings');
-    await fireEvent.click(await screen.findByRole('button', { name: 'Configure shortcuts' }));
+    await fireEvent.click(await panel().findByRole('button', { name: 'Configure shortcuts' }));
     expect(api.configureShortcuts).toHaveBeenCalledOnce();
-    expect(screen.getAllByText('Selection: Ctrl+Alt+Shift+Space').length).toBeGreaterThan(0);
+    expect(panel().getAllByText('Selection: Ctrl+Alt+Shift+Space').length).toBeGreaterThan(0);
   });
 
   it('reports denied portal shortcuts without claiming a default works', async () => {
     const api = apiWith({ getShortcutStatus: vi.fn().mockResolvedValue({ backend: 'portal', state: 'denied', portalVersion: 2, openLabel: null, selectionLabel: null, canConfigure: true }) });
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
     await selectView('Settings');
-    expect(await screen.findByText('portal: denied')).toBeDefined();
-    await fireEvent.click(screen.getByRole('button', { name: 'Reconnect shortcuts' }));
+    expect(await panel().findByText('portal: denied')).toBeDefined();
+    await fireEvent.click(panel().getByRole('button', { name: 'Reconnect shortcuts' }));
     expect(api.retryShortcuts).toHaveBeenCalledOnce();
   });
 
@@ -1309,12 +1390,12 @@ describe('Capture capture surface', () => {
         unsupportedCount: 2,
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await expandWidget();
+    await openPanel();
     await selectView('Settings');
     await waitFor(() => {
-      const summary = screen.getByText(/1 queued/).textContent;
+      const summary = panel().getByText(/1 queued/).textContent;
       expect(summary).toContain('1 queued');
       expect(summary).toContain('2 need attention');
     });
@@ -1331,73 +1412,66 @@ describe('Capture capture surface', () => {
         .mockRejectedValueOnce(new Error('temporarily unavailable'))
         .mockResolvedValue(undefined),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await expandWidget();
+    await openPanel();
     await waitFor(() => expect(api.acknowledgeAppendIntent).toHaveBeenCalledTimes(1));
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
-    await expandWidget();
+    await closePanel();
+    await panelClosed();
+    await openPanel();
 
-    expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Durably pending selection');
+    expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Durably pending selection');
     await waitFor(() => expect(api.acknowledgeAppendIntent).toHaveBeenCalledTimes(2));
   });
 
-  it('lets an early native quick-open request win after the initial compact resize', async () => {
-    const initialCompactResize = deferred<void>();
-    let firstCompactRequest = true;
+  it('opens for a shortcut that arrived before the panel was listening', async () => {
+    const restoring = deferred<OrdinaryDraft>();
     let nativeRequestPending = true;
     const api = apiWith({
-      setWidgetExpanded: vi.fn((nextExpanded: boolean) => {
-        if (!nextExpanded && firstCompactRequest) {
-          firstCompactRequest = false;
-          return initialCompactResize.promise;
-        }
-        return Promise.resolve();
-      }),
+      loadOrdinaryDraft: vi.fn().mockReturnValue(restoring.promise),
       consumeQuickCaptureRequest: vi.fn(async () => {
         const pending = nativeRequestPending;
         nativeRequestPending = false;
         return pending ? { kind: 'open' as const } : null;
       }),
     });
-    render(App, { props: { api } });
+    await renderCapture(api);
+    // The toolbar already works, but nothing can be written before the draft is back.
+    expect((toolbar().getByRole('button', { name: 'Start voice note' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(api.setPanelOpen).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(api.setWidgetExpanded).toHaveBeenCalledWith(false));
-    expect(api.onOpenQuickCapture).not.toHaveBeenCalled();
+    restoring.resolve({ draftId: receipt.captureId, revision: 0, text: '', pasteHint: null });
 
-    initialCompactResize.resolve();
-
-    const textarea = await screen.findByLabelText('What do you want to remember?');
-    await waitFor(() => expect(document.activeElement).toBe(textarea));
-    expect(api.setWidgetExpanded).toHaveBeenNthCalledWith(1, false);
-    expect(api.setWidgetExpanded).toHaveBeenNthCalledWith(2, true);
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(panel().getByLabelText('What do you want to remember?')));
+    expect(vi.mocked(api.setPanelOpen).mock.calls).toEqual([[true]]);
   });
 
   it('saves with Enter, then returns to the floating toolbar after the durable receipt returns', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'Call Maria on Tuesday' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
 
     expect(api.saveTextCapture).toHaveBeenCalledWith('Call Maria on Tuesday');
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
-    expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false);
-    await expandWidget();
+    await panelClosed();
+    expect(api.setPanelOpen).toHaveBeenLastCalledWith(false);
+    await openPanel();
     expect(captureStatus().textContent).toContain('Saved');
-    expect(screen.getByText(/Saved at/)).toBeDefined();
+    expect(panel().getByText(/Saved at/)).toBeDefined();
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
   });
 
   it('does not clear the draft or hide until the save command resolves a receipt', async () => {
     const durableSave = deferred<CaptureReceipt>();
     const api = apiWith({ saveTextCapture: vi.fn().mockReturnValue(durableSave.promise) });
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'Do this after lunch' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
@@ -1406,16 +1480,16 @@ describe('Capture capture surface', () => {
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
 
     durableSave.resolve(receipt);
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
+    await panelClosed();
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
   });
 
   it('keeps newer edits and the window open when a pending save resolves', async () => {
     const durableSave = deferred<CaptureReceipt>();
     const api = apiWith({ saveTextCapture: vi.fn().mockReturnValue(durableSave.promise) });
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'First thought' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
@@ -1425,14 +1499,14 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(captureStatus().textContent).toContain('newer draft kept'));
     expect((textarea as HTMLTextAreaElement).value).toBe('Second thought');
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
-    expect(screen.getByText(/Saved at/)).toBeDefined();
+    expect(panel().getByText(/Saved at/)).toBeDefined();
   });
 
   it('keeps a Shift+Enter line break in the draft instead of saving', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'First line' } });
     await fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: true });
@@ -1443,9 +1517,9 @@ describe('Capture capture surface', () => {
 
   it('rejects whitespace without clearing the draft', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: '   \n  ' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
@@ -1457,9 +1531,9 @@ describe('Capture capture surface', () => {
 
   it('preserves the draft if the local save fails', async () => {
     const api = apiWith({ saveTextCapture: vi.fn().mockRejectedValue(new Error('unavailable')) });
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'Do not lose this' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
@@ -1471,46 +1545,43 @@ describe('Capture capture surface', () => {
 
   it('keeps the saved result and collapses without using the hide command', async () => {
     const api = apiWith({ hideCaptureWindow: vi.fn().mockRejectedValue(new Error('blocked')) });
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'Saved despite window trouble' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
-    expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false);
+    await panelClosed();
+    expect(api.setPanelOpen).toHaveBeenLastCalledWith(false);
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
   });
 
-  it('keeps a truthful saved receipt if the compositor rejects post-save collapse', async () => {
-    let compactRequests = 0;
+  it('keeps a truthful saved receipt if the compositor cannot close the panel after a save', async () => {
     const api = apiWith({
-      setWidgetExpanded: vi.fn(async (nextExpanded: boolean) => {
-        if (!nextExpanded && ++compactRequests > 1) {
-          throw new Error('resize rejected');
-        }
+      setPanelOpen: vi.fn(async (nextOpen: boolean) => {
+        if (!nextOpen) throw new Error('close rejected');
       }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'Committed once' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
 
     await waitFor(() => expect(captureStatus().textContent).toContain('Saved locally'));
-    expect(captureStatus().textContent).toContain('couldn’t return to toolbar');
-    expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('');
-    expect(screen.getByText(/Saved at/)).toBeDefined();
+    expect(captureStatus().textContent).toContain('couldn’t close the panel');
+    expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('');
+    expect(panel().getByText(/Saved at/)).toBeDefined();
     expect(api.saveTextCapture).toHaveBeenCalledTimes(1);
   });
 
   it('only lets Escape collapse an empty, unchanged capture widget', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
 
     await fireEvent.input(textarea, { target: { value: 'Keep the draft' } });
     await fireEvent.keyDown(textarea, { key: 'Escape' });
@@ -1518,50 +1589,45 @@ describe('Capture capture surface', () => {
 
     await fireEvent.input(textarea, { target: { value: '' } });
     await fireEvent.keyDown(textarea, { key: 'Escape' });
-    await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Capture toolbar' })).toBeDefined());
-    expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false);
+    await panelClosed();
+    expect(api.setPanelOpen).toHaveBeenLastCalledWith(false);
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
   });
 
-  it('keeps capture as a dense toolbar until an action expands receipts and recovery', async () => {
+  it('shows each view of the panel on its own', async () => {
     const api = apiWith({ listCaptureReceipts: vi.fn().mockResolvedValue([receipt]) });
-    render(App, { props: { api } });
+    await renderCapture(api);
+    expect(panelWindow().hidden).toBe(true);
 
-    expect(screen.queryByRole('heading', { name: 'Recent captures' })).toBeNull();
-    expect(screen.queryByText('Recovery')).toBeNull();
-
-    await expandWidget();
-
-    expect(api.setWidgetExpanded).toHaveBeenCalledWith(true);
-    expect(screen.getByRole('button', { name: 'Collapse Capture details' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByRole('heading', { name: 'Recent captures' })).toBeNull();
+    await openPanel();
+    expect(api.setPanelOpen).toHaveBeenCalledWith(true);
+    expect(panel().queryByRole('heading', { name: 'Recent captures' })).toBeNull();
     await selectView('Recent');
-    expect(screen.getByRole('heading', { name: 'Recent captures' })).toBeDefined();
+    expect(panel().getByRole('heading', { name: 'Recent captures' })).toBeDefined();
     await selectView('Settings');
-    expect(screen.getByText('Recovery')).toBeDefined();
+    expect(panel().getByText('Recovery')).toBeDefined();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
-
-    await waitFor(() => expect(api.setWidgetExpanded).toHaveBeenLastCalledWith(false));
-    expect(screen.queryByRole('heading', { name: 'Recent captures' })).toBeNull();
+    await closePanel();
+    await panelClosed();
+    expect(api.setPanelOpen).toHaveBeenLastCalledWith(false);
   });
 
   it('requires explicit confirmation before applying a signed release update', async () => {
     const api = apiWith({
       checkForReleaseUpdate: vi.fn().mockResolvedValue({ available: true, version: '0.1.2', notes: 'Linux fixes.', reviewFingerprint: 'a'.repeat(64) }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
     await selectView('Settings');
 
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Check for updates' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Review 0.1.2' })).toBeDefined());
+    await waitFor(() => expect((panel().getByRole('button', { name: 'Check for updates' }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(panel().getByRole('button', { name: 'Check for updates' }));
+    await waitFor(() => expect(panel().getByRole('button', { name: 'Review 0.1.2' })).toBeDefined());
     expect(api.applyReleaseUpdate).not.toHaveBeenCalled();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Review 0.1.2' }));
-    expect(screen.getByText('Apply 0.1.2 and restart?')).toBeDefined();
-    await fireEvent.click(screen.getByRole('button', { name: 'Apply and restart' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Review 0.1.2' }));
+    expect(panel().getByText('Apply 0.1.2 and restart?')).toBeDefined();
+    await fireEvent.click(panel().getByRole('button', { name: 'Apply and restart' }));
     await waitFor(() => expect(api.applyReleaseUpdate).toHaveBeenCalledTimes(1));
   });
 
@@ -1575,70 +1641,92 @@ describe('Capture capture surface', () => {
         rollbackAvailable: true,
       }),
     });
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
     await selectView('Settings');
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Review rollback to 0.1.1' })).toBeDefined());
+    await waitFor(() => expect(panel().getByRole('button', { name: 'Review rollback to 0.1.1' })).toBeDefined());
     expect(api.rollbackRelease).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Review rollback to 0.1.1' }));
-    expect(screen.getByText('Restore 0.1.1 and restart?')).toBeDefined();
-    await fireEvent.click(screen.getByRole('button', { name: 'Roll back and restart' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Review rollback to 0.1.1' }));
+    expect(panel().getByText('Restore 0.1.1 and restart?')).toBeDefined();
+    await fireEvent.click(panel().getByRole('button', { name: 'Roll back and restart' }));
     await waitFor(() => expect(api.rollbackRelease).toHaveBeenCalledTimes(1));
   });
 
   it('shows keyboard instructions and keeps the empty-editor Escape hint accessible', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
 
-    expect(screen.getByText('Shift + Enter').closest('p')?.id).toBe('capture-help');
-    expect(screen.getByText('. Escape returns to the toolbar when the capture is empty.').classList.contains('sr-only')).toBe(true);
+    expect(panel().getByText('Shift + Enter').closest('p')?.id).toBe('capture-help');
+    expect(panel().getByText('. Escape closes the panel when the capture is empty.').classList.contains('sr-only')).toBe(true);
   });
 
-  it('can hide the frameless widget from its icon rail without touching the draft', async () => {
+  it('hides without touching the draft', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(textarea, { target: { value: 'Keep this exactly as written' } });
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Hide Capture widget' }));
-
+    await clickToolbar('Hide Capture');
     await waitFor(() => expect(api.hideCaptureWindow).toHaveBeenCalledTimes(1));
     expect((textarea as HTMLTextAreaElement).value).toBe('Keep this exactly as written');
   });
 
+  it('closes the panel when the compositor asks, after protecting the draft', async () => {
+    let request: ((kind: 'hide' | 'quit' | 'close') => void) | undefined;
+    const api = apiWith({ onLifecycleRequest: vi.fn(async (handler) => { request = handler; return () => undefined; }) });
+    await renderCapture(api);
+    await openPanel();
+    await fireEvent.input(panel().getByLabelText('What do you want to remember?'), { target: { value: 'Half a thought' } });
+    request?.('close');
+    await panelClosed();
+    const saved = vi.mocked(api.updateOrdinaryDraft).mock;
+    expect(saved.calls.at(-1)?.[2]).toBe('Half a thought');
+    expect(saved.invocationCallOrder.at(-1)).toBeLessThan(vi.mocked(api.setPanelOpen).mock.invocationCallOrder.at(-1)!);
+    expect(api.hideCaptureWindow).not.toHaveBeenCalled();
+  });
+
+  it('tells the toolbar about a problem without sending it any captured text', async () => {
+    const api = apiWith({ startAudioCapture: vi.fn().mockRejectedValue(new Error('no microphone')) });
+    const commands = await renderCapture(api);
+    await openPanel();
+    await fireEvent.input(panel().getByLabelText('What do you want to remember?'), { target: { value: 'A private sentence' } });
+    await closePanel();
+    await panelClosed();
+    await clickToolbar('Start voice note');
+    const problem = await toolbar().findByRole('button', { name: /^Capture problem: Couldn’t start the microphone/ });
+    expect(JSON.stringify(await commands.getToolbarState())).not.toContain('private sentence');
+    await fireEvent.click(problem);
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    expect(captureStatus().textContent).toContain('Couldn’t start the microphone');
+  });
+
   it('starts a native drag from the toolbar background', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
+    await renderCapture(api);
 
-    await fireEvent.pointerDown(screen.getByRole('toolbar', { name: 'Capture toolbar' }), { button: 0 });
+    await fireEvent.pointerDown(toolbar().getByRole('toolbar', { name: 'Capture toolbar' }), { button: 0 });
 
     expect(api.startWidgetDrag).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes an accessible south-east resize handle only while expanded', async () => {
+  it('has an accessible resize handle in its corner', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-
-    expect(screen.queryByRole('button', { name: 'Resize expanded Capture widget' })).toBeNull();
-    await expandWidget();
-    const handle = screen.getByRole('button', { name: 'Resize expanded Capture widget' });
+    await renderCapture(api);
+    await openPanel();
+    const handle = panel().getByRole('button', { name: 'Resize panel' });
     await waitFor(() => expect((handle as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.pointerDown(handle, { button: 0 });
     expect(api.startWidgetResize).toHaveBeenCalledTimes(1);
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Collapse Capture details' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Resize expanded Capture widget' })).toBeNull());
   });
 
   it('keeps expanded content in one scroll region beneath the fixed header', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
 
-    const header = screen.getByRole('toolbar', { name: 'Capture window controls' });
+    const header = panel().getByRole('toolbar', { name: 'Capture window controls' });
     const content = document.querySelector('.expanded-content');
     const details = document.querySelector('.details-panel');
     expect(header).toBeDefined();
@@ -1650,39 +1738,39 @@ describe('Capture capture surface', () => {
 
   it('requires matching recovery passwords without disturbing the capture draft', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(textarea, { target: { value: 'Keep this draft' } });
     await selectView('Settings');
-    await fireEvent.input(screen.getByLabelText('Recovery password'), { target: { value: 'one' } });
-    await fireEvent.input(screen.getByLabelText('Confirm recovery password'), { target: { value: 'two' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Create recovery export' }));
+    await fireEvent.input(panel().getByLabelText('Recovery password'), { target: { value: 'one' } });
+    await fireEvent.input(panel().getByLabelText('Confirm recovery password'), { target: { value: 'two' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Create recovery export' }));
 
     expect(api.exportRecovery).not.toHaveBeenCalled();
     expect((textarea as HTMLTextAreaElement).value).toBe('Keep this draft');
-    expect(screen.getByRole('status', { name: 'Recovery status' }).textContent).toContain('do not match');
+    expect(panel().getByRole('status', { name: 'Recovery status' }).textContent).toContain('do not match');
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
   });
 
   it('shows recovery export success and clears only recovery password fields', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(textarea, { target: { value: 'Keep this draft too' } });
     await selectView('Settings');
-    const password = screen.getByLabelText('Recovery password');
-    const confirmation = screen.getByLabelText('Confirm recovery password');
+    const password = panel().getByLabelText('Recovery password');
+    const confirmation = panel().getByLabelText('Confirm recovery password');
     await fireEvent.input(password, { target: { value: 'recovery password' } });
     await fireEvent.input(confirmation, { target: { value: 'recovery password' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Create recovery export' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Create recovery export' }));
 
     await waitFor(() => expect(api.exportRecovery).toHaveBeenCalledWith('recovery password'));
     expect((password as HTMLInputElement).value).toBe('');
     expect((confirmation as HTMLInputElement).value).toBe('');
     expect((textarea as HTMLTextAreaElement).value).toBe('Keep this draft too');
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Recovery status' }).textContent).toContain('created for 2 captures'));
+    await waitFor(() => expect(panel().getByRole('status', { name: 'Recovery status' }).textContent).toContain('created for 2 captures'));
   });
 
   it('reports recovery cancellation and import failure without touching the draft', async () => {
@@ -1690,33 +1778,33 @@ describe('Capture capture surface', () => {
       exportRecovery: vi.fn().mockResolvedValue({ cancelled: true, captureCount: 0 }),
       importRecovery: vi.fn().mockRejectedValue(new Error('invalid archive')),
     });
-    render(App, { props: { api } });
-    await expandWidget();
-    const textarea = screen.getByLabelText('What do you want to remember?');
+    await renderCapture(api);
+    await openPanel();
+    const textarea = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(textarea, { target: { value: 'Still here' } });
     await selectView('Settings');
-    await fireEvent.input(screen.getByLabelText('Recovery password'), { target: { value: 'password' } });
-    await fireEvent.input(screen.getByLabelText('Confirm recovery password'), { target: { value: 'password' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Create recovery export' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Recovery status' }).textContent).toContain('cancelled'));
+    await fireEvent.input(panel().getByLabelText('Recovery password'), { target: { value: 'password' } });
+    await fireEvent.input(panel().getByLabelText('Confirm recovery password'), { target: { value: 'password' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Create recovery export' }));
+    await waitFor(() => expect(panel().getByRole('status', { name: 'Recovery status' }).textContent).toContain('cancelled'));
 
-    await fireEvent.input(screen.getByLabelText('Recovery archive password'), { target: { value: 'password' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Import recovery export' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Recovery status' }).textContent).toContain('Could not import'));
+    await fireEvent.input(panel().getByLabelText('Recovery archive password'), { target: { value: 'password' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Import recovery export' }));
+    await waitFor(() => expect(panel().getByRole('status', { name: 'Recovery status' }).textContent).toContain('Could not import'));
     expect((textarea as HTMLTextAreaElement).value).toBe('Still here');
     expect(api.hideCaptureWindow).not.toHaveBeenCalled();
   });
 
   it('shows imported and skipped recovery counts', async () => {
     const api = apiWith();
-    render(App, { props: { api } });
-    await expandWidget();
+    await renderCapture(api);
+    await openPanel();
     await selectView('Settings');
-    await fireEvent.input(screen.getByLabelText('Recovery archive password'), { target: { value: 'password' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Import recovery export' }));
+    await fireEvent.input(panel().getByLabelText('Recovery archive password'), { target: { value: 'password' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Import recovery export' }));
 
     await waitFor(() => expect(api.importRecovery).toHaveBeenCalledWith('password'));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Recovery status' }).textContent).toContain('added 2 captures and skipped 1 duplicate'));
+    await waitFor(() => expect(panel().getByRole('status', { name: 'Recovery status' }).textContent).toContain('added 2 captures and skipped 1 duplicate'));
   });
 });
 
@@ -1725,13 +1813,13 @@ describe('Pandatask connection and explicit queue controls', () => {
   const localDestination = { captureId: receipt.captureId, profileId: null, state: 'protected_local' as const, errorCode: null, noteId: null, noteVersion: null, requestDigest: null, nextRetryAtMs: null };
   it('clears transient application passwords even when verification fails', async () => {
     const api = apiWith({ connectPandatask: vi.fn().mockRejectedValue('authentication_required') });
-    render(App, { props: { api } }); await expandWidget(); await selectView('Settings');
-    await fireEvent.input(screen.getByLabelText('Pandatask REST address'), { target: { value: profile.restRoot } });
-    await fireEvent.input(screen.getByLabelText('WordPress username'), { target: { value: profile.username } });
-    const password = screen.getByLabelText('Application password');
+    await renderCapture(api); await openPanel(); await selectView('Settings');
+    await fireEvent.input(panel().getByLabelText('Pandatask REST address'), { target: { value: profile.restRoot } });
+    await fireEvent.input(panel().getByLabelText('WordPress username'), { target: { value: profile.username } });
+    const password = panel().getByLabelText('Application password');
     await fireEvent.input(password, { target: { value: 'synthetic disposable password' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Verify and connect' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Connection status' }).textContent).toContain('Could not verify'));
+    await fireEvent.click(panel().getByRole('button', { name: 'Verify and connect' }));
+    await waitFor(() => expect(panel().getByRole('status', { name: 'Connection status' }).textContent).toContain('Could not verify'));
     expect((password as HTMLInputElement).value).toBe('');
     expect(api.connectPandatask).toHaveBeenCalledWith(profile.restRoot, profile.username, 'synthetic disposable password');
   });
@@ -1741,21 +1829,21 @@ describe('Pandatask connection and explicit queue controls', () => {
       listCaptureReceipts: vi.fn().mockResolvedValue([receipt]), listCaptureDestinations: vi.fn().mockResolvedValue([localDestination]),
       getCapture: vi.fn().mockResolvedValue({ ...receipt, text: 'A private saved thought' }),
     });
-    render(App, { props: { api } }); await expandWidget(); await selectView('Recent');
-    await fireEvent.click(screen.getByRole('button', { name: /Saved at/ }));
-    await screen.findByText('A private saved thought');
-    await fireEvent.click(screen.getByRole('button', { name: 'Send to selected account…' }));
+    await renderCapture(api); await openPanel(); await selectView('Recent');
+    await fireEvent.click(panel().getByRole('button', { name: /Saved at/ }));
+    await panel().findByText('A private saved thought');
+    await fireEvent.click(panel().getByRole('button', { name: 'Send to selected account…' }));
     expect(api.assignCaptureProfile).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Confirm destination' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Confirm destination' }));
     await waitFor(() => expect(api.assignCaptureProfile).toHaveBeenCalledWith(receipt.captureId, profile.profileId));
   });
   it('only exposes local cleanup for accepted captures and asks before removing bytes', async () => {
     const api = apiWith({ listCaptureReceipts: vi.fn().mockResolvedValue([receipt]), listCaptureDestinations: vi.fn().mockResolvedValue([{ ...localDestination, state: 'accepted', profileId: profile.profileId, noteId: 23, noteVersion: 1, requestDigest: '1'.repeat(64) }]), getCapture: vi.fn().mockResolvedValue({ ...receipt, text: 'Accepted thought' }) });
-    render(App, { props: { api } }); await expandWidget(); await selectView('Recent');
-    await fireEvent.click(screen.getByRole('button', { name: /Saved at/ }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Free local space…' }));
+    await renderCapture(api); await openPanel(); await selectView('Recent');
+    await fireEvent.click(panel().getByRole('button', { name: /Saved at/ }));
+    await fireEvent.click(await panel().findByRole('button', { name: 'Free local space…' }));
     expect(api.removeAcceptedLocalCapture).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove local copy' }));
+    await fireEvent.click(panel().getByRole('button', { name: 'Remove local copy' }));
     await waitFor(() => expect(api.removeAcceptedLocalCapture).toHaveBeenCalledWith(receipt.captureId));
   });
   it('opens a smaller screenshot copy for review without assigning it or removing the original', async () => {
@@ -1768,25 +1856,25 @@ describe('Pandatask connection and explicit queue controls', () => {
       getCapture: vi.fn().mockImplementation(async (id) => id === receipt.captureId ? original : { ...copy, text: 'Smaller screenshot ready for review' }),
       createScreenshotUploadCopy: vi.fn().mockResolvedValue(copy),
     });
-    render(App, { props: { api } }); await expandWidget(); await selectView('Recent');
-    await fireEvent.click(screen.getByRole('button', { name: /Saved at/ }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Create smaller upload copy' }));
-    await screen.findByText('Smaller screenshot ready for review');
+    await renderCapture(api); await openPanel(); await selectView('Recent');
+    await fireEvent.click(panel().getByRole('button', { name: /Saved at/ }));
+    await fireEvent.click(await panel().findByRole('button', { name: 'Create smaller upload copy' }));
+    await panel().findByText('Smaller screenshot ready for review');
     expect(api.createScreenshotUploadCopy).toHaveBeenCalledWith(receipt.captureId);
     expect(api.getCapture).toHaveBeenLastCalledWith(copy.captureId);
     expect(api.assignCaptureProfile).not.toHaveBeenCalled();
     expect(api.deleteCapture).not.toHaveBeenCalled();
     expect(api.removeAcceptedLocalCapture).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Send to selected account…' })).toBeDefined();
+    expect(panel().getByRole('button', { name: 'Send to selected account…' })).toBeDefined();
   });
   it('reloads the native draft identity after restoring a backup into an empty draft', async () => {
     const restored = { draftId: '01993a2c-0d40-7000-9000-000000000888', revision: 7, text: 'Recovered protected thought', pasteHint: null };
     const api = apiWith({ loadOrdinaryDraft: vi.fn().mockResolvedValueOnce({ ...restored, draftId: receipt.captureId, revision: 0, text: '' }).mockResolvedValue(restored), importRecovery: vi.fn().mockResolvedValue({ cancelled: false, importedCount: 0, skippedCount: 0, complete: true, draftRestored: true }) });
-    render(App, { props: { api } }); await expandWidget(); await selectView('Settings');
-    await fireEvent.input(screen.getByLabelText('Recovery archive password'), { target: { value: 'disposable' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Import recovery export' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Recovery status' }).textContent).toContain('restored the protected draft'));
+    await renderCapture(api); await openPanel(); await selectView('Settings');
+    await fireEvent.input(panel().getByLabelText('Recovery archive password'), { target: { value: 'disposable' } });
+    await fireEvent.click(panel().getByRole('button', { name: 'Import recovery export' }));
+    await waitFor(() => expect(panel().getByRole('status', { name: 'Recovery status' }).textContent).toContain('restored the protected draft'));
     await selectView('Write');
-    expect((screen.getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(restored.text);
+    expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(restored.text);
   });
 });

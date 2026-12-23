@@ -227,8 +227,47 @@ export type ScreenshotCaptureResult =
       annotationIntent?: CreatedAnnotationIntent;
     };
 
-export interface CaptureApi {
+/** What the toolbar can ask the panel to do. */
+export type ToolbarAction =
+  | 'write'
+  | 'settings'
+  | 'problem'
+  | 'screenshot'
+  | 'screenshot-write'
+  | 'screenshot-speak'
+  | 'audio'
+  | 'discard-audio'
+  | 'hide';
+
+/** What the panel tells the toolbar to show: labels and status, never captured text. */
+export interface ToolbarState {
+  ready: boolean;
+  busy: boolean;
+  selecting: boolean;
+  screenshotBusy: boolean;
+  screenshotFailed: boolean;
+  audioBusy: boolean;
+  audioState: AudioRecordingStatus['state'];
+  audioElapsed: string;
+  audioLabel: string;
+  hideLabel: string;
+  canHide: boolean;
+  canOpenSettings: boolean;
+  problem: string | null;
+}
+
+/** The toolbar's window may call these commands and no others. */
+export interface ToolbarApi {
   primeSelectionSource(): Promise<void>;
+  forgetSelectionSource(): Promise<void>;
+  startWidgetDrag(): Promise<void>;
+  setToolbarMenu(open: boolean): Promise<void>;
+  requestPanelAction(action: ToolbarAction): Promise<void>;
+  getToolbarState(): Promise<ToolbarState | null>;
+  onToolbarState(handler: (state: ToolbarState) => void): Promise<() => void>;
+}
+
+export interface CaptureApi {
   forgetSelectionSource(): Promise<void>;
   captureSelectionForNote(draftId: string, expectedRevision: number, requestId?: string): Promise<SelectionDraftResult>;
   loadOrdinaryDraft(): Promise<OrdinaryDraft>;
@@ -240,7 +279,7 @@ export interface CaptureApi {
   retryShortcuts(): Promise<void>;
   cancelShortcuts(): Promise<void>;
   configureShortcuts(): Promise<void>;
-  onLifecycleRequest(handler: (kind: 'hide' | 'quit') => void): Promise<() => void>;
+  onLifecycleRequest(handler: (kind: 'hide' | 'quit' | 'close') => void): Promise<() => void>;
   completeExit(): Promise<void>;
   saveTextCapture(text: string, pasteHint?: PasteHint): Promise<CaptureReceipt>;
   listCaptureReceipts(limit: number): Promise<CaptureReceipt[]>;
@@ -267,7 +306,9 @@ export interface CaptureApi {
   onWindowFocusChanged(handler: (focused: boolean) => void): Promise<() => void>;
   startWidgetDrag(): Promise<void>;
   startWidgetResize(): Promise<void>;
-  setWidgetExpanded(expanded: boolean, screenshotMenu?: boolean): Promise<void>;
+  setPanelOpen(open: boolean): Promise<void>;
+  publishToolbarState(toolbar: ToolbarState): Promise<void>;
+  onToolbarAction(handler: (action: ToolbarAction) => void): Promise<() => void>;
   getCapturePreferences(): Promise<CapturePreferences>;
   updateCapturePreferences(update: CapturePreferencesUpdate): Promise<CapturePreferences>;
   getReleaseStatus(): Promise<ReleaseStatus>;
