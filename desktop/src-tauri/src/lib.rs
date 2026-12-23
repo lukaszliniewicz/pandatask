@@ -215,7 +215,7 @@ pub fn run() {
                     .get()
                     .always_on_top;
                 if let Some(window) = app.get_webview_window(capture_windows::TOOLBAR) {
-                    kwin::request(&window, Some(above), false);
+                    kwin::request_once_drawn(&window, above);
                 }
             }
             // Some GTK/WebKit compositors apply their own first-show minimum.

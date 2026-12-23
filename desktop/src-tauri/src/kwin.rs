@@ -4,7 +4,7 @@
 
 use gtk::{gio, glib, prelude::WidgetExt};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs::{DirBuilder, OpenOptions},
     io::Write,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
@@ -263,6 +263,27 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
         }
     });
     POLICY.with_borrow_mut(|policy| policy.of(label).pending = Some(timer));
+}
+
+/// Ask for the toolbar's first rules once it has been drawn: KWin cannot find a
+/// window that is not on the screen yet, and at login GTK may take many seconds.
+pub(crate) fn request_once_drawn<R: Runtime>(window: &WebviewWindow<R>, above: bool) {
+    POLICY.with_borrow_mut(|policy| policy.above = above);
+    let Ok(native) = window.gtk_window() else {
+        return;
+    };
+    let window = window.clone();
+    let drawn = Cell::new(false);
+    native.connect_draw(move |_, _| {
+        if !drawn.replace(true) {
+            // Showing the window asks too, and may want the keyboard as well.
+            let asked = POLICY.with_borrow_mut(|policy| policy.toolbar.pending.is_some());
+            if !asked {
+                request(&window, None, false);
+            }
+        }
+        glib::Propagation::Proceed
+    });
 }
 
 /// GTK hide/quit callbacks and passive-toolbar transitions cancel queued focus.

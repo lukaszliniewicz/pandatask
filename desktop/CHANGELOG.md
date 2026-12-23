@@ -15,6 +15,8 @@
   computers can be told apart. Settings can change the name.
 - Titles and tasks need Pandatask 1.9.13. With an older plugin they wait on
   the device until it is updated; other captures are sent as before.
+- On KDE Plasma the toolbar reliably stays on top, and out of the taskbar,
+  when Capture starts at login. Before, a slow start could miss that.
 - The local database changes. Earlier versions refuse to open it, so copy the
   data and configuration folders before updating: see "Install" in
   `README.md`. Recovery exports with a title, a task or a computer name can
