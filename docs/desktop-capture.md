@@ -20,6 +20,22 @@ adds a line. Close, hide and quit protect the draft first. A failed protection
 operation keeps the window open. Stop/save or explicitly discard an active voice
 note before hiding or quitting.
 
+The editor makes a **Note** or a **Task**. A Note goes to your private Notes and
+may have a title. A Task goes to your own Pandatask Inbox, where you choose its
+board, project and date later. It needs a name, or details whose first line
+becomes the name, and can carry one screenshot: the screenshot is kept in a
+private Note that the task links to. Voice notes are always saved on their own.
+Titles and tasks need Pandatask 1.9.13 on the server; with an older plugin they
+wait on this device until it is updated.
+
+The **task button** on the toolbar works like the pencil: it adds highlighted
+text and opens the editor as a Task. If a note is already started there, it
+becomes a task, and one click on Note turns it back.
+
+Settings has a **name of this computer**, by default the name the system uses.
+It travels with each new capture and is shown as "Computer" with the Note, so
+that captures from several computers can be told apart.
+
 Click the **note/pencil button** on the compact toolbar to add highlighted text
 to a protected draft for review. Capture tries the focused application's AT-SPI
 selection before activating its editor. The compact toolbar asks the compositor
