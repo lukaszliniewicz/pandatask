@@ -1751,7 +1751,7 @@
   }
 </script>
 
-<svelte:window onkeydown={undoTyping} />
+<svelte:window onkeydowncapture={undoTyping} />
 
 <main class="expanded" inert={lifecycleBusy || selectionBusy} aria-label="Pandatask Capture panel">
   <header class="window-bar" aria-label="Capture window controls" role="toolbar" tabindex="-1" onpointerdown={startWidgetDrag}>

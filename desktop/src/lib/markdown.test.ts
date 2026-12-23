@@ -38,6 +38,11 @@ describe('bold and italic', () => {
     ['bold', '«buy **milk** today»', '**«buy milk today»**'],
     ['bold', '«**buy** and **sell**»', '**«buy and sell»**'],
     ['italic', '«2 * 3»', '*«2 * 3»*'],
+    ['italic', '«2*3=6»', '*«2\\*3=6»*'],
+    ['italic', '*«2\\*3=6»*', '«2\\*3=6»'],
+    ['italic', '«a *b* c*d»', '*«a b c\\*d»*'],
+    ['italic', '«a **b** c»', '*«a **b** c»*'],
+    ['bold', '«a *b* c**d»', '**«a *b* c\\*\\*d»**'],
     ['bold', '«- one\n- two»', '- «**one**\n- **two**»'],
     ['bold', '- «**one**\n- **two**»', '- «one\n- two»'],
     ['bold', '«one\n\ntwo»', '«**one**\n\n**two**»'],
@@ -87,6 +92,15 @@ describe('lists and quotes', () => {
   it('keeps the text below an item out of it', () => {
     expect(format('bullets', 'mi|lk\nThen call.')).toBe('- mi|lk\n\nThen call.');
     expect(format('bullets', 'mi|lk\n- eggs')).toBe('- mi|lk\n- eggs');
+  });
+
+  it('takes a line out of the list or quote it was in', () => {
+    expect(format('bullets', '- milk\n- eg|gs')).toBe('- milk\n\neg|gs');
+    expect(format('quote', '> milk\n> eg|gs')).toBe('> milk\n\neg|gs');
+    expect(format('numbers', '1. milk\n2. eg|gs\n3. tea')).toBe('1. milk\n\neg|gs\n\n3. tea');
+    expect(format('bullets', '- milk\n«- eggs\n- tea»\n- jam')).toBe('- milk\n\n«eggs\ntea»\n- jam');
+    expect(format('bullets', 'milk\n- eg|gs')).toBe('milk\neg|gs');
+    expect(format('bullets', '- milk\n\n- eg|gs')).toBe('- milk\n\neg|gs');
   });
 });
 

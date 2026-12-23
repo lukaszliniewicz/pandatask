@@ -11,7 +11,7 @@
 - Ctrl+Z takes back typing and formatting in every text box, and Ctrl+Shift+Z or
   Ctrl+Y brings it back. These keys did nothing before.
 - Formatting needs Pandatask 1.9.14. An older plugin gets the same text with
-  its signs, and nothing waits.
+  its signs.
 - The local database changes again, so 0.3.0 and earlier refuse to open it. The
   advice under "Install" in `README.md` is the same: copy the data and
   configuration folders before updating.

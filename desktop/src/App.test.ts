@@ -985,7 +985,11 @@ describe('Capture capture surface', () => {
       const words = await panel().findByRole('textbox', { name: 'Words on the picture' });
       await fireEvent.input(words, { target: { value: 'Not this one' } });
       // Undo is for the words here, not for the marks on the picture.
+      const execCommand = vi.fn();
+      Object.assign(document, { execCommand });
       await fireEvent.keyDown(words, { key: 'z', ctrlKey: true });
+      Reflect.deleteProperty(document, 'execCommand');
+      expect(execCommand).toHaveBeenCalledWith('undo');
       await fireEvent.keyDown(words, { key: 'Enter' });
       expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
       await fireEvent.click(sheet, { clientX: 100, clientY: 200 });

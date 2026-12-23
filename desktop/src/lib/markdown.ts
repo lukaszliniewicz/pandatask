@@ -88,7 +88,7 @@ function toggleMark(text: string, start: number, end: number, size: 1 | 2): Text
     if (from < to) {
       const stars = Math.min(starsBefore(text, from), starsAfter(text, to));
       const words = text.slice(from, to);
-      const plain = withoutMarks(words, size);
+      const plain = withoutMarks(words, size, has(stars, size));
       pieces.push({ from: from - stars, to: to + stars, stars, words: plain, marked: has(stars, size) && plain === words });
     }
     lineStart = lineEnd + 1;
@@ -112,12 +112,30 @@ function toggleMark(text: string, start: number, end: number, size: 1 | 2): Text
   return { from, to, insert, selectionStart: from + around, selectionEnd: from + insert.length - around };
 }
 
-/** Words without the marks of this size inside them. Stars standing alone are not marks. */
-function withoutMarks(words: string, size: 1 | 2): string {
-  return words.replace(/\*+/g, (stars, at: number) => {
-    const alone = /\s/.test(words[at - 1]) && /\s/.test(words[at + stars.length]);
-    return alone || words[at - 1] === '\\' || !has(stars.length, size) ? stars : stars.slice(size);
+/** Words without the pairs of marks of this size inside them. A star without a
+ * partner is a sign of its own, as in 2*3, and must not end the new mark.
+ * Words that stand between marks already can also pair with those. */
+function withoutMarks(words: string, size: 1 | 2, between: boolean): string {
+  const paired = new Set<number>();
+  let open = between ? -1 : null;
+  const marks = [...words.matchAll(/\*+/g)].filter(({ 0: stars, index }) => {
+    const alone = /\s/.test(words[index - 1]) && /\s/.test(words[index + stars.length]);
+    return !alone && words[index - 1] !== '\\' && has(stars.length, size);
   });
+  for (const { 0: stars, index } of marks) {
+    if (open !== null && /\S/.test(words[index - 1])) {
+      paired.add(open).add(index);
+      open = null;
+    } else if (/\S/.test(words[index + stars.length])) open = index;
+  }
+  if (between && open !== null) paired.add(open);
+  let result = '';
+  let at = 0;
+  for (const { 0: stars, index } of marks) {
+    result += words.slice(at, index) + (paired.has(index) ? '' : '\\*'.repeat(size)) + stars.slice(size);
+    at = index + stars.length;
+  }
+  return result + words.slice(at);
 }
 
 function addLink(text: string, start: number, end: number): TextEdit {
@@ -127,6 +145,11 @@ function addLink(text: string, start: number, end: number): TextEdit {
   // The cursor goes to the half that is still missing.
   const cursor = start + (address || !words ? 1 : insert.length - 1);
   return { from: start, to: end, insert, selectionStart: cursor, selectionEnd: cursor };
+}
+
+/** A line with words that is neither an item nor a quote. */
+function isPlain(line: string): boolean {
+  return line.trim() !== '' && !LIST_ITEM.test(line) && !QUOTED.test(line);
 }
 
 function toggleLines(format: 'bullets' | 'numbers' | 'quote', text: string, start: number, end: number): TextEdit {
@@ -154,12 +177,17 @@ function toggleLines(format: 'bullets' | 'numbers' | 'quote', text: string, star
     return `${indent}${format === 'numbers' ? `${number}.` : '-'} ${bare.slice(indent.length)}`;
   });
   let insert = changed.join('\n');
+  // Markdown reads a plain line right below an item as more of that item, and
+  // a number right below a plain line as more of that line.
+  const above = from > 0 ? text.slice(0, from - 1).split('\n').pop()! : '';
+  const below = text.slice(to + 1).split('\n', 1)[0];
+  const first = from + (isPlain(changed[0]) && above.trim() && !isPlain(above) ? 1 : 0);
+  if (first > from) insert = `\n${insert}`;
   const cursor = from + insert.length;
-  // Markdown reads a line right below an item as more of that item.
-  const next = text.slice(to + 1).split('\n', 1)[0];
-  if (!remove && next.trim() && !LIST_ITEM.test(next) && !QUOTED.test(next)) insert += '\n';
-  if (lines.length > 1) return { from, to, insert, selectionStart: from, selectionEnd: cursor };
-  const place = (at: number) => Math.max(from, cursor - (to - Math.min(at, to)));
+  const last = changed[changed.length - 1];
+  if (isPlain(last) ? /^\s*\d/.test(below) && LIST_ITEM.test(below) : last.trim() && isPlain(below)) insert += '\n';
+  if (lines.length > 1) return { from, to, insert, selectionStart: first, selectionEnd: cursor };
+  const place = (at: number) => Math.max(first, cursor - (to - Math.min(at, to)));
   return { from, to, insert, selectionStart: place(start), selectionEnd: place(end) };
 }
 
