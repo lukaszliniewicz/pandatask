@@ -23,6 +23,7 @@ const CAPTURE_SOURCE_LABELS = {
 	quick_add: __( 'Quick add', 'pandatask' ),
 	pandatask_quick_add: __( 'Quick add', 'pandatask' ),
 	browser_extension: __( 'Browser extension', 'pandatask' ),
+	desktop: __( 'Desktop app', 'pandatask' ),
 	mcp: __( 'AI assistant', 'pandatask' ),
 	email: __( 'Email', 'pandatask' ),
 	note: __( 'Note', 'pandatask' ),

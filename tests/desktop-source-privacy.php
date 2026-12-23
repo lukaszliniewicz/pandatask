@@ -98,7 +98,7 @@ namespace {
 		'document_uri' => 'file:///synthetic/private/file.txt', 'file_locator' => '/synthetic/private/file.txt',
 		'future_device_fingerprint' => array( 'hostname' => 'synthetic-machine', 'directory' => '/synthetic/private/future' ),
 	);
-	$locator = array( 'created_at_ms' => 1792108800123, 'observation' => $observation, 'excerpt_truncated' => true, 'future_location' => '/synthetic/private/future' );
+	$locator = array( 'created_at_ms' => 1792108800123, 'client_name' => 'Synthetic laptop', 'observation' => $observation, 'excerpt_truncated' => true, 'future_location' => '/synthetic/private/future' );
 	$source = array(
 		'id' => 12, 'kind' => 'manual', 'namespace' => 'pandatask-capture:v1', 'url' => '',
 		'external_id' => '0199a000-0000-7000-8000-000000000001', 'title' => 'Synthetic confidential document',
@@ -122,7 +122,7 @@ namespace {
 	}
 	$check( 1792108800123 === $safe_locator['created_at_ms'] && true === $safe_locator['excerpt_truncated'], 'Exact capture milliseconds and excerpt flag retained.' );
 	$check( false === $safe_locator['device_context_shared'], 'Default sharing choice is explicit in projected locator.' );
-	$check( ! array_key_exists( 'future_location', $safe_locator ) && ! array_key_exists( 'future_device_fingerprint', $safe_locator['observation'] ), 'Unknown future device fields omitted by default.' );
+	$check( ! array_key_exists( 'client_name', $safe_locator ) && ! array_key_exists( 'future_location', $safe_locator ) && ! array_key_exists( 'future_device_fingerprint', $safe_locator['observation'] ), 'Computer name and unknown future device fields omitted by default.' );
 	$check( $source === DesktopSourcePrivacy::project( $source, true ), 'Explicit true preserves all original intended and future context byte-for-byte.' );
 	$ordinary = $source; $ordinary['namespace'] = 'manual';
 	$check( $ordinary === DesktopSourcePrivacy::project( $ordinary, false ), 'Ordinary source is unchanged by default.' );

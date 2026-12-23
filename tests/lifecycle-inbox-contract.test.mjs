@@ -91,7 +91,7 @@ test('itemised completion refuses to exceed the still-unlogged actual time', () 
 
 test('database schema persists Inbox delegation, follow-up lineage, and work allocation context', () => {
   const lifecycle = read('src/Infrastructure/Setup/DatabaseLifecycle.php');
-	assert.match(lifecycle, /DB_VERSION = '1\.0\.33'/);
+	assert.match(lifecycle, /DB_VERSION = '1\.0\.34'/);
   assert.match(lifecycle, /follow_up_of_task_id/);
   assert.match(lifecycle, /inbox_delegates/);
   assert.match(lifecycle, /allocation_context VARCHAR\(32\) NOT NULL DEFAULT 'occurrence'/);
@@ -190,6 +190,13 @@ test( 'capture sources read as the D3 names while stored values stay as they are
 	assert.equal( captureSourceLabel( 'pandatask_quick_add' ), 'Quick add' );
 	assert.equal( captureSourceLabel( 'mcp' ), 'AI assistant' );
 	assert.equal( captureSourceLabel( 'browser_extension' ), 'Browser extension' );
+	assert.equal( captureSourceLabel( 'desktop' ), 'Desktop app' );
 	assert.equal( captureSourceLabel( 'email' ), 'Email' );
 	assert.equal( captureSourceLabel( 'some_new_source' ), 'Some new source' );
+	const desktopSource = read( 'src/components/notes/NoteDesktopSource.jsx' );
+	assert.match( desktopSource, /__\( 'Computer', 'pandatask' \), source\.locator\?\.client_name/ );
+	assert.match( desktopSource, /const computer = typeof source\.locator\?\.client_name === 'string'/ );
+	assert.match( desktopSource, /if \(!observation && !computer\) return null/ );
+	assert.match( desktopSource, /\{observation && <p>/ );
+	assert.match( desktopSource, /\.\.\.\(observation \? \[/ );
 } );

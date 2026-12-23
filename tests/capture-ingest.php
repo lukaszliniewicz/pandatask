@@ -112,6 +112,76 @@ $check( is_array( $parse( $bad ) ), 'Historical accessibility without quote rema
 $bad = $quoted; $bad['observation']['unknown'] = 'extra';
 $check( is_wp_error( $parse( $bad ) ), 'Optional excerpt does not relax unknown-field validation.' );
 
+// Optional title, destination and client_name manifest fields.
+$optional = $m;
+$optional['title'] = 'A title';
+$optional['destination'] = 'task';
+$optional['client_name'] = 'Synthetic laptop';
+$parsed_optional = $parse( $optional );
+$check( is_array( $parsed_optional ) && 'A title' === $parsed_optional['title'] && 'task' === $parsed_optional['destination'] && 'Synthetic laptop' === $parsed_optional['client_name'], 'All optional capture fields accepted on text.' );
+$optional_source = CaptureManifest::source( $parsed_optional );
+$check( array( 'created_at_ms', 'client_name', 'observation', 'excerpt_truncated' ) === array_keys( (array) $optional_source['locator'] ) && 'Synthetic laptop' === $optional_source['locator']->client_name, 'Client name is stored next to created_at_ms.' );
+foreach ( array( 'title', 'destination', 'client_name' ) as $field ) {
+	$bad = $m; $bad[ $field ] = null;
+	$check( is_wp_error( $parse( $bad ) ), 'Null optional field rejected: ' . $field );
+}
+foreach ( array(
+	array( '', 'empty' ),
+	array( '   ', 'spaces' ),
+	array( "\n", 'newline' ),
+	array( "line\nbreak", 'line break' ),
+	array( "line\rbreak", 'carriage return' ),
+	array( "tab\there", 'tab' ),
+	array( "bad\0title", 'NUL' ),
+	array( "bad\x01title", 'control' ),
+	array( "bad\u{2028}title", 'line separator' ),
+	array( "bad\u{2029}title", 'paragraph separator' ),
+	array( 42, 'integer' ),
+	array( array(), 'array' ),
+	array( true, 'boolean' ),
+) as [$value, $label] ) {
+	$bad = $m; $bad['title'] = $value;
+	$check( is_wp_error( $parse( $bad ) ), 'Invalid title rejected: ' . $label );
+	$bad = $m; $bad['client_name'] = $value;
+	$check( is_wp_error( $parse( $bad ) ), 'Invalid client_name rejected: ' . $label );
+}
+$bad = $m; $bad['title'] = str_repeat( '🐼', 255 );
+$check( is_array( $parse( $bad ) ), 'Title limit counts 255 Unicode characters.' );
+$bad = $m; $bad['title'] = str_repeat( '🐼', 256 );
+$check( is_wp_error( $parse( $bad ) ), 'Title over 255 characters rejected.' );
+$bad = $m; $bad['client_name'] = str_repeat( '🐼', 64 );
+$check( is_array( $parse( $bad ) ), 'Client name limit counts 64 Unicode characters.' );
+$bad = $m; $bad['client_name'] = str_repeat( '🐼', 65 );
+$check( is_wp_error( $parse( $bad ) ), 'Client name over 64 characters rejected.' );
+foreach ( array( 'note', '', 'TASK', 'Task', 1, array() ) as $destination ) {
+	$bad = $m; $bad['destination'] = $destination;
+	$check( is_wp_error( $parse( $bad ) ), 'Destination must be exactly task.' );
+}
+foreach ( array( 'text', 'selection', 'audio', 'screenshot' ) as $kind ) {
+	$with_title = $m; $with_title['kind'] = $kind; $with_title['title'] = 'Allowed title'; $with_title['client_name'] = 'Allowed computer';
+	if ( 'audio' === $kind || 'screenshot' === $kind ) {
+		$asset = array( 'asset_id' => '0199a000-0000-7000-8000-000000000003', 'kind' => $kind, 'mime_type' => ( 'audio' === $kind ? 'audio/wav' : 'image/png' ), 'filename' => ( 'audio' === $kind ? 'a.wav' : 'a.png' ), 'byte_length' => 1, 'sha256' => str_repeat( 'a', 64 ), 'width' => ( 'audio' === $kind ? null : 1 ), 'height' => ( 'audio' === $kind ? null : 1 ), 'duration_ms' => ( 'audio' === $kind ? 1000 : null ), 'sample_rate' => ( 'audio' === $kind ? 8000 : null ), 'channels' => ( 'audio' === $kind ? 1 : null ) );
+		$with_title['assets'] = array( $asset );
+		$with_title['text'] = 'audio' === $kind ? '' : 'Screenshot text';
+	}
+	$check( is_array( $parse( $with_title ) ), 'Title and client name accepted for kind: ' . $kind );
+}
+$bad = $m; $bad['kind'] = 'audio'; $bad['text'] = ''; $bad['destination'] = 'task'; $bad['assets'] = array( array( 'asset_id' => '0199a000-0000-7000-8000-000000000003', 'kind' => 'audio', 'mime_type' => 'audio/wav', 'filename' => 'a.wav', 'byte_length' => 1, 'sha256' => str_repeat( 'a', 64 ), 'width' => null, 'height' => null, 'duration_ms' => 1000, 'sample_rate' => 8000, 'channels' => 1 ) );
+$check( is_wp_error( $parse( $bad ) ), 'Destination task is refused on audio.' );
+foreach ( array( 'title' => 'Annotation title', 'destination' => 'task', 'client_name' => 'Synthetic laptop' ) as $field => $value ) {
+	$bad = $m; $bad['kind'] = 'annotation'; $bad['parent_capture_id'] = $m['capture_id']; $bad['parent_note_version'] = 1; $bad[ $field ] = $value;
+	$check( is_wp_error( $parse( $bad ) ), 'Optional field refused on annotation: ' . $field );
+}
+$shot_task = $m; $shot_task['kind'] = 'screenshot'; $shot_task['text'] = ''; $shot_task['destination'] = 'task'; $shot_task['assets'] = array( array( 'asset_id' => '0199a000-0000-7000-8000-000000000003', 'kind' => 'screenshot', 'mime_type' => 'image/png', 'filename' => 'a.png', 'byte_length' => 1, 'sha256' => str_repeat( 'a', 64 ), 'width' => 1, 'height' => 1, 'duration_ms' => null, 'sample_rate' => null, 'channels' => null ) );
+$check( is_wp_error( $parse( $shot_task ) ), 'Screenshot task needs a title or non-blank text.' );
+$shot_task['text'] = "  \n"; $check( is_wp_error( $parse( $shot_task ) ), 'Screenshot task refuses whitespace-only text.' );
+$shot_task['title'] = 'Screenshot task title';
+$check( is_array( $parse( $shot_task ) ), 'Screenshot task accepts a title.' );
+unset( $shot_task['title'] ); $shot_task['text'] = 'Screenshot task text';
+$check( is_array( $parse( $shot_task ) ), 'Screenshot task accepts non-blank text.' );
+$bad = $optional; $bad['unknown_field'] = true;
+$check( is_wp_error( $parse( $bad ) ), 'Unknown fields are refused beside optional fields.' );
+
 $scratch = sys_get_temp_dir() . '/pandatask-capture-' . bin2hex( random_bytes( 8 ) );
 mkdir( $scratch, 0700 ); mkdir( $scratch . '/wordpress', 0700 );
 define( 'ABSPATH', $scratch . '/wordpress/' ); define( 'DB_NAME', 'synthetic_capture' ); define( 'ARRAY_A', 'ARRAY_A' );

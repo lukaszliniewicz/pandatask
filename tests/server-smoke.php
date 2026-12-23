@@ -349,8 +349,8 @@ if ( in_array( false, $result['project_hierarchy_schema'], true ) ) {
     $failures[] = 'The nullable, indexed project parent column is missing.';
 }
 
-if ( empty( $result['plugin_version'] ) || version_compare( (string) $result['db_version'], '1.0.33', '<' ) ) {
-    $failures[] = 'Expected a loaded plugin with database schema 1.0.33 or newer.';
+if ( empty( $result['plugin_version'] ) || version_compare( (string) $result['db_version'], '1.0.34', '<' ) ) {
+    $failures[] = 'Expected a loaded plugin with database schema 1.0.34 or newer.';
 }
 
 WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );

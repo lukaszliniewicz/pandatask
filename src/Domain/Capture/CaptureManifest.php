@@ -32,8 +32,10 @@ final class CaptureManifest {
 		if ( JSON_ERROR_NONE !== json_last_error() || ! $value instanceof \stdClass || ! self::integer_numbers( $value ) ) {
 			return self::error( 'manifest', 400 );
 		}
-		$m = (array) $value;
-		if ( ! self::fields( $m, array( 'protocol_version', 'capture_id', 'kind', 'created_at_ms', 'text', 'observation', 'parent_capture_id', 'parent_note_version', 'assets' ) ) ) {
+		$m        = (array) $value;
+		$required = array( 'protocol_version', 'capture_id', 'kind', 'created_at_ms', 'text', 'observation', 'parent_capture_id', 'parent_note_version', 'assets' );
+		$optional = array( 'title', 'destination', 'client_name' );
+		if ( array_diff( array_keys( $m ), array_merge( $required, $optional ) ) || array_diff( $required, array_keys( $m ) ) ) {
 			return self::error( 'manifest', 400 );
 		}
 		if ( 1 !== $m['protocol_version'] ) {
@@ -46,6 +48,28 @@ final class CaptureManifest {
 			return self::error( 'oversized', 413 );
 		}
 		if ( ! self::uuid( $m['capture_id'] ) || ! self::milliseconds( $m['created_at_ms'] ) || ! self::plain( $m['text'], 65536 ) || ! in_array( $m['kind'], array( 'text', 'selection', 'audio', 'screenshot', 'annotation' ), true ) || ! is_array( $m['assets'] ) || count( $m['assets'] ) > 20 ) {
+			return self::error( 'manifest', 400 );
+		}
+		if ( array_key_exists( 'title', $m ) && ! self::label( $m['title'], 255 ) ) {
+			return self::error( 'manifest', 400 );
+		}
+		if ( array_key_exists( 'client_name', $m ) && ! self::label( $m['client_name'], 64 ) ) {
+			return self::error( 'manifest', 400 );
+		}
+		if ( array_key_exists( 'destination', $m ) && 'task' !== $m['destination'] ) {
+			return self::error( 'manifest', 400 );
+		}
+		$has_title       = array_key_exists( 'title', $m );
+		$has_destination = array_key_exists( 'destination', $m );
+		$has_client_name = array_key_exists( 'client_name', $m );
+		$has_text        = 1 === preg_match( '/\S/u', $m['text'] );
+		if ( 'annotation' === $m['kind'] && ( $has_title || $has_destination || $has_client_name ) ) {
+			return self::error( 'manifest', 400 );
+		}
+		if ( 'audio' === $m['kind'] && $has_destination ) {
+			return self::error( 'manifest', 400 );
+		}
+		if ( 'screenshot' === $m['kind'] && $has_destination && ! $has_title && ! $has_text ) {
 			return self::error( 'manifest', 400 );
 		}
 		if ( 'annotation' === $m['kind'] ) {
@@ -69,7 +93,6 @@ final class CaptureManifest {
 		if ( $total > self::MAX_MEDIA_BYTES ) {
 			return self::error( 'oversized', 413 );
 		}
-		$has_text = 1 === preg_match( '/\S/u', $m['text'] );
 		if ( in_array( $m['kind'], array( 'text', 'selection' ), true ) && ( ! $has_text || $m['assets'] ) ) {
 			return self::error( 'manifest', 400 );
 		}
@@ -95,11 +118,12 @@ final class CaptureManifest {
 			unset( $observation->excerpt );
 		}
 		$chars   = preg_split( '//u', $excerpt, -1, PREG_SPLIT_NO_EMPTY );
-		$locator = array(
-			'created_at_ms'     => $manifest['created_at_ms'],
-			'observation'       => $observation,
-			'excerpt_truncated' => count( $chars ) > 50000,
-		);
+		$locator = array( 'created_at_ms' => $manifest['created_at_ms'] );
+		if ( array_key_exists( 'client_name', $manifest ) ) {
+			$locator['client_name'] = $manifest['client_name'];
+		}
+		$locator['observation']       = $observation;
+		$locator['excerpt_truncated'] = count( $chars ) > 50000;
 		return array(
 			'kind'        => 'manual',
 			'namespace'   => 'pandatask-capture:v1',
@@ -161,6 +185,21 @@ final class CaptureManifest {
 	 */
 	private static function plain( mixed $value, int $bytes ): bool {
 		return is_string( $value ) && strlen( $value ) <= $bytes && ! str_contains( $value, "\0" ) && 1 === preg_match( '//u', $value );
+	}
+
+	/**
+	 * Check one single-line plain-text label.
+	 *
+	 * @param mixed $value Value.
+	 * @param int   $max Maximum Unicode characters.
+	 * @return bool Validity.
+	 */
+	private static function label( mixed $value, int $max ): bool {
+		if ( ! is_string( $value ) || 1 !== preg_match( '//u', $value ) || 1 !== preg_match( '/\S/u', $value ) || 1 === preg_match( '/[\p{Cc}\p{Zl}\p{Zp}]/u', $value ) ) {
+			return false;
+		}
+		$characters = function_exists( 'mb_strlen' ) ? mb_strlen( $value, 'UTF-8' ) : (int) preg_match_all( '/./us', $value );
+		return $characters <= $max;
 	}
 
 	/**

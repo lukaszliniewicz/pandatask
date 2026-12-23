@@ -409,7 +409,7 @@ $assert( 1 === $done_workspace['counts']['open'] && 1 === $done_workspace['count
 $repository->tasks[11]->status = 'review';
 
 $schema = file_get_contents( dirname( __DIR__ ) . '/src/Infrastructure/Setup/DatabaseLifecycle.php' );
-$assert( false !== strpos( $schema, "private const DB_VERSION = '1.0.33'" ), 'Database version should be 1.0.33.' );
+$assert( false !== strpos( $schema, "private const DB_VERSION = '1.0.34'" ), 'Database version should be 1.0.34.' );
 $assert( false !== strpos( $schema, 'project_task_references' ), 'Project reference table should be part of the lifecycle.' );
 $routes = file_get_contents( dirname( __DIR__ ) . '/src/Http/Rest/V1/ProjectReferenceRouteRegistrar.php' );
 $assert( false !== strpos( $routes, '/projects/(?P<id>\\d+)/workspace' ), 'Workspace route should be registered.' );

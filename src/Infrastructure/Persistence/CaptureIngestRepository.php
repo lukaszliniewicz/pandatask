@@ -76,6 +76,10 @@ final class CaptureIngestRepository {
 			'created_at'     => $now,
 			'updated_at'     => $now,
 		);
+		if ( isset( $manifest['destination'] ) ) {
+			$row['task_id']     = null;
+			$row['destination'] = $manifest['destination'];
+		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Fixed table and explicit checked insert under actor lock.
 		if ( 1 !== $wpdb->insert( $this->table(), $row ) ) {
 			throw new RuntimeException( 'Capture storage unavailable.' );
@@ -200,6 +204,24 @@ final class CaptureIngestRepository {
 			throw new RuntimeException( 'Capture storage unavailable.' );
 		}
 		return (int) $r[0]['total'];
+	}
+
+	/**
+	 * Check whether a Task created by a capture still exists.
+	 *
+	 * @param int $task_id Task ID.
+	 * @return bool Existence.
+	 * @throws RuntimeException On invalid query results.
+	 */
+	public function task_exists( int $task_id ): bool {
+		if ( $task_id <= 0 ) {
+			return false;
+		}
+		$r = $this->rows( 'SELECT COUNT(*) AS total FROM ' . DatabaseContext::getDbPrefix() . 'tasks WHERE id = %d', array( $task_id ) )[0] ?? null;
+		if ( ! is_array( $r ) || ! isset( $r['total'] ) || ! is_numeric( $r['total'] ) ) {
+			throw new RuntimeException( 'Capture storage unavailable.' );
+		}
+		return (int) $r['total'] > 0;
 	}
 
 	/**

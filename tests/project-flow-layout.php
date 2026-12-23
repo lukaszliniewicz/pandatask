@@ -307,7 +307,7 @@ try {
 $assert( $thrown, 'Repository must throw on database update failure.' );
 
 $schema = file_get_contents( dirname( __DIR__ ) . '/src/Infrastructure/Setup/DatabaseLifecycle.php' );
-$assert( false !== strpos( $schema, "private const DB_VERSION = '1.0.33'" ), 'Database version must be 1.0.33.' );
+$assert( false !== strpos( $schema, "private const DB_VERSION = '1.0.34'" ), 'Database version must be 1.0.34.' );
 $assert( false !== strpos( $schema, 'project_flow_layouts' ) && false !== strpos( $schema, 'layout_json LONGTEXT NOT NULL' ), 'Flow layout table schema must be declared and verified.' );
 $delete_code = file_get_contents( dirname( __DIR__ ) . '/src/Infrastructure/Persistence/ProjectRepository.php' );
 $assert( false !== strpos( $delete_code, 'project_flow_layouts' ), 'Project deletion must remove the project flow layout row.' );

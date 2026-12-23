@@ -127,6 +127,7 @@ namespace {
 			'storage_key'    => 'PRIVATE_STORAGE_KEY',
 			'note_id'        => null,
 			'note_version'   => null,
+			'task_id'        => 42,
 			'created_at'     => '2026-10-16 10:00:00',
 			'updated_at'     => '2026-10-16 10:01:00',
 		),
@@ -149,6 +150,7 @@ namespace {
 	$metadata = json_decode( $item['data'][0]['value'], true );
 	check_capture_privacy( 'pandatask-desktop-captures' === $item['group_id'] && $manifest['capture_id'] === $metadata['capture_id'] && 'uploading' === $metadata['state'], 'Export includes the capture identity and state.' );
 	check_capture_privacy( json_decode( $fixture, true ) === $metadata['pending_manifest'], 'Export decodes the validated pending manifest.' );
+	check_capture_privacy( 42 === $metadata['task_id'] && null === $metadata['note_id'] && null === $metadata['note_version'], 'Export includes the capture task ID and nullable note fields.' );
 	check_capture_privacy( ! isset( $metadata['generation'], $metadata['journal_json'], $metadata['storage_key'], $metadata['actor_user_id'] ), 'Export excludes internal generations, journals, keys and actor IDs.' );
 	$encoded_export = wp_json_encode( $export );
 	check_capture_privacy( ! str_contains( $encoded_export, 'PRIVATE_GENERATION' ) && ! str_contains( $encoded_export, 'PRIVATE_JOURNAL' ) && ! str_contains( $encoded_export, 'PRIVATE_STORAGE_KEY' ) && ! str_contains( $encoded_export, '/private/server/path' ), 'Export output contains no internal storage secrets or server paths.' );
