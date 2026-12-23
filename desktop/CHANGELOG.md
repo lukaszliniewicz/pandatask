@@ -1,6 +1,6 @@
 # Pandatask Capture changelog
 
-## Unreleased
+## 0.3.0 (23 December 2026)
 
 - Screenshots can be marked up before they are saved: arrows, boxes, words,
   highlights and blurs. Choose Mark up after the camera button, or beside an

@@ -55,7 +55,7 @@ installer may also have lost its execute bit; run
 ./scripts/install-linux.sh \
   --appimage /absolute/path/Pandatask-Capture.AppImage \
   --signature /absolute/path/Pandatask-Capture.AppImage.sig \
-  --version 0.2.0
+  --version 0.3.0
 ```
 
 Add `--no-autostart` to keep the login autostart entry out. The installer
