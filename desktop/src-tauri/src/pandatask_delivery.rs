@@ -675,7 +675,7 @@ struct Manifest {
     parent_note_version: Option<u64>,
     assets: Vec<Asset>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Observation {
     version: u8,
@@ -691,7 +691,7 @@ struct Observation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     excerpt: Option<String>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Asset {
     asset_id: String,

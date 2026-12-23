@@ -363,6 +363,7 @@ impl<K: KeyProvider> Spool<K> {
         expected_revision: u64,
     ) -> Result<OrdinaryDraftCommit> {
         validate_capture_id(draft_id)?;
+        let client_name = self.client_name.clone();
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -413,7 +414,10 @@ impl<K: KeyProvider> Spool<K> {
             None,
         )?;
         drop(title);
-        let envelope = Zeroizing::new(self.add_client_name_to_capture(&encoded)?);
+        let envelope = Zeroizing::new(super::add_client_name_to_envelope(
+            client_name.as_deref(),
+            &encoded,
+        )?);
         let idempotency_key = format!("compass:{draft_id}");
         insert_new_capture(
             &transaction,

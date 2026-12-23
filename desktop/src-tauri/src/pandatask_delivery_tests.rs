@@ -714,6 +714,9 @@ fn expired_generation_restarts_with_exact_frozen_bytes() {
                 kind: "text".into(),
                 created_at_ms: 1,
                 text: "frozen synthetic text".into(),
+                title: None,
+                destination: None,
+                client_name: None,
                 observation: None,
                 parent_capture_id: None,
                 parent_note_version: None,
@@ -752,6 +755,9 @@ fn expired_generation_restarts_with_exact_frozen_bytes() {
         kind: "text".into(),
         created_at_ms: 1,
         text: "frozen synthetic text".into(),
+        title: None,
+        destination: None,
+        client_name: None,
         observation: None,
         parent_capture_id: None,
         parent_note_version: None,
@@ -2201,7 +2207,7 @@ fn unsupported_title_or_task_waits_an_hour_and_leaves_after_upgrade() {
     {
         let spool = driver.spool.lock().unwrap();
         spool
-            .connection
+            .connection()
             .execute(
                 "UPDATE capture_destinations SET next_retry_at_ms = ?1 WHERE capture_id = ?2",
                 rusqlite::params![before - 1, id],
@@ -2366,7 +2372,7 @@ fn lost_task_response_replays_the_same_bytes_and_ends_with_one_task() {
         .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
         .unwrap();
     {
-        let spool = driver.spool.lock().unwrap();
+        let mut spool = driver.spool.lock().unwrap();
         let destination = spool.destination_for_capture(&id).unwrap();
         assert_eq!(destination.state, "queued");
         assert_eq!(

@@ -2235,9 +2235,12 @@ mod tests {
         .expect("old archive");
         assert_eq!(old_archive[5], ANNOTATION_ARCHIVE_PAYLOAD_VERSION);
         let recovered = read_recovery_archive_bytes(old_archive.clone(), "password").unwrap();
-        assert_eq!(recovered[0].title, None);
-        assert_eq!(recovered[0].destination, None);
-        assert_eq!(recovered[0].client_name, None);
+        let old_decoded =
+            decode_capture_payload_details(recovered[0].payload_format, &recovered[0].payload)
+                .unwrap();
+        assert_eq!(old_decoded.title, None);
+        assert_eq!(old_decoded.destination, None);
+        assert_eq!(old_decoded.client_name, None);
 
         let new = metadata_capture(
             ID_ONE,
@@ -2290,7 +2293,6 @@ mod tests {
 
     #[test]
     fn payload_versions_one_to_six_remain_readable() {
-        use crate::capture::decode_capture_payload_details;
         let dir = tempfile::tempdir().unwrap();
         let write_and_read = |payload: Vec<u8>| {
             let archive = archive_from_payload_for_test(payload, "password").unwrap();
@@ -2363,10 +2365,8 @@ mod tests {
             b"valid inner attachment",
         );
         let v4 = v4_payload_with_outer_attachment(&inner_descriptor, b"valid inner attachment");
-        assert_eq!(
-            write_and_read(v4)[0].text.as_str(),
-            "attachment recovery record"
-        );
+        let recovered_v4 = write_and_read(v4);
+        assert_eq!(recovered_v4[0].text.as_str(), "attachment recovery record");
 
         let old_capture = capture(ID_TWO, 2, "v5 payload");
         let mut v5 = build_payload_with_version(vec![old_capture], false).unwrap();

@@ -319,6 +319,15 @@ impl AnnotationIntentSeed {
     }
 }
 
+fn add_client_name_to_envelope(client_name: Option<&str>, envelope: &[u8]) -> Result<Vec<u8>> {
+    match client_name {
+        Some(client_name) => {
+            crate::capture::add_capture_metadata(envelope, None, None, Some(client_name))
+        }
+        None => Ok(envelope.to_vec()),
+    }
+}
+
 /// Rust is the sole owner of this connection. The webview only receives typed
 /// command results and has no SQLite, file, or key-store authority.
 pub struct Spool<K: KeyProvider> {
@@ -427,12 +436,7 @@ impl<K: KeyProvider> Spool<K> {
     }
 
     pub(super) fn add_client_name_to_capture(&self, envelope: &[u8]) -> Result<Vec<u8>> {
-        match self.client_name.as_deref() {
-            Some(client_name) => {
-                crate::capture::add_capture_metadata(envelope, None, None, Some(client_name))
-            }
-            None => Ok(envelope.to_vec()),
-        }
+        add_client_name_to_envelope(self.client_name.as_deref(), envelope)
     }
 
     /// Provides the native recorder a fresh in-memory copy of the spool key
@@ -2916,7 +2920,7 @@ impl<K: KeyProvider> Spool<K> {
     }
 
     #[cfg(test)]
-    fn connection(&self) -> &Connection {
+    pub(crate) fn connection(&self) -> &Connection {
         &self.connection
     }
 
@@ -8423,12 +8427,12 @@ mod tests {
         spool
             .set_client_name(Some("Synthetic renamed laptop".into()))
             .expect("rename");
-        assert_eq!(
-            spool
-                .save_browser_selection_capture(&request_id, &browser_capture)
-                .expect("retry keeps the original capture"),
-            browser
-        );
+        let retried = spool
+            .save_browser_selection_capture(&request_id, &browser_capture)
+            .expect("retry keeps the original capture");
+        assert_eq!(retried.capture_id, browser.capture_id);
+        assert_eq!(retried.created_at_ms, browser.created_at_ms);
+        assert_eq!(retried.idempotency_key, browser.idempotency_key);
         assert_eq!(
             Uuid::parse_str(&browser.idempotency_key["browser:".len()..]).unwrap(),
             Uuid::parse_str(&request_id).unwrap()

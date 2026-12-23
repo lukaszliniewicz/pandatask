@@ -827,6 +827,20 @@ mod tests {
         directory.path().join("state").join("spool.sqlite3")
     }
 
+    fn readonly_connection(path: &Path) -> Connection {
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .expect("open read-only SQLite connection")
+    }
+
+    fn sqlite_durable_artifact_snapshot(path: &Path) -> (Vec<u8>, Option<Vec<u8>>) {
+        let wal = match fs::read(PathBuf::from(format!("{}-wal", path.display()))) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => panic!("read WAL: {error}"),
+        };
+        (fs::read(path).expect("database bytes"), wal)
+    }
+
     fn profile(spool: &mut Spool<TestKeyProvider>, actor: u64) -> ConnectionProfile {
         spool
             .save_connection_profile(
