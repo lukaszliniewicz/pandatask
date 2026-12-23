@@ -27,9 +27,8 @@ const destinations = new Map<string, CaptureDestination>();
 let activeProfile: ConnectionProfile | null = null;
 let lifecycle: ((kind: 'hide' | 'quit' | 'close') => void) | null = null;
 const panelRoot = document.querySelector<HTMLElement>('#panel')!;
-let menuOpen = false;
 function resizeFixture() {
-  const toolbarHeight = menuOpen ? 128 : 44;
+  const toolbarHeight = 44;
   const style = document.documentElement.style;
   style.setProperty('--fixture-toolbar-height', `${toolbarHeight}px`);
   style.setProperty('--fixture-width', `${expandedSize[0]}px`);
@@ -197,7 +196,7 @@ const api: CaptureApi = {
   discardAnnotationIntent: async () => { annotation = null; },
 };
 const windows = joinWindows(api, {
-  setToolbarMenu: async (open) => { menuOpen = open; resizeFixture(); },
+  setToolbarMenu: async () => undefined,
 });
 mount(Toolbar, { target: document.querySelector('#toolbar')!, props: { api: windows.toolbar } });
 mount(App, { target: panelRoot, props: { api: windows.panel } });

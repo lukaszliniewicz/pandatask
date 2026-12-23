@@ -37,6 +37,8 @@
   let claimed = false;
 
   const idle = $derived(status.audioState === 'idle');
+  // A voice note started elsewhere needs the row back for its own controls.
+  $effect(() => { if (menu && !idle) void setMenu(false); });
   const writeBlocked = $derived(!connected || !status.ready || status.busy || status.selecting || status.screenshotBusy);
   const screenshotBlocked = $derived(!connected || status.screenshotBusy || status.audioBusy || !idle);
 
@@ -87,7 +89,7 @@
   }
 
   function press(event: PointerEvent) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || menu) return;
     if (event.target instanceof Element && event.target.closest('button')) {
       pressed = true;
       return;
@@ -115,28 +117,26 @@
     void send('write');
   }
 
-  async function setMenu(open: boolean, restoreFocus = false): Promise<boolean> {
-    if (menuBusy) return false;
-    if (menu === open) return true;
+  // The choices take the toolbar's own row. The window keeps its size, so it
+  // never has to move to make room for them at a screen edge.
+  async function setMenu(open: boolean, restoreFocus = false) {
+    if (menuBusy || menu === open) return;
     menuBusy = true;
     try {
-      await api.setToolbarMenu(open);
+      // Only the keyboard is at stake here: without it the choices still take clicks.
+      await api.setToolbarMenu(open).catch(() => undefined);
       menu = open;
       await tick();
-      if (open) menuActions?.querySelector<HTMLButtonElement>('button')?.focus();
+      if (open) menuActions?.querySelector<HTMLButtonElement>('.snap-choice')?.focus();
       else if (restoreFocus) menuTrigger?.focus();
-      return true;
-    } catch {
-      failed = true;
-      return false;
     } finally {
       menuBusy = false;
     }
   }
 
   async function screenshot(action: ToolbarAction) {
-    // The menu must be gone before the picture is taken.
-    if (await setMenu(false)) await send(action);
+    await setMenu(false);
+    await send(action);
   }
 
   function moveInMenu(event: KeyboardEvent) {
@@ -157,7 +157,7 @@
 
   function dismiss(event: PointerEvent) {
     if (!menu || !(event.target instanceof Node)) return;
-    if (menuActions?.contains(event.target) || menuTrigger?.contains(event.target)) return;
+    if (menuActions?.contains(event.target)) return;
     void setMenu(false);
   }
 </script>
@@ -166,6 +166,16 @@
 
 <main aria-label="Pandatask Capture">
   <div class="toolbar" aria-label="Capture toolbar" role="toolbar" tabindex="-1" onpointerenter={remember} onpointerleave={leave} onpointerdown={press}>
+    {#if menu}
+    <div class="snap-choices" role="toolbar" aria-label="Screenshot actions" tabindex="-1" bind:this={menuActions} onkeydown={moveInMenu}>
+      <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void setMenu(false, true)} aria-label="Back to the toolbar" title="Back">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+      </button>
+      <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot')} disabled={screenshotBlocked} aria-label="Screenshot only" title="Choose what to capture and save the screenshot">Screenshot</button>
+      <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot-write')} disabled={screenshotBlocked} aria-label="Screenshot + text" title="Choose what to capture, then add a text note">+ Text</button>
+      <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot-speak')} disabled={screenshotBlocked} aria-label="Screenshot + audio" title="Choose what to capture, then record a voice note">+ Audio</button>
+    </div>
+    {:else}
     <div class="toolbar-start">
       <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void send('settings')} disabled={!connected || !status.canOpenSettings} aria-label="Open Capture settings" title="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.5 2.8-2.4 1.4-2.7-1-3 5.2 2.2 1.8v2.8l-2.2 1.8 3 5.2 2.7-1 2.4 1.4L9 26h6l.5-2.8 2.4-1.4 2.7 1 3-5.2-2.2-1.8V13l2.2-1.8-3-5.2-2.7 1-2.4-1.4L15 3Z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="12" r="3"/></svg>
@@ -185,14 +195,11 @@
       {#if idle}
         <button
           class:toolbar-button--error={status.screenshotFailed}
-          class:toolbar-button--active={menu}
           class="toolbar-button"
           type="button"
           bind:this={menuTrigger}
-          onclick={() => void setMenu(!menu, true)}
+          onclick={() => void setMenu(true)}
           disabled={screenshotBlocked}
-          aria-expanded={menu}
-          aria-controls={menu ? 'screenshot-actions' : undefined}
           aria-busy={status.screenshotBusy}
           aria-label={status.screenshotBusy ? 'Screenshot picker open' : 'Choose screenshot action'}
           title={status.screenshotBusy ? 'Screenshot picker open' : 'Screenshot actions'}
@@ -221,21 +228,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
       </button>
     </div>
+    {/if}
   </div>
-  {#if menu}
-    <div id="screenshot-actions" class="snap-menu" role="toolbar" aria-label="Screenshot actions" tabindex="-1" bind:this={menuActions} onkeydown={moveInMenu}>
-      <button type="button" onclick={() => void screenshot('screenshot')} disabled={screenshotBlocked} aria-label="Screenshot only" title="Choose what to capture and save the screenshot">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3v11H5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
-        <span>Screenshot</span>
-      </button>
-      <button type="button" onclick={() => void screenshot('screenshot-write')} disabled={screenshotBlocked} aria-label="Screenshot + text" title="Choose what to capture, then add a text note">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" /></svg>
-        <span>+ Text</span>
-      </button>
-      <button type="button" onclick={() => void screenshot('screenshot-speak')} disabled={screenshotBlocked} aria-label="Screenshot + audio" title="Choose what to capture, then record a voice note">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3Zm-6 7a6 6 0 0 0 12 0M12 17v3m-4 0h8" /></svg>
-        <span>+ Audio</span>
-      </button>
-    </div>
-  {/if}
 </main>

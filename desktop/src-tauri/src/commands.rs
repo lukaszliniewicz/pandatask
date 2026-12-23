@@ -1601,13 +1601,13 @@ pub async fn set_panel_open<R: Runtime>(
     .await
 }
 
-/// Make room under the toolbar for its screenshot actions, or take it back.
+/// Let the toolbar take the keyboard while it shows its screenshot actions.
 #[tauri::command]
 pub async fn set_toolbar_menu<R: Runtime>(
     app: AppHandle<R>,
     open: bool,
 ) -> std::result::Result<(), String> {
-    on_main_thread(&app, move |app| resize_toolbar(app, open)).await
+    on_main_thread(&app, move |app| focus_toolbar(app, open)).await
 }
 
 /// The toolbar passes a click on; the panel's renderer decides what happens.
@@ -1656,19 +1656,16 @@ pub fn start_widget_drag<R: Runtime>(
         .map_err(|_| command_error(CaptureError::StorageUnavailable))
 }
 
-pub(crate) fn resize_toolbar<R: Runtime>(app: &AppHandle<R>, menu_open: bool) -> Result<()> {
+/// The toolbar has one size, whatever it shows, so it stays where it was put.
+pub(crate) fn shape_toolbar<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    let size = LogicalSize::new(COMPACT_WIDGET_WIDTH, COMPACT_WIDGET_HEIGHT);
+    shape_window(&capture_windows::toolbar(app)?, size, size, false)?;
+    focus_toolbar(app, false)
+}
+
+fn focus_toolbar<R: Runtime>(app: &AppHandle<R>, menu_open: bool) -> Result<()> {
     let window = capture_windows::toolbar(app)?;
     set_accepts_focus(&window, menu_open)?;
-    let compact = LogicalSize::new(COMPACT_WIDGET_WIDTH, COMPACT_WIDGET_HEIGHT);
-    let size = LogicalSize::new(
-        COMPACT_WIDGET_WIDTH,
-        if menu_open {
-            128.0
-        } else {
-            COMPACT_WIDGET_HEIGHT
-        },
-    );
-    shape_window(&window, size, compact, false)?;
     #[cfg(target_os = "linux")]
     crate::kwin::request(&window, None, menu_open);
     app.state::<AppState>()

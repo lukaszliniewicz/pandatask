@@ -1093,7 +1093,7 @@
         rememberDraftSource(result);
         draftProtection = 'saved';
         feedbackKind = 'idle';
-        feedback = remove ? 'Screenshot removed. Your text is kept.' : 'Screenshot attached to this draft. Save note when ready.';
+        feedback = remove ? 'Image removed. Your text is kept.' : 'Screenshot attached to this draft. Save note when ready.';
       } else {
         feedbackKind = 'idle';
         feedback = 'Screenshot cancelled. Your draft is kept.';
@@ -1654,10 +1654,10 @@
         rows="2"
       ></textarea>
       {#if draftScreenshot}
-        <div class="draft-attachment" aria-label="Draft screenshot attachment">
+        <div class="draft-attachment" aria-label="Attached image">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M16 9h.01" /></svg>
-          <span><strong>Screenshot attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this note</small></span>
-          <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove draft screenshot" title="Remove screenshot">×</button>
+          <span><strong>Image attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this note</small></span>
+          <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove attached image" title="Remove image">×</button>
         </div>
         {#if pasteWouldReplace}
           <div class="capture-question" role="group" aria-label="Replace the attached image?">

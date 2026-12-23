@@ -402,14 +402,14 @@ describe('Capture capture surface', () => {
     const input = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(input, { target: { value: 'A thought about this image' } });
     await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(panel().getByLabelText('Draft screenshot attachment')).toBeDefined());
+    await waitFor(() => expect(panel().getByLabelText('Attached image')).toBeDefined());
     expect((input as HTMLTextAreaElement).value).toBe('A thought about this image');
     expect(api.takeScreenshot).not.toHaveBeenCalled();
     expect(api.saveTextCapture).not.toHaveBeenCalled();
     await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledWith(receipt.captureId, 2));
     expect(api.saveTextCapture).toHaveBeenCalledOnce();
-    await waitFor(() => expect(panel().queryByLabelText('Draft screenshot attachment')).toBeNull());
+    await waitFor(() => expect(panel().queryByLabelText('Attached image')).toBeNull());
   });
 
   it('allows an image-only draft, cancellation and removing the image without clearing text', async () => {
@@ -417,11 +417,11 @@ describe('Capture capture surface', () => {
     await renderCapture(api);
     await openPanel();
     await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(panel().getByLabelText('Draft screenshot attachment')).toBeDefined());
+    await waitFor(() => expect(panel().getByLabelText('Attached image')).toBeDefined());
     const input = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(input, { target: { value: 'Keep this text' } });
-    await fireEvent.click(panel().getByRole('button', { name: 'Remove draft screenshot' }));
-    await waitFor(() => expect(panel().queryByLabelText('Draft screenshot attachment')).toBeNull());
+    await fireEvent.click(panel().getByRole('button', { name: 'Remove attached image' }));
+    await waitFor(() => expect(panel().queryByLabelText('Attached image')).toBeNull());
     expect((input as HTMLTextAreaElement).value).toBe('Keep this text');
     vi.mocked(api.attachScreenshotToDraft).mockResolvedValueOnce({ status: 'cancelled' });
     await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
@@ -489,7 +489,7 @@ describe('Capture capture surface', () => {
     expect(api.pasteImageIntoDraft).not.toHaveBeenCalled();
     expect(await pasteEvent(editor, {})).toBe(false);
     await waitFor(() => expect(api.pasteImageIntoDraft).toHaveBeenCalledOnce());
-    expect(panel().queryByLabelText('Draft screenshot attachment')).toBeNull();
+    expect(panel().queryByLabelText('Attached image')).toBeNull();
     expect(captureStatus().textContent).not.toContain('Couldn’t');
   });
 
@@ -543,7 +543,7 @@ describe('Capture capture surface', () => {
     await renderCapture(api);
     await openPanel();
     await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
-    await waitFor(() => expect(panel().getByLabelText('Draft screenshot attachment')).toBeDefined());
+    await waitFor(() => expect(panel().getByLabelText('Attached image')).toBeDefined());
     await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
   });
@@ -938,7 +938,7 @@ describe('Capture capture surface', () => {
     ));
   });
 
-  it('opens a compact screenshot palette, supports arrow keys and restores focus on Escape', async () => {
+  it('shows the screenshot choices in the toolbar itself, with arrow keys and Escape', async () => {
     const api = apiWith();
     const commands = await renderCapture(api);
     const trigger = toolbar().getByRole('button', { name: 'Choose screenshot action' });
@@ -947,13 +947,14 @@ describe('Capture capture surface', () => {
     const only = await toolbar().findByRole('button', { name: 'Screenshot only' });
     await waitFor(() => expect(document.activeElement).toBe(only));
     expect(commands.setToolbarMenu).toHaveBeenLastCalledWith(true);
+    expect(toolbar().queryByRole('button', { name: 'Open quick capture' })).toBeNull();
     expect(panelWindow().hidden).toBe(true);
     await fireEvent.keyDown(only, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(toolbar().getByRole('button', { name: 'Screenshot + text' }));
     await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull());
     expect(commands.setToolbarMenu).toHaveBeenLastCalledWith(false);
-    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    await waitFor(() => expect(document.activeElement).toBe(toolbar().getByRole('button', { name: 'Choose screenshot action' })));
     expect(api.takeScreenshot).not.toHaveBeenCalled();
   });
 
@@ -969,19 +970,14 @@ describe('Capture capture surface', () => {
     expect(panelWindow().hidden).toBe(false);
   });
 
-  it('opens the editor with one click while the compact palette is open', async () => {
+  it('goes back from the screenshot choices to the whole toolbar', async () => {
     const api = apiWith();
     await renderCapture(api);
-    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(toolbar().getByRole('button', { name: 'Choose screenshot action' }));
-    await toolbar().findByRole('toolbar', { name: 'Screenshot actions' });
-    const open = toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement;
-    await waitFor(() => expect(open.disabled).toBe(false));
-    await fireEvent.pointerDown(open);
-    expect(open.disabled).toBe(false);
-    await fireEvent.click(open);
+    await clickToolbar('Choose screenshot action');
+    await fireEvent.click(await toolbar().findByRole('button', { name: 'Back to the toolbar' }));
+    await clickToolbar('Open quick capture');
     await waitFor(() => expect(api.setPanelOpen).toHaveBeenLastCalledWith(true));
-    expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
+    expect(api.takeScreenshot).not.toHaveBeenCalled();
   });
 
   it('keeps a cancelled screenshot compact and never creates an annotation', async () => {
@@ -998,26 +994,25 @@ describe('Capture capture surface', () => {
     expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull();
   });
 
-  it('hides both windows from the toolbar while its menu is open', async () => {
+  it('leaves the screenshot choices when another window takes over, and hides both windows', async () => {
     const api = apiWith();
     await renderCapture(api);
     await openPanel();
     await clickToolbar('Choose screenshot action');
     await toolbar().findByRole('toolbar', { name: 'Screenshot actions' });
-    await fireEvent.pointerDown(toolbar().getByRole('button', { name: 'Hide Capture' }));
+    await fireEvent.blur(window);
     await waitFor(() => expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull());
     await clickToolbar('Hide Capture');
     await waitFor(() => expect(api.hideCaptureWindow).toHaveBeenCalledTimes(1));
     await panelClosed();
   });
 
-  it('takes no screenshot while its own menu could not be closed', async () => {
+  it('takes the screenshot even when the desktop refuses the toolbar the keyboard', async () => {
     const api = apiWith();
-    await renderCapture(api, { setToolbarMenu: vi.fn(async (open: boolean) => { if (!open) throw new Error('compositor refused'); }) });
+    await renderCapture(api, { setToolbarMenu: vi.fn().mockRejectedValue(new Error('compositor refused')) });
     await clickToolbar('Choose screenshot action');
     await fireEvent.click(await toolbar().findByRole('button', { name: 'Screenshot only' }));
-    expect((await toolbar().findByRole('alert')).textContent).toContain('isn’t responding');
-    expect(api.takeScreenshot).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.takeScreenshot).toHaveBeenCalledTimes(1));
   });
 
   it('offers an explicit plain Snap action from the compact toolbar without exposing a path', async () => {

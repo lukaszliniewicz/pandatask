@@ -219,7 +219,7 @@ pub fn run() {
             // Some GTK/WebKit compositors apply their own first-show minimum.
             // Reassert the compact contract after the native window exists so
             // Capture never flashes as a conventional application window.
-            commands::resize_toolbar(app.handle(), false).map_err(|error| error.to_string())?;
+            commands::shape_toolbar(app.handle()).map_err(|error| error.to_string())?;
             #[cfg(target_os = "linux")]
             {
                 desktop_shortcuts::start(app.handle());
