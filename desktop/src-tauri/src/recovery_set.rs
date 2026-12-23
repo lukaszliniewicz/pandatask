@@ -140,6 +140,8 @@ impl<K: KeyProvider> Spool<K> {
                 test_fail_attachment_publication_once: false,
                 #[cfg(test)]
                 test_fail_attachment_repair: false,
+                #[cfg(all(test, feature = "desktop-screenshot"))]
+                test_fail_attachment_cleanup_remaining: 0,
             },
         })
     }

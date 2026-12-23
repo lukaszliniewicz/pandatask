@@ -438,7 +438,7 @@ mod tests {
     fn single_blob_path(root: &std::path::Path) -> std::path::PathBuf {
         let entries = fs::read_dir(root.join("capture-attachments").join("blobs"))
             .expect("blob directory")
-            .collect::<Result<Vec<_>, _>>()
+            .collect::<std::result::Result<Vec<_>, _>>()
             .expect("blob entries");
         assert_eq!(entries.len(), 1, "expected one stored blob");
         entries[0].path()
@@ -964,7 +964,6 @@ mod tests {
                 &initial.draft_id,
                 initial.revision,
             );
-            let old_image = staged.screenshot.clone().expect("old screenshot");
             let old_blob = single_blob_path(directory.path());
             let next_png = png_fixture_with_byte(64, 48, 0x44);
             spool.fail_attachment_cleanup_for_test(cleanup_failures);
