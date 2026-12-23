@@ -18,7 +18,7 @@ Production entries from `composer.lock` (development packages from
 |---|---|---|
 | dflydev/dot-access-data | v3.0.3 | MIT |
 | doctrine/deprecations | 1.1.6 | MIT |
-| league/commonmark | 2.10.12 | BSD-3-Clause |
+| league/commonmark | 2.11.1 | BSD-3-Clause |
 | league/config | v1.2.0 | BSD-3-Clause |
 | mcp/sdk | v0.9.0 | Apache-2.0 |
 | nette/schema | v1.3.6 | BSD-3-Clause, GPL-2.0-only, GPL-3.0-only |
@@ -144,7 +144,7 @@ also carry a `*.LICENSE.txt` file beside them with those comments.
 | @xyflow/system | 0.0.82 | MIT |
 | agent-base | 6.0.2 | MIT |
 | asynckit | 0.4.0 | MIT |
-| axios | 1.20.0 | MIT |
+| axios | 1.22.0 | MIT |
 | call-bind-apply-helpers | 1.0.2 | MIT |
 | chevrotain | 13.2.0 | Apache-2.0 |
 | classcat | 5.0.5 | MIT |
@@ -203,7 +203,7 @@ also carry a `*.LICENSE.txt` file beside them with those comments.
 | es-errors | 1.3.0 | MIT |
 | es-object-atoms | 1.1.2 | MIT |
 | es-set-tostringtag | 2.1.0 | MIT |
-| es-toolkit | 1.50.0 | MIT |
+| es-toolkit | 1.54.0 | MIT |
 | fast-equals | 5.4.1 | MIT |
 | follow-redirects | 1.16.2 | MIT |
 | form-data | 4.0.6 | MIT |
@@ -257,7 +257,6 @@ also carry a `*.LICENSE.txt` file beside them with those comments.
 | prosemirror-tables | 1.8.5 | MIT |
 | prosemirror-transform | 1.12.0 | MIT |
 | prosemirror-view | 1.42.3 | MIT |
-| proxy-from-env | 2.1.0 | MIT |
 | react-hook-form | 7.88.0 | MIT |
 | react-is | 16.13.1 | MIT |
 | react-mentions | 4.4.10 | BSD-3-Clause |
@@ -336,7 +335,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### league/commonmark@2.10.12 (BSD-3-Clause)
+### league/commonmark@2.11.1 (BSD-3-Clause)
 
 `LICENSE`:
 
@@ -5220,7 +5219,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### axios@1.20.0 (MIT)
+### axios@1.22.0 (MIT)
 
 `LICENSE`:
 
@@ -7639,7 +7638,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### es-toolkit@1.50.0 (MIT)
+### es-toolkit@1.54.0 (MIT)
 
 `LICENSE`:
 
@@ -7665,6 +7664,50 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+`NOTICE`:
+
+```text
+es-toolkit
+
+Parts of the test suite and compatibility layer in es-toolkit/compat are
+derived from Lodash (https://github.com/lodash/lodash).
+
+Lodash copyright notice and MIT permission notice:
+
+Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
+
+Based on Underscore.js, copyright Jeremy Ashkenas,
+DocumentCloud and Investigative Reporters & Editors <http://underscorejs.org/>
+
+This software consists of voluntary contributions made by many
+individuals. For exact contribution history, see the revision history
+available at https://github.com/lodash/lodash
+
+The following license applies to all parts of this software except as
+documented below:
+
+====
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### fast-equals@5.4.1 (MIT)
@@ -9247,33 +9290,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-```
-
-### proxy-from-env@2.1.0 (MIT)
-
-`LICENSE`:
-
-```text
-The MIT License
-
-Copyright (C) 2016-2018 Rob Wu <rob@robwu.nl>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### react-hook-form@7.88.0 (MIT)
