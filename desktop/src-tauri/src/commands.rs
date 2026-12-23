@@ -2026,6 +2026,11 @@ fn apply_panel_markup<R: Runtime>(
 ) -> Result<()> {
     let window = capture_windows::panel(app)?;
     let size = if open {
+        // A size set by hand is what the panel returns to. While markup is
+        // open this keeps nothing, so asking again cannot store its size.
+        if window.is_visible().unwrap_or(false) {
+            let _ = remember_expanded_size(app, &window);
+        }
         let (work_area, scale_factor) = panel_work_area(&window)?;
         bounded_markup_size(LogicalSize::new(width, height), work_area, scale_factor)
     } else {
