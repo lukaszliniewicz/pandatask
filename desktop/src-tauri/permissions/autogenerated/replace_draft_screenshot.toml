@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-replace-draft-screenshot"
+description = "Enables the replace_draft_screenshot command without any pre-configured scope."
+commands.allow = ["replace_draft_screenshot"]
+
+[[permission]]
+identifier = "deny-replace-draft-screenshot"
+description = "Denies the replace_draft_screenshot command without any pre-configured scope."
+commands.deny = ["replace_draft_screenshot"]

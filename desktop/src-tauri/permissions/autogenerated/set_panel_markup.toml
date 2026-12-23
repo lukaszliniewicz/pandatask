@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-panel-markup"
+description = "Enables the set_panel_markup command without any pre-configured scope."
+commands.allow = ["set_panel_markup"]
+
+[[permission]]
+identifier = "deny-set-panel-markup"
+description = "Denies the set_panel_markup command without any pre-configured scope."
+commands.deny = ["set_panel_markup"]

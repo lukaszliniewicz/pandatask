@@ -127,6 +127,7 @@ impl Preferences {
 pub struct PreferencesStore {
     path: PathBuf,
     preferences: Preferences,
+    panel_markup_open: bool,
 }
 
 impl PreferencesStore {
@@ -147,7 +148,11 @@ impl PreferencesStore {
             }
         };
         preferences.validate()?;
-        Ok(Self { path, preferences })
+        Ok(Self {
+            path,
+            preferences,
+            panel_markup_open: false,
+        })
     }
 
     pub fn get(&self) -> Preferences {
@@ -163,8 +168,14 @@ impl PreferencesStore {
         Ok(next)
     }
 
+    /// Markup temporarily enlarges the panel; its size is not the remembered
+    /// composing size until markup ends.
+    pub fn set_panel_markup(&mut self, open: bool) {
+        self.panel_markup_open = open;
+    }
+
     pub fn remember_expanded_size(&mut self, width: f64, height: f64) -> Result<()> {
-        if !self.preferences.remember_expanded_size {
+        if !self.preferences.remember_expanded_size || self.panel_markup_open {
             return Ok(());
         }
         let mut next = self.preferences.clone();
@@ -482,6 +493,43 @@ mod tests {
                 .get()
                 .client_name,
             None
+        );
+    }
+
+    #[test]
+    fn markup_keeps_the_remembered_size_through_close_hide_and_quit() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("preferences.json");
+        let mut store = PreferencesStore::open_at(path.clone()).expect("create preferences");
+        store
+            .remember_expanded_size(440.0, 500.0)
+            .expect("remember composing size");
+        store.set_panel_markup(true);
+        // A close, a hide for a screenshot and a quit all pass the visible
+        // widget through this entry point while markup is open.
+        for (width, height) in [(1400.0, 900.0), (1300.0, 860.0), (1500.0, 950.0)] {
+            store
+                .remember_expanded_size(width, height)
+                .expect("markup size ignored");
+            assert_eq!(
+                (store.get().expanded_width, store.get().expanded_height),
+                (440.0, 500.0)
+            );
+        }
+        let reloaded = PreferencesStore::open_at(path)
+            .expect("reload preferences")
+            .get();
+        assert_eq!(
+            (reloaded.expanded_width, reloaded.expanded_height),
+            (440.0, 500.0)
+        );
+        store.set_panel_markup(false);
+        store
+            .remember_expanded_size(460.0, 520.0)
+            .expect("remember ordinary resize after markup");
+        assert_eq!(
+            (store.get().expanded_width, store.get().expanded_height),
+            (460.0, 520.0)
         );
     }
 

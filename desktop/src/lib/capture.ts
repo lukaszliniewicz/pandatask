@@ -37,6 +37,14 @@ export const tauriCaptureApi: CaptureApi = {
   attachScreenshotToDraft: (draftId, expectedRevision) => invoke('attach_screenshot_to_draft', { draftId, expectedRevision }),
   pasteImageIntoDraft: (draftId, expectedRevision, replace) => invoke('paste_image_into_draft', { draftId, expectedRevision, replace }),
   removeDraftScreenshot: (draftId, expectedRevision) => invoke<OrdinaryDraft>('remove_draft_screenshot', { draftId, expectedRevision }),
+  readDraftScreenshot: (draftId, expectedRevision) => invoke<ArrayBuffer>('read_draft_screenshot', { draftId, expectedRevision }),
+  replaceDraftScreenshot: (draftId, expectedRevision, png) =>
+    invoke<OrdinaryDraft>('replace_draft_screenshot', png, {
+      headers: {
+        'x-pandatask-draft-id': draftId,
+        'x-pandatask-expected-revision': String(expectedRevision),
+      },
+    }),
   updateOrdinaryDraft: (draftId, expectedRevision, text, pasteHint, title = null, destination = null) => invoke<OrdinaryDraft>('update_ordinary_draft', { draftId, expectedRevision, text, pasteHint, title, destination }),
   commitOrdinaryDraft: (draftId, expectedRevision) => invoke<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>('commit_ordinary_draft', { draftId, expectedRevision }),
   getShortcutStatus: () => invoke<ShortcutStatus>('get_shortcut_status'),
@@ -79,6 +87,7 @@ export const tauriCaptureApi: CaptureApi = {
   startWidgetDrag: () => invoke<void>('start_widget_drag'),
   startWidgetResize: () => getCurrentWindow().startResizeDragging('SouthEast'),
   setPanelOpen: (open) => invoke<void>('set_panel_open', { open }),
+  setPanelMarkup: (open, width, height) => invoke<void>('set_panel_markup', { open, width, height }),
   publishToolbarState: (toolbar) => invoke<void>('publish_toolbar_state', { toolbar }),
   onToolbarAction: (handler) => listen<ToolbarAction>('capture-toolbar-action', (event) => handler(event.payload)),
   getCapturePreferences: () => invoke<CapturePreferences>('get_capture_preferences'),

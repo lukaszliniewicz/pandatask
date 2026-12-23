@@ -7,12 +7,13 @@
 
 use std::{
     fs::{File, OpenOptions},
-    io::{BufReader, Read, Seek, SeekFrom},
+    io::{BufReader, Cursor, Read, Seek, SeekFrom},
     path::Path,
 };
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
 
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
@@ -26,7 +27,7 @@ use crate::{
 
 const PNG_HEADER_BYTES: usize = 24;
 const PNG_IEND_CHUNK: &[u8; 12] = b"\0\0\0\0IEND\xaeB`\x82";
-const MAX_SCREENSHOT_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_SCREENSHOT_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_SCREENSHOT_DIMENSION: u32 = 32_768;
 const MAX_SCREENSHOT_PIXELS: u64 = 128 * 1024 * 1024;
 const PNG_DECODER_ALLOCATION_BUDGET: usize = 4 * 1024 * 1024;
@@ -62,11 +63,21 @@ pub struct CreatedAnnotationIntent {
     pub mode: AnnotationIntentMode,
 }
 
-struct InspectedScreenshot {
-    file: File,
+struct InspectedScreenshot<R> {
+    reader: R,
     expected_size: u64,
     sha256: String,
     dimensions: AttachmentDimensions,
+}
+
+pub(crate) fn validate_screenshot_body_len(len: usize) -> Result<()> {
+    let expected_size = u64::try_from(len).map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
+    if !(u64::try_from(PNG_HEADER_BYTES).expect("small constant")..=MAX_SCREENSHOT_BYTES)
+        .contains(&expected_size)
+    {
+        return Err(CaptureError::ScreenshotCaptureFailed);
+    }
+    Ok(())
 }
 
 pub fn save_screenshot_path<K: KeyProvider>(
@@ -111,6 +122,15 @@ pub fn stage_draft_screenshot_file<K: KeyProvider>(
     expected_revision: u64,
 ) -> Result<crate::spool::OrdinaryDraft> {
     let inspected = inspect_screenshot_file(file)?;
+    stage_inspected_screenshot(spool, inspected, draft_id, expected_revision)
+}
+
+fn stage_inspected_screenshot<K: KeyProvider, R: Read + 'static>(
+    spool: &mut Spool<K>,
+    inspected: InspectedScreenshot<R>,
+    draft_id: &str,
+    expected_revision: u64,
+) -> Result<crate::spool::OrdinaryDraft> {
     let descriptor = AttachmentDescriptor {
         attachment_id: uuid::Uuid::now_v7().to_string(),
         role: AttachmentRole::Screenshot,
@@ -126,14 +146,47 @@ pub fn stage_draft_screenshot_file<K: KeyProvider>(
         expected_revision,
         AttachmentInput {
             descriptor,
-            reader: inspected.file,
+            reader: inspected.reader,
         },
     )
 }
 
+/// Replaces the composing draft's screenshot from an in-memory PNG. The old
+/// holder is retired in the same transaction as the new one is staged.
+pub(crate) fn replace_draft_screenshot_bytes<K: KeyProvider>(
+    spool: &mut Spool<K>,
+    draft_id: &str,
+    expected_revision: u64,
+    bytes: Vec<u8>,
+) -> Result<crate::spool::OrdinaryDraft> {
+    crate::spool::validate_capture_id(draft_id)?;
+    let inspected = inspect_screenshot_bytes(bytes)?;
+    let current = spool.load_ordinary_draft()?;
+    if current.draft_id != draft_id || current.revision != expected_revision {
+        return Err(CaptureError::DraftConflict);
+    }
+    let old = current
+        .screenshot
+        .as_ref()
+        .ok_or(CaptureError::UnreadableCapture)?;
+    let old_dimensions = old
+        .attachment
+        .dimensions
+        .as_ref()
+        .ok_or(CaptureError::UnreadableCapture)?;
+    if &inspected.dimensions != old_dimensions {
+        return Err(CaptureError::ScreenshotCaptureFailed);
+    }
+    let retired_capture_id = old.capture_id.clone();
+    drop(current);
+    let next = stage_inspected_screenshot(spool, inspected, draft_id, expected_revision)?;
+    spool.retry_cleanup_retired_capture(&retired_capture_id);
+    Ok(next)
+}
+
 fn save_inspected_screenshot<K: KeyProvider>(
     spool: &mut Spool<K>,
-    inspected: InspectedScreenshot,
+    inspected: InspectedScreenshot<File>,
     annotation_mode: Option<AnnotationIntentMode>,
 ) -> Result<ScreenshotCaptureResult> {
     let attachment_id = uuid::Uuid::now_v7().to_string();
@@ -154,7 +207,7 @@ fn save_inspected_screenshot<K: KeyProvider>(
             None,
             AttachmentInput {
                 descriptor,
-                reader: inspected.file,
+                reader: inspected.reader,
             },
             intent_id.clone(),
             mode,
@@ -164,7 +217,7 @@ fn save_inspected_screenshot<K: KeyProvider>(
             None,
             AttachmentInput {
                 descriptor,
-                reader: inspected.file,
+                reader: inspected.reader,
             },
         )?,
         _ => return Err(CaptureError::StorageUnavailable),
@@ -191,7 +244,7 @@ fn save_inspected_screenshot<K: KeyProvider>(
     })
 }
 
-fn inspect_screenshot(path: &Path) -> Result<InspectedScreenshot> {
+fn inspect_screenshot(path: &Path) -> Result<InspectedScreenshot<File>> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -205,9 +258,7 @@ fn inspect_screenshot(path: &Path) -> Result<InspectedScreenshot> {
     inspect_screenshot_file(file)
 }
 
-fn inspect_screenshot_file(mut file: File) -> Result<InspectedScreenshot> {
-    file.seek(SeekFrom::Start(0))
-        .map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
+fn inspect_screenshot_file(file: File) -> Result<InspectedScreenshot<File>> {
     let metadata = file
         .metadata()
         .map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
@@ -218,17 +269,39 @@ fn inspect_screenshot_file(mut file: File) -> Result<InspectedScreenshot> {
     {
         return Err(CaptureError::ScreenshotCaptureFailed);
     }
+    inspect_screenshot_reader(file, expected_size)
+}
 
-    let (width, height) = validate_png(&mut file)?;
-    file.seek(SeekFrom::Start(0))
+fn inspect_screenshot_bytes(bytes: Vec<u8>) -> Result<InspectedScreenshot<Cursor<Vec<u8>>>> {
+    validate_screenshot_body_len(bytes.len())?;
+    let expected_size =
+        u64::try_from(bytes.len()).map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
+    inspect_screenshot_reader(Cursor::new(bytes), expected_size)
+}
+
+fn inspect_screenshot_reader<R: Read + Seek>(
+    mut reader: R,
+    expected_size: u64,
+) -> Result<InspectedScreenshot<R>> {
+    if !(u64::try_from(PNG_HEADER_BYTES).expect("small constant")..=MAX_SCREENSHOT_BYTES)
+        .contains(&expected_size)
+    {
+        return Err(CaptureError::ScreenshotCaptureFailed);
+    }
+    reader
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
+    let (width, height) = validate_png(&mut reader)?;
+    reader
+        .seek(SeekFrom::Start(0))
         .map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
 
     let mut digest = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
+    let mut buffer = Zeroizing::new([0_u8; 64 * 1024]);
     let mut observed = 0_u64;
     loop {
-        let read = file
-            .read(&mut buffer)
+        let read = reader
+            .read(&mut *buffer)
             .map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
         if read == 0 {
             break;
@@ -244,10 +317,11 @@ fn inspect_screenshot_file(mut file: File) -> Result<InspectedScreenshot> {
     if observed != expected_size {
         return Err(CaptureError::ScreenshotCaptureFailed);
     }
-    file.seek(SeekFrom::Start(0))
+    reader
+        .seek(SeekFrom::Start(0))
         .map_err(|_| CaptureError::ScreenshotCaptureFailed)?;
     Ok(InspectedScreenshot {
-        file,
+        reader,
         expected_size,
         sha256: format!("{:x}", digest.finalize()),
         dimensions: AttachmentDimensions { width, height },
@@ -258,7 +332,7 @@ fn inspect_screenshot_file(mut file: File) -> Result<InspectedScreenshot> {
 /// return. Decoding is row-by-row with a small allocation budget, so CRC,
 /// deflate, scanline and terminal-chunk corruption is rejected without ever
 /// materializing the whole screenshot in memory.
-fn validate_png(file: &mut File) -> Result<(u32, u32)> {
+fn validate_png<R: Read + Seek>(file: &mut R) -> Result<(u32, u32)> {
     let limits = png::Limits {
         bytes: PNG_DECODER_ALLOCATION_BUDGET,
     };
@@ -307,9 +381,19 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::{capture::DeliveryState, key_store::TestKeyProvider};
+    use crate::{
+        capture::{
+            CaptureDestinationKind, DeliveryState, PasteContext, PasteHint, SourceCaptureAction,
+            SourceObservationCapture,
+        },
+        key_store::TestKeyProvider,
+    };
 
     fn png_fixture(width: u32, height: u32) -> Vec<u8> {
+        png_fixture_with_byte(width, height, 0x5a)
+    }
+
+    fn png_fixture_with_byte(width: u32, height: u32, value: u8) -> Vec<u8> {
         let mut bytes = Vec::new();
         let mut encoder = png::Encoder::new(&mut bytes, width, height);
         encoder.set_color(png::ColorType::Grayscale);
@@ -317,12 +401,47 @@ mod tests {
         let mut writer = encoder.write_header().expect("PNG header");
         writer
             .write_image_data(&vec![
-                0x5a;
+                value;
                 usize::try_from(width * height).expect("test pixels")
             ])
             .expect("PNG pixels");
         drop(writer);
         bytes
+    }
+
+    fn stage_png(
+        spool: &mut Spool<TestKeyProvider>,
+        bytes: Vec<u8>,
+        draft_id: &str,
+        expected_revision: u64,
+    ) -> crate::spool::OrdinaryDraft {
+        let inspected = inspect_screenshot_bytes(bytes).expect("valid PNG");
+        stage_inspected_screenshot(spool, inspected, draft_id, expected_revision)
+            .expect("stage PNG")
+    }
+
+    fn blob_snapshot(root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+        let mut entries = fs::read_dir(root.join("capture-attachments").join("blobs"))
+            .expect("blob directory")
+            .map(|entry| {
+                let entry = entry.expect("blob entry");
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    fs::read(entry.path()).expect("blob bytes"),
+                )
+            })
+            .collect::<Vec<_>>();
+        entries.sort_by(|left, right| left.0.cmp(&right.0));
+        entries
+    }
+
+    fn single_blob_path(root: &std::path::Path) -> std::path::PathBuf {
+        let entries = fs::read_dir(root.join("capture-attachments").join("blobs"))
+            .expect("blob directory")
+            .collect::<Result<Vec<_>, _>>()
+            .expect("blob entries");
+        assert_eq!(entries.len(), 1, "expected one stored blob");
+        entries[0].path()
     }
 
     #[test]
@@ -595,5 +714,307 @@ mod tests {
         assert_eq!(pending[0].parent_capture_id, capture_id);
         assert_eq!(pending[0].intent_id, intent.intent_id);
         assert_eq!(pending[0].mode, AnnotationIntentMode::Write);
+    }
+
+    #[test]
+    fn replacement_keeps_draft_fields_bumps_revision_and_retires_old_blob() {
+        let directory = TempDir::new().expect("tempdir");
+        let mut spool = Spool::open(
+            directory.path().join("capture.sqlite3"),
+            TestKeyProvider::new([81; 32]),
+        )
+        .expect("spool");
+        spool
+            .set_client_name(Some("Synthetic laptop".into()))
+            .expect("client name");
+        let initial = spool.load_ordinary_draft().expect("draft");
+        let initial = spool
+            .update_ordinary_draft(&initial.draft_id, 0, "Caption text", None, None, None)
+            .expect("text");
+        let source = SourceObservationCapture::desktop_accessibility_selection(
+            SourceCaptureAction::Save,
+            1_786_000_000_123,
+            Some("Synthetic reader".into()),
+            None,
+        );
+        let selected = spool
+            .stage_selection_in_ordinary_draft(
+                &initial.draft_id,
+                initial.revision,
+                "Selected passage",
+                Some(source),
+            )
+            .expect("selection");
+        let hint = PasteHint {
+            pasted_fragment: "Selected passage".into(),
+            post_paste_draft: selected.text.clone(),
+            paste_context: PasteContext {
+                offered_formats: vec!["text/plain".into()],
+                clipboard_reported_uris: None,
+                html_content_links: None,
+                files: None,
+            },
+        };
+        let described = spool
+            .update_ordinary_draft(
+                &selected.draft_id,
+                selected.revision,
+                &selected.text,
+                Some(hint),
+                Some("Screenshot title".into()),
+                Some(CaptureDestinationKind::Task),
+            )
+            .expect("metadata");
+        let staged = stage_png(
+            &mut spool,
+            png_fixture(64, 48),
+            &described.draft_id,
+            described.revision,
+        );
+        let old_image = staged.screenshot.clone().expect("old screenshot");
+        let old_blob = single_blob_path(directory.path());
+        assert!(old_blob.exists());
+
+        let next_png = png_fixture_with_byte(64, 48, 0x33);
+        let replaced = replace_draft_screenshot_bytes(
+            &mut spool,
+            &staged.draft_id,
+            staged.revision,
+            next_png.clone(),
+        )
+        .expect("replace picture");
+        assert_eq!(replaced.revision, staged.revision + 1);
+        assert_eq!(replaced.draft_id, staged.draft_id);
+        assert_eq!(replaced.text, staged.text);
+        assert_eq!(replaced.title, staged.title);
+        assert_eq!(replaced.destination, staged.destination);
+        assert_eq!(replaced.paste_hint, staged.paste_hint);
+        assert_eq!(replaced.selection_source, staged.selection_source);
+        let new_image = replaced.screenshot.clone().expect("new screenshot");
+        assert_ne!(new_image.capture_id, old_image.capture_id);
+        assert_ne!(
+            new_image.attachment.attachment_id,
+            old_image.attachment.attachment_id
+        );
+        assert_eq!(
+            new_image.attachment.dimensions,
+            Some(AttachmentDimensions {
+                width: 64,
+                height: 48
+            })
+        );
+        assert!(!old_blob.exists(), "old blob is removed");
+        assert!(spool.get_capture(&old_image.capture_id).is_err());
+        assert!(
+            spool
+                .attachment_upload(&old_image.capture_id, old_image.attachment.clone())
+                .is_err(),
+            "retired holder cannot be read"
+        );
+        assert_eq!(
+            fs::read_dir(directory.path().join("capture-attachments").join("blobs"))
+                .expect("blobs")
+                .count(),
+            1
+        );
+
+        let committed = spool
+            .commit_ordinary_draft(&replaced.draft_id, replaced.revision)
+            .expect("commit replaced picture");
+        let capture = spool
+            .get_capture(&committed.receipt.capture_id)
+            .expect("committed capture");
+        assert_eq!(capture.text, replaced.text);
+        assert_eq!(capture.title.as_deref(), Some("Screenshot title"));
+        assert_eq!(capture.destination, Some(CaptureDestinationKind::Task));
+        assert_eq!(capture.client_name.as_deref(), Some("Synthetic laptop"));
+        let attachment = capture.attachment_capture.expect("attachment").attachments[0].clone();
+        let mut upload = spool
+            .attachment_upload(&committed.receipt.capture_id, attachment)
+            .expect("new picture upload");
+        let mut restored = Vec::new();
+        upload
+            .reader
+            .read_to_end(&mut restored)
+            .expect("read new picture");
+        assert_eq!(restored, next_png);
+    }
+
+    #[test]
+    fn screenshot_replacement_refusals_leave_draft_picture_and_blob_directory_unchanged() {
+        for refusal in [
+            "revision",
+            "missing",
+            "not_png",
+            "dimensions",
+            "too_large",
+            "precommit",
+        ] {
+            let directory = TempDir::new().expect("tempdir");
+            let mut spool = Spool::open(
+                directory.path().join("capture.sqlite3"),
+                TestKeyProvider::new([82; 32]),
+            )
+            .expect("spool");
+            let initial = spool.load_ordinary_draft().expect("draft");
+            let draft = if refusal == "missing" {
+                initial
+            } else {
+                stage_png(
+                    &mut spool,
+                    png_fixture(64, 48),
+                    &initial.draft_id,
+                    initial.revision,
+                )
+            };
+            let before_draft = spool.load_ordinary_draft().expect("draft before");
+            let before_blobs = blob_snapshot(directory.path());
+            let result = match refusal {
+                "revision" => replace_draft_screenshot_bytes(
+                    &mut spool,
+                    &draft.draft_id,
+                    draft.revision + 1,
+                    png_fixture(64, 48),
+                ),
+                "missing" => replace_draft_screenshot_bytes(
+                    &mut spool,
+                    &draft.draft_id,
+                    draft.revision,
+                    png_fixture(64, 48),
+                ),
+                "not_png" => replace_draft_screenshot_bytes(
+                    &mut spool,
+                    &draft.draft_id,
+                    draft.revision,
+                    b"not a PNG but long enough to pass the byte bound".to_vec(),
+                ),
+                "dimensions" => replace_draft_screenshot_bytes(
+                    &mut spool,
+                    &draft.draft_id,
+                    draft.revision,
+                    png_fixture(32, 48),
+                ),
+                "too_large" => {
+                    let len = usize::try_from(MAX_SCREENSHOT_BYTES).expect("limit fits usize") + 1;
+                    replace_draft_screenshot_bytes(
+                        &mut spool,
+                        &draft.draft_id,
+                        draft.revision,
+                        vec![0_u8; len],
+                    )
+                }
+                "precommit" => {
+                    spool.fail_next_attachment_precommit_for_test();
+                    replace_draft_screenshot_bytes(
+                        &mut spool,
+                        &draft.draft_id,
+                        draft.revision,
+                        png_fixture(64, 48),
+                    )
+                }
+                _ => unreachable!(),
+            };
+            let expected = match refusal {
+                "revision" => CaptureError::DraftConflict,
+                "missing" => CaptureError::UnreadableCapture,
+                "precommit" => CaptureError::StorageUnavailable,
+                _ => CaptureError::ScreenshotCaptureFailed,
+            };
+            assert_eq!(result, Err(expected), "{refusal}");
+            assert_eq!(
+                spool.load_ordinary_draft().expect("draft after"),
+                before_draft,
+                "{refusal}"
+            );
+            assert_eq!(blob_snapshot(directory.path()), before_blobs, "{refusal}");
+            assert_eq!(
+                fs::read_dir(
+                    directory
+                        .path()
+                        .join("capture-attachments")
+                        .join(".staging")
+                )
+                .expect("staging")
+                .count(),
+                0,
+                "{refusal}"
+            );
+            if let Some(image) = before_draft.screenshot.as_ref() {
+                assert!(
+                    spool
+                        .attachment_upload(&image.capture_id, image.attachment.clone())
+                        .is_ok(),
+                    "{refusal} keeps old holder readable"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn replacement_retries_cleanup_once_and_startup_removes_the_old_blob_next_time() {
+        for cleanup_failures in [1_u8, 2_u8] {
+            let directory = TempDir::new().expect("tempdir");
+            let spool_path = directory.path().join("capture.sqlite3");
+            let mut spool =
+                Spool::open(&spool_path, TestKeyProvider::new([83; 32])).expect("spool");
+            let initial = spool.load_ordinary_draft().expect("draft");
+            let staged = stage_png(
+                &mut spool,
+                png_fixture(64, 48),
+                &initial.draft_id,
+                initial.revision,
+            );
+            let old_image = staged.screenshot.clone().expect("old screenshot");
+            let old_blob = single_blob_path(directory.path());
+            let next_png = png_fixture_with_byte(64, 48, 0x44);
+            spool.fail_attachment_cleanup_for_test(cleanup_failures);
+            let replaced = replace_draft_screenshot_bytes(
+                &mut spool,
+                &staged.draft_id,
+                staged.revision,
+                next_png.clone(),
+            )
+            .expect("the new draft is returned whatever cleanup can do");
+            assert_eq!(
+                spool.load_ordinary_draft().expect("durable draft"),
+                replaced
+            );
+            let new_image = replaced.screenshot.clone().expect("new screenshot");
+            let mut upload = spool
+                .attachment_upload(&new_image.capture_id, new_image.attachment.clone())
+                .expect("new picture is durable");
+            let mut restored = Vec::new();
+            upload
+                .reader
+                .read_to_end(&mut restored)
+                .expect("read new picture");
+            assert_eq!(restored, next_png);
+            if cleanup_failures == 1 {
+                assert!(!old_blob.exists(), "the second cleanup attempt removes it");
+            } else {
+                assert!(old_blob.exists(), "left for the next startup");
+                assert_eq!(
+                    spool.load_ordinary_draft().expect("draft of record"),
+                    replaced
+                );
+                drop(spool);
+                let mut reopened = Spool::open(&spool_path, TestKeyProvider::new([83; 32]))
+                    .expect("startup repair");
+                assert!(!old_blob.exists(), "startup removes the acknowledged blob");
+                assert_eq!(
+                    reopened.load_ordinary_draft().expect("draft survives"),
+                    replaced
+                );
+                let mut upload = reopened
+                    .attachment_upload(&new_image.capture_id, new_image.attachment)
+                    .expect("new holder survives startup");
+                let mut restored = Vec::new();
+                upload
+                    .reader
+                    .read_to_end(&mut restored)
+                    .expect("read after startup");
+                assert_eq!(restored, next_png);
+            }
+        }
     }
 }

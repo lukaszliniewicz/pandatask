@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-draft-screenshot"
+description = "Enables the read_draft_screenshot command without any pre-configured scope."
+commands.allow = ["read_draft_screenshot"]
+
+[[permission]]
+identifier = "deny-read-draft-screenshot"
+description = "Denies the read_draft_screenshot command without any pre-configured scope."
+commands.deny = ["read_draft_screenshot"]
