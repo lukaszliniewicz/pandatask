@@ -3,7 +3,7 @@ Contributors: l.liniewicz
 Tags: task management, project management, buddypress, kanban, todo, tasks, calendar, subtasks, recurring tasks, gantt, bug tracker
 Requires at least: 6.6
 Tested up to: 7.0
-Stable tag: 1.9.11
+Stable tag: 1.9.12
 Requires PHP: 8.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -120,12 +120,12 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 
 == Changelog ==
 
-= Unreleased =
-* Inbox items leave the open inbox list when completed, filed with a project or category, or discarded, and items can still be marked reviewed. Completing an item keeps its inbox state, so reopening returns it to the inbox and inbox delegates keep triage access. Completed inbox items stay findable in My tasks.
-* MCP `inbox_list` now defaults to open items; pass `status: "all"` for all of them. The REST inbox list default is unchanged. The new `inbox_discard` tool archives an inbox item or restores it, `inbox_set_state` joins the core profile, and MCP clients now see 38 tools in `core`, 107 in `full` and 111 in `admin`.
-* The web task form, REST `task_update` and MCP `task_update` file an inbox item when they really change its project to a project or its category to a category; unchanged project and category values from the web form leave it in the inbox.
-* Notes with no title keep an empty title in storage and show a separate derived display title from their text, first source or first asset. The upgrade clears titles that were filled with the note text, or with Untitled note for an empty note, without changing versions or edit dates.
-* The notes list shows a note's first image and how many it has. Images open in a viewer inside the board, from the list or the note, with previous and next. Images over 1 MB show an icon in the list, so a list never downloads large originals.
+= 1.9.12 =
+* Inbox: an item leaves the open list when it is completed, discarded, or filed by giving it a project or a category. Completed items can still be found in My tasks, and an item that is reopened comes back to the inbox. Saving a task without changing its project or category does not file it.
+* Notes without a title stay untitled. The list shows the start of the text instead, or the source or file name when there is no text. On upgrade, titles that were only a copy of the note's first words are cleared; the edit date and the version history stay as they are.
+* The notes list shows a note's first image and how many it has. Images open in a viewer with previous and next, from the list or the note. Images over 1 MB show an icon in the list, so that a list never downloads large originals.
+* A menu opened right after reopening a task no longer closes by itself.
+* MCP: `inbox_list` returns open items by default; pass `status: "all"` for all of them. The new `inbox_discard` archives an inbox item or restores it, and `inbox_set_state` is now in the core profile, which has 38 tools (107 in `full`, 111 in `admin`). The REST inbox list is unchanged.
 
 = 1.9.11 =
 * Closing a dialog moves focus straight back to the control that opened it, or the nearest one left. On a slow device focus no longer rests on the page in between, where a screen reader would announce it.

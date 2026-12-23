@@ -76,18 +76,24 @@ a report only, marking the allow-listed paths in `allowlist.txt`.
 
 ## Updating the public repository
 
-The public repository keeps its own history: each update is one new
-commit on its `main`, never a rewrite or a force push.
+Changes are made in the public repository, on branches with pull
+requests, and carried into the private tree afterwards. The public
+history is never rewritten or force-pushed on `main`.
 
-1. Export the private commit to a new, empty directory and run `--check`
-   on it.
-2. Run the exported workflows from a clean state: a fresh runner, or
-   locally every `run:` step of `quality.yml` and `standalone.yml` in the
-   workflows' own order, each job from a clean tree, with
-   `PLAYWRIGHT_BROWSERS_PATH` pointing at an empty directory so a step
-   that needs a browser before the workflow installs one fails here too.
-3. In a clone of the public repository, replace everything except
-   `.git` with the export (`rsync -a --delete --exclude=.git export/
-   clone/`), read `git status` and the diff, and commit as the
-   maintainer.
-4. Push `main` and watch the runs it starts.
+1. Work on a branch of the public repository, open a pull request, and
+   merge it when its checks pass.
+2. In the private tree, carry the merged range over with
+   `ops/import-public.sh <public clone> <from> <to>`. It leaves the files
+   that only the private tree has alone and stops at a conflict.
+3. Run `npm run i18n:pot`: the private tree has more translatable text, so
+   its template is its own. Commit.
+4. Prove the two agree with `ops/import-public.sh --check <public clone>
+   <ref>`, which exports the private commit as described above and
+   compares it with that public commit.
+
+A workflow file changed in the public repository is copied by hand to its
+place under `workflows/`, because the export writes it from there.
+
+A change that has to start in the private tree goes the other way: export
+the commit to a new, empty directory, run `--check` on it, apply it to a
+branch of the public repository and open a pull request.
