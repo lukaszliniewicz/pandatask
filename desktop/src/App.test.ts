@@ -62,8 +62,8 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
       return { ...protectedState };
     }),
     loadOrdinaryDraft: vi.fn(async () => ({ ...protectedState })),
-    updateOrdinaryDraft: vi.fn(async (draftId, expectedRevision, text, pasteHint) => {
-      protectedState = { ...protectedState, draftId, revision: expectedRevision + 1, text, pasteHint };
+    updateOrdinaryDraft: vi.fn(async (draftId, expectedRevision, text, pasteHint, title = null, destination = null) => {
+      protectedState = { ...protectedState, draftId, revision: expectedRevision + 1, text, pasteHint, title, destination };
       return { ...protectedState };
     }),
     commitOrdinaryDraft: vi.fn(async () => {
@@ -897,6 +897,112 @@ describe('Capture capture surface', () => {
     expect(panel().queryByRole('group', { name: 'Replace the attached image?' })).toBeNull();
   });
 
+  describe('titles and tasks', () => {
+    const title = () => panel().getByRole('textbox', { name: /^(Title \(optional\)|Task name)$/ }) as HTMLInputElement;
+    const kind = (name: 'Note' | 'Task') => within(panel().getByRole('group', { name: 'What to capture' })).getByRole('button', { name });
+
+    it('saves a note with its title', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await openPanel();
+      await fireEvent.input(title(), { target: { value: '  Committee\tnotes ' } });
+      await fireEvent.input(panel().getByLabelText('What do you want to remember?'), { target: { value: 'Bring the list' } });
+      await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
+      await panelClosed();
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), 'Bring the list', null, 'Committee notes', null);
+      await openPanel();
+      expect(title().value).toBe('');
+    });
+
+    it('opens a task from the toolbar at its name, and Enter there adds it', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await clickToolbar('Add a task');
+      await waitFor(() => expect(panelWindow().hidden).toBe(false));
+      expect(kind('Task').getAttribute('aria-pressed')).toBe('true');
+      expect(panel().getByRole('button', { name: 'Save capture' }).textContent).toContain('Add task');
+      await waitFor(() => expect(document.activeElement).toBe(title()));
+      await fireEvent.input(title(), { target: { value: 'Call the printer' } });
+      await fireEvent.keyDown(title(), { key: 'Enter' });
+      await panelClosed();
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), 'Call the printer', null, null, 'task');
+      expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce();
+      // The next capture is a note again.
+      await openPanel();
+      expect(kind('Note').getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('asks for a name before a task that is only a screenshot', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await openPanel();
+      await fireEvent.click(kind('Task'));
+      expect(panel().queryByRole('button', { name: 'Start voice note' })).toBeNull();
+      await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to task' }));
+      await waitFor(() => expect(panel().getByLabelText('Attached image')).toBeDefined());
+      expect(panel().getByText(/saves with this task/)).toBeDefined();
+      await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
+      expect(panel().getByText('Give the task a name first.')).toBeDefined();
+      expect(document.activeElement).toBe(title());
+      expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
+      await fireEvent.input(title(), { target: { value: 'Broken page' } });
+      await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
+      await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
+      expect(api.updateOrdinaryDraft).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), '', null, 'Broken page', 'task');
+    });
+
+    it('turns a started note into a task when asked, and never the other way round', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await openPanel();
+      await fireEvent.input(panel().getByLabelText('What do you want to remember?'), { target: { value: 'Half a thought' } });
+      await clickToolbar('Add a task');
+      expect(await panel().findByText(/Your draft is a task now/)).toBeDefined();
+      expect((panel().getByLabelText('Task details') as HTMLTextAreaElement).value).toBe('Half a thought');
+      await clickToolbar('Open quick capture');
+      await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledTimes(3));
+      expect(kind('Task').getAttribute('aria-pressed')).toBe('true');
+      await fireEvent.click(kind('Note'));
+      expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Half a thought');
+    });
+
+    it('restores the title and the kind of a protected draft', async () => {
+      const api = apiWith({ loadOrdinaryDraft: vi.fn().mockResolvedValue({ draftId: receipt.captureId, revision: 4, text: 'Details', title: 'Order paper', destination: 'task', pasteHint: null }) });
+      await renderCapture(api);
+      await openPanel();
+      expect(title().value).toBe('Order paper');
+      expect(kind('Task').getAttribute('aria-pressed')).toBe('true');
+      await fireEvent.click(panel().getByRole('button', { name: 'Close panel' }));
+      await panelClosed();
+      expect(api.updateOrdinaryDraft).not.toHaveBeenCalled();
+    });
+
+    it('says in Recent that a capture is a task and where it went', async () => {
+      const api = apiWith({
+        listCaptureReceipts: vi.fn().mockResolvedValue([receipt]),
+        listCaptureDestinations: vi.fn().mockResolvedValue([{ captureId: receipt.captureId, profileId: null, state: 'accepted', errorCode: null, noteId: null, noteVersion: null, taskId: 77, requestDigest: null, nextRetryAtMs: null }]),
+        getCapture: vi.fn().mockResolvedValue({ ...receipt, text: 'Glossy, A4', title: 'Order paper', destination: 'task' }),
+      });
+      await renderCapture(api);
+      await openPanel();
+      await fireEvent.click(panel().getByRole('button', { name: 'Recent' }));
+      await fireEvent.click(await panel().findByRole('button', { name: /In your Pandatask Inbox/ }));
+      expect(await panel().findByText('Order paper')).toBeDefined();
+      expect(panel().getByText('Task for your Inbox')).toBeDefined();
+      await fireEvent.click(panel().getByRole('button', { name: 'Open in Pandatask' }));
+      expect(api.openCaptureNote).toHaveBeenCalledWith(receipt.captureId);
+    });
+
+    it('names this computer in Settings', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await clickToolbar('Open Capture settings');
+      const field = await panel().findByRole('textbox', { name: /Name of this computer/ });
+      await fireEvent.change(field, { target: { value: ' Study laptop ' } });
+      await waitFor(() => expect(api.updateCapturePreferences).toHaveBeenCalledWith({ clientName: 'Study laptop' }));
+    });
+  });
+
   it('uses ordinary editor paste as the fallback and saves the pasted draft durably', async () => {
     const api = apiWith();
     await renderCapture(api);
@@ -1610,7 +1716,7 @@ describe('Capture capture surface', () => {
     await fireEvent.input(textarea, { target: { value: 'Call Maria on Tuesday' } });
     await fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(api.saveTextCapture).toHaveBeenCalledWith('Call Maria on Tuesday');
+    await waitFor(() => expect(api.saveTextCapture).toHaveBeenCalledWith('Call Maria on Tuesday'));
     await panelClosed();
     expect(api.setPanelOpen).toHaveBeenLastCalledWith(false);
     await openPanel();

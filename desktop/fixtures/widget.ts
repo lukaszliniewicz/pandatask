@@ -33,7 +33,7 @@ function resizeFixture() {
   style.setProperty('--fixture-toolbar-height', `${toolbarHeight}px`);
   style.setProperty('--fixture-width', `${expandedSize[0]}px`);
   style.setProperty('--fixture-height', `${expandedSize[1]}px`);
-  const size = panelRoot.hidden ? [238, toolbarHeight] : [Math.max(238, expandedSize[0]), toolbarHeight + 8 + expandedSize[1]];
+  const size = panelRoot.hidden ? [272, toolbarHeight] : [Math.max(272, expandedSize[0]), toolbarHeight + 8 + expandedSize[1]];
   if (window.parent !== window) window.parent.postMessage({ resize: size }, location.origin);
 }
 const report = (receipt: string) => {
@@ -60,7 +60,7 @@ function accepted(id: string = crypto.randomUUID(), text = ''): CaptureReceipt {
   const receipt: CaptureReceipt = { captureId: id, createdAtMs: Date.now(), deliveryState: 'pending', idempotencyKey: `fixture:${id}` };
   receipts.unshift(receipt);
   texts.set(id, text);
-  destinations.set(id, { captureId: id, profileId: activeProfile?.profileId ?? null, state: activeProfile ? 'queued' : 'protected_local', errorCode: null, noteId: null, noteVersion: null, requestDigest: null, nextRetryAtMs: null });
+  destinations.set(id, { captureId: id, profileId: activeProfile?.profileId ?? null, state: activeProfile ? 'queued' : 'protected_local', errorCode: null, noteId: null, noteVersion: null, taskId: null, requestDigest: null, nextRetryAtMs: null });
   return receipt;
 }
 function deliveryStatus(): DeliveryStatus {
@@ -128,10 +128,10 @@ const api: CaptureApi = {
   applyReleaseUpdate: async () => { throw new Error('Updates disabled'); },
   rollbackRelease: async () => { throw new Error('Updates disabled'); },
   loadOrdinaryDraft: async () => draftSnapshot(),
-  updateOrdinaryDraft: async (id, revision, text, pasteHint) => {
+  updateOrdinaryDraft: async (id, revision, text, pasteHint, title = null, destination = null) => {
     if (mode === 'storage-error') throw new Error('Disposable storage fault');
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
-    draft = { draftId: id, revision: revision + 1, text, pasteHint, selectionSource: text === draft.text ? draft.selectionSource : null };
+    draft = { ...draft, revision: revision + 1, text, title, destination, pasteHint, selectionSource: text === draft.text ? draft.selectionSource : null };
     report(`Draft protected in fixture memory · revision ${draft.revision}`);
     return draftSnapshot();
   },

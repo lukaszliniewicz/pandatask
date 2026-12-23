@@ -60,6 +60,9 @@ impl Drop for SetManifest {
     fn drop(&mut self) {
         if let Some(draft) = &mut self.ordinary_draft {
             draft.text.zeroize();
+            if let Some(title) = draft.title.as_mut() {
+                title.zeroize();
+            }
             draft.paste_hint.zeroize();
         }
     }
@@ -130,6 +133,7 @@ impl<K: KeyProvider> Spool<K> {
                 device_id: self.device_id.clone(),
                 path: self.path.clone(),
                 attachment_root: self.attachment_root.clone(),
+                client_name: None,
                 #[cfg(test)]
                 test_fail_attachment_precommit_once: false,
                 #[cfg(test)]
@@ -216,6 +220,10 @@ impl RecoverySetSnapshot {
         drop(preview);
         drop(metadata);
         drop(identities);
+        let draft_needs_v6 = manifest
+            .ordinary_draft
+            .as_ref()
+            .is_some_and(|draft| draft.title.is_some() || draft.destination.is_some());
         let mut temporary = PrivateDirectory::create(destination)?;
         for part in &mut manifest.parts {
             let mut captures = Vec::new();
@@ -244,7 +252,12 @@ impl RecoverySetSnapshot {
                     return Err(CaptureError::RecoveryUnavailable);
                 }
             }
-            write_recovery_archive(&temporary.path.join(&part.filename), captures, passphrase)?;
+            crate::recovery::write_recovery_archive_for_set(
+                &temporary.path.join(&part.filename),
+                captures,
+                passphrase,
+                draft_needs_v6,
+            )?;
             let bytes = read_fixed_file(
                 &temporary.directory,
                 &part.filename,
@@ -296,7 +309,9 @@ impl RecoverySetImport {
         let bytes = read_fixed_file(&self.directory, &part.filename, MAX_RECOVERY_ARCHIVE_BYTES)?;
         if bytes.len() as u64 != part.bytes
             || digest(&bytes) != part.sha256
-            || bytes.get(5) != Some(&5)
+            || !bytes
+                .get(5)
+                .is_some_and(|version| crate::recovery::supported_archive_payload_version(*version))
         {
             return Err(CaptureError::InvalidRecoveryArchive);
         }
@@ -921,7 +936,14 @@ mod tests {
             .expect("capture");
         let draft = source.load_ordinary_draft().expect("empty draft");
         let draft = source
-            .update_ordinary_draft(&draft.draft_id, 0, "pending protected composing text", None)
+            .update_ordinary_draft(
+                &draft.draft_id,
+                0,
+                "pending protected composing text",
+                None,
+                None,
+                None,
+            )
             .expect("autosave");
         let snapshot = source.recovery_set_snapshot().expect("read-only snapshot");
         source
@@ -1336,5 +1358,119 @@ mod tests {
             .import_into(&mut target)
             .expect("large set exact retry");
         assert_eq!((retry.imported_count, retry.skipped_count), (0, 2));
+    }
+
+    #[test]
+    fn recovery_set_round_trips_metadata_and_marks_new_drafts_with_payload_six() {
+        let (directory, mut source) = fixture();
+        source
+            .set_client_name(Some("Synthetic laptop".into()))
+            .unwrap();
+        let draft = source.load_ordinary_draft().unwrap();
+        let draft = source
+            .update_ordinary_draft(
+                &draft.draft_id,
+                0,
+                "Synthetic task body",
+                None,
+                Some("Synthetic task title".into()),
+                Some(crate::capture::CaptureDestinationKind::Task),
+            )
+            .unwrap();
+        let committed = source
+            .commit_ordinary_draft(&draft.draft_id, draft.revision)
+            .unwrap();
+        let draft = source.load_ordinary_draft().unwrap();
+        source
+            .update_ordinary_draft(
+                &draft.draft_id,
+                0,
+                "Synthetic pending draft",
+                None,
+                Some("Synthetic draft title".into()),
+                Some(crate::capture::CaptureDestinationKind::Task),
+            )
+            .expect("pending titled draft");
+        let destination = directory.path().join("titled-set");
+        let exported = source
+            .recovery_set_snapshot()
+            .unwrap()
+            .export(&destination, PASSWORD)
+            .unwrap();
+        assert_eq!(exported.capture_count, 1);
+        let part = fs::read(destination.join("part-000001.ccra")).unwrap();
+        assert_eq!(part[5], crate::recovery::ARCHIVE_PAYLOAD_VERSION);
+
+        let (_target_dir, mut target) = fixture();
+        let mut imported =
+            RecoverySetImport::open(&destination.join(MANIFEST_NAME), PASSWORD).unwrap();
+        let receipt = imported.import_into(&mut target).unwrap();
+        assert!(receipt.complete);
+        assert!(receipt.draft_restored);
+        assert_eq!(receipt.imported_count, 1);
+        let capture = target
+            .get_capture(&committed.receipt.capture_id)
+            .expect("imported capture");
+        assert_eq!(capture.title.as_deref(), Some("Synthetic task title"));
+        assert_eq!(
+            capture.destination,
+            Some(crate::capture::CaptureDestinationKind::Task)
+        );
+        assert_eq!(capture.client_name.as_deref(), Some("Synthetic laptop"));
+        let draft = target.load_ordinary_draft().unwrap();
+        assert_eq!(draft.title.as_deref(), Some("Synthetic draft title"));
+        assert_eq!(
+            draft.destination,
+            Some(crate::capture::CaptureDestinationKind::Task)
+        );
+        let destination = target
+            .destination_for_capture(&committed.receipt.capture_id)
+            .unwrap();
+        assert_eq!(destination.state, "protected_local");
+        assert!(destination.profile_id.is_none());
+    }
+
+    #[test]
+    fn a_draft_with_new_fields_forces_payload_six_for_an_otherwise_legacy_set() {
+        let (directory, mut source) = fixture();
+        source
+            .save_text_capture("Synthetic legacy capture")
+            .unwrap();
+        let draft = source.load_ordinary_draft().unwrap();
+        source
+            .update_ordinary_draft(
+                &draft.draft_id,
+                0,
+                "Synthetic draft",
+                None,
+                Some("Synthetic draft title".into()),
+                None,
+            )
+            .unwrap();
+        let destination = directory.path().join("draft-title-set");
+        source
+            .recovery_set_snapshot()
+            .unwrap()
+            .export(&destination, PASSWORD)
+            .unwrap();
+        let part = fs::read(destination.join("part-000001.ccra")).unwrap();
+        assert_eq!(part[5], crate::recovery::ARCHIVE_PAYLOAD_VERSION);
+
+        let (_old_dir, mut old_source) = fixture();
+        old_source
+            .save_text_capture("Synthetic legacy capture")
+            .unwrap();
+        let legacy_destination = directory.path().join("legacy-set");
+        old_source
+            .recovery_set_snapshot()
+            .unwrap()
+            .export(&legacy_destination, PASSWORD)
+            .unwrap();
+        let part = fs::read(legacy_destination.join("part-000001.ccra")).unwrap();
+        assert_eq!(part[5], 5);
+        let mut imported =
+            RecoverySetImport::open(&legacy_destination.join(MANIFEST_NAME), PASSWORD).unwrap();
+        let (_target_dir, mut target) = fixture();
+        assert!(imported.import_into(&mut target).unwrap().complete);
     }
 }

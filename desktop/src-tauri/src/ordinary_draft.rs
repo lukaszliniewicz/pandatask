@@ -6,11 +6,11 @@ use zeroize::{Zeroize, Zeroizing};
 use super::{Spool, insert_new_capture, now_ms, read_capture_by_id, validate_capture_id};
 use crate::{
     capture::{
-        CaptureReceipt, DeliveryState, MAX_CAPTURE_BYTES, PasteHint, SourceCaptureAction,
-        SourceObservationCapture, SourceObservationMethod, SourceObservationQuote,
-        encode_desktop_editor_paste_capture, encode_source_observation_capture,
-        encode_text_capture, validate_capture_text, validate_paste_hint,
-        validate_source_observation_capture,
+        CaptureDestinationKind, CaptureReceipt, DeliveryState, MAX_CAPTURE_BYTES, PasteHint,
+        SourceCaptureAction, SourceObservationCapture, SourceObservationMethod,
+        SourceObservationQuote, add_capture_metadata, encode_desktop_editor_paste_capture,
+        encode_source_observation_capture, encode_text_capture, validate_capture_text,
+        validate_capture_title, validate_paste_hint, validate_source_observation_capture,
     },
     crypto::{EncryptedPayload, decrypt_bytes, encrypt_bytes},
     error::{CaptureError, Result},
@@ -25,6 +25,10 @@ pub struct OrdinaryDraft {
     pub draft_id: String,
     pub revision: u64,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<CaptureDestinationKind>,
     pub paste_hint: Option<PasteHint>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection_source: Option<SourceObservationCapture>,
@@ -52,6 +56,10 @@ pub struct OrdinaryDraftCommit {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DraftPayload {
     text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    destination: Option<CaptureDestinationKind>,
     paste_hint: Option<PasteHint>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selection_source: Option<SourceObservationCapture>,
@@ -62,6 +70,9 @@ struct DraftPayload {
 impl Drop for DraftPayload {
     fn drop(&mut self) {
         self.text.zeroize();
+        if let Some(title) = self.title.as_mut() {
+            title.zeroize();
+        }
         self.paste_hint.zeroize();
         zeroize_source_observation_capture(&mut self.selection_source);
     }
@@ -100,7 +111,11 @@ impl<K: KeyProvider> Spool<K> {
             let current = read_draft(&transaction, &self.key)?;
             match current {
                 Some(current) if current == *incoming => OrdinaryDraftRestoreOutcome::Unchanged,
-                Some(current) if !current.text.is_empty() || current.screenshot.is_some() => {
+                Some(current)
+                    if !current.text.is_empty()
+                        || current.title.is_some()
+                        || current.screenshot.is_some() =>
+                {
                     OrdinaryDraftRestoreOutcome::Conflict
                 }
                 Some(current) => {
@@ -174,15 +189,28 @@ impl<K: KeyProvider> Spool<K> {
         expected_revision: u64,
         text: &str,
         paste_hint: Option<PasteHint>,
+        title: Option<String>,
+        destination: Option<CaptureDestinationKind>,
     ) -> Result<OrdinaryDraft> {
+        let title = title.map(Zeroizing::new);
         validate_capture_id(draft_id)?;
         let mut payload = DraftPayload {
             text: text.to_owned(),
+            title: title.map(|title| title.as_str().to_owned()),
+            destination,
             paste_hint,
             selection_source: None,
             screenshot: None,
         };
         validate_draft_payload(&payload.text)?;
+        if let Some(error) = payload
+            .title
+            .as_deref()
+            .and_then(|title| validate_capture_title(title).err())
+        {
+            payload.paste_hint.zeroize();
+            return Err(error);
+        }
         if payload
             .paste_hint
             .as_ref()
@@ -220,6 +248,8 @@ impl<K: KeyProvider> Spool<K> {
             draft_id: draft_id.to_owned(),
             revision,
             text: std::mem::take(&mut payload.text),
+            title: payload.title.take(),
+            destination: payload.destination,
             paste_hint: payload.paste_hint.take(),
             selection_source: payload.selection_source.take(),
             screenshot: current.screenshot.clone(),
@@ -314,6 +344,8 @@ impl<K: KeyProvider> Spool<K> {
             draft_id: draft_id.to_owned(),
             revision,
             text,
+            title: current.title.clone(),
+            destination: current.destination,
             paste_hint: None,
             screenshot: current.screenshot.clone(),
             // Keep the first structured source. Later selections each carry
@@ -335,6 +367,7 @@ impl<K: KeyProvider> Spool<K> {
         expected_revision: u64,
     ) -> Result<OrdinaryDraftCommit> {
         validate_capture_id(draft_id)?;
+        let client_name = self.client_name.clone();
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -366,10 +399,29 @@ impl<K: KeyProvider> Spool<K> {
                 None => encode_text_capture(&current.text),
             },
         };
+        let title = current
+            .title
+            .as_ref()
+            .map(|title| Zeroizing::new(title.clone()));
+        let destination = current.destination;
         current.paste_hint.zeroize();
         current.text.zeroize();
+        if let Some(title) = current.title.as_mut() {
+            title.zeroize();
+        }
         zeroize_source_observation_capture(&mut current.selection_source);
-        let envelope = Zeroizing::new(encoded?);
+        let encoded = encoded?;
+        let encoded = add_capture_metadata(
+            &encoded,
+            title.as_ref().map(|title| title.as_str()),
+            destination,
+            None,
+        )?;
+        drop(title);
+        let envelope = Zeroizing::new(super::add_client_name_to_envelope(
+            client_name.as_deref(),
+            &encoded,
+        )?);
         let idempotency_key = format!("compass:{draft_id}");
         insert_new_capture(
             &transaction,
@@ -402,6 +454,8 @@ pub(super) fn fresh_draft() -> OrdinaryDraft {
         draft_id: Uuid::now_v7().to_string(),
         revision: 0,
         text: String::new(),
+        title: None,
+        destination: None,
         paste_hint: None,
         selection_source: None,
         screenshot: None,
@@ -488,6 +542,10 @@ fn encrypt_draft(key: &EncryptionKey, draft: &OrdinaryDraft) -> Result<Encrypted
     #[serde(rename_all = "camelCase")]
     struct BorrowedPayload<'a> {
         text: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        title: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        destination: Option<CaptureDestinationKind>,
         paste_hint: Option<&'a PasteHint>,
         #[serde(skip_serializing_if = "Option::is_none")]
         selection_source: Option<&'a SourceObservationCapture>,
@@ -499,6 +557,8 @@ fn encrypt_draft(key: &EncryptionKey, draft: &OrdinaryDraft) -> Result<Encrypted
         &mut *serialized,
         &BorrowedPayload {
             text: &draft.text,
+            title: draft.title.as_deref(),
+            destination: draft.destination,
             paste_hint: draft.paste_hint.as_ref(),
             selection_source: draft.selection_source.as_ref(),
             screenshot: draft.screenshot.as_ref(),
@@ -557,6 +617,9 @@ pub(super) fn read_draft(
     let mut payload: DraftPayload =
         serde_json::from_slice(&plaintext).map_err(|_| CaptureError::UnreadableCapture)?;
     validate_draft_payload(&payload.text).map_err(|_| CaptureError::UnreadableCapture)?;
+    if let Some(title) = payload.title.as_deref() {
+        validate_capture_title(title).map_err(|_| CaptureError::UnreadableCapture)?;
+    }
     if let Some(hint) = &payload.paste_hint {
         validate_paste_hint(hint, &payload.text).map_err(|_| CaptureError::UnreadableCapture)?;
     }
@@ -576,6 +639,8 @@ pub(super) fn read_draft(
         draft_id,
         revision,
         text: std::mem::take(&mut payload.text),
+        title: payload.title.take(),
+        destination: payload.destination,
         paste_hint: payload.paste_hint.take(),
         selection_source: payload.selection_source.take(),
         screenshot: payload.screenshot.take(),
@@ -591,6 +656,9 @@ pub(super) fn validate_recovery_draft(draft: &OrdinaryDraft) -> Result<()> {
         return Err(CaptureError::InvalidRecoveryArchive);
     }
     validate_draft_payload(&draft.text).map_err(|_| CaptureError::InvalidRecoveryArchive)?;
+    if let Some(title) = draft.title.as_deref() {
+        validate_capture_title(title).map_err(|_| CaptureError::InvalidRecoveryArchive)?;
+    }
     if let Some(screenshot) = &draft.screenshot {
         if screenshot.capture_id == draft.draft_id {
             return Err(CaptureError::InvalidRecoveryArchive);
@@ -710,6 +778,8 @@ mod tests {
             draft_id: Uuid::now_v7().to_string(),
             revision: 17,
             text: "synthetic recovered composing text".to_owned(),
+            title: None,
+            destination: None,
             paste_hint: Some(hint("synthetic recovered composing text", "recovered")),
             selection_source: None,
             screenshot: None,
@@ -784,6 +854,69 @@ mod tests {
     }
 
     #[test]
+    fn recovery_restore_treats_a_title_as_occupied_but_destination_alone_as_empty() {
+        let (_directory, _path, mut spool) = fixture();
+        let local = spool.load_ordinary_draft().expect("initialize");
+        let local = spool
+            .update_ordinary_draft(
+                &local.draft_id,
+                local.revision,
+                "",
+                None,
+                Some("Local title".into()),
+                None,
+            )
+            .expect("title-only draft");
+        let incoming = OrdinaryDraft {
+            draft_id: Uuid::now_v7().to_string(),
+            revision: 3,
+            text: "recovered body".into(),
+            title: Some("Recovered title".into()),
+            destination: Some(CaptureDestinationKind::Task),
+            paste_hint: None,
+            selection_source: None,
+            screenshot: None,
+        };
+        assert_eq!(
+            spool
+                .restore_ordinary_draft_from_recovery(&incoming)
+                .expect("title-only slot is occupied"),
+            OrdinaryDraftRestoreOutcome::Conflict
+        );
+        assert_eq!(spool.load_ordinary_draft().expect("retained"), local);
+
+        let (_directory, _path, mut spool) = fixture();
+        let local = spool.load_ordinary_draft().expect("initialize");
+        spool
+            .update_ordinary_draft(
+                &local.draft_id,
+                local.revision,
+                "",
+                None,
+                None,
+                Some(CaptureDestinationKind::Task),
+            )
+            .expect("destination-only draft");
+        let incoming = OrdinaryDraft {
+            draft_id: Uuid::now_v7().to_string(),
+            revision: 4,
+            text: "recovered body".into(),
+            title: None,
+            destination: None,
+            paste_hint: None,
+            selection_source: None,
+            screenshot: None,
+        };
+        assert_eq!(
+            spool
+                .restore_ordinary_draft_from_recovery(&incoming)
+                .expect("destination alone is still empty"),
+            OrdinaryDraftRestoreOutcome::Restored
+        );
+        assert_eq!(spool.load_ordinary_draft().expect("replaced"), incoming);
+    }
+
+    #[test]
     fn ordinary_draft_survives_reopen_with_exact_text_and_hint() {
         let (_directory, path, mut spool) = fixture();
         let initial = spool.load_ordinary_draft().expect("initialize");
@@ -797,7 +930,14 @@ mod tests {
         );
         let text = "  Żółw 🐼\n\t pasted\r\n";
         let updated = spool
-            .update_ordinary_draft(&initial.draft_id, 0, text, Some(hint(text, "pasted")))
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                text,
+                Some(hint(text, "pasted")),
+                None,
+                None,
+            )
             .expect("persist draft");
         drop(spool);
         let mut reopened = Spool::open(&path, provider()).expect("reopen");
@@ -835,7 +975,14 @@ mod tests {
         assert_eq!(capture_count(&spool), 0);
         let edited_text = format!("{}My additional thought.", staged.text);
         let edited = spool
-            .update_ordinary_draft(&staged.draft_id, staged.revision, &edited_text, None)
+            .update_ordinary_draft(
+                &staged.draft_id,
+                staged.revision,
+                &edited_text,
+                None,
+                None,
+                None,
+            )
             .unwrap();
         assert_eq!(edited.selection_source, Some(source.clone()));
         drop(spool);
@@ -904,6 +1051,8 @@ mod tests {
                 initial.revision,
                 "Rewritten body plus comments",
                 None,
+                None,
+                None,
             )
             .unwrap();
         assert_eq!(
@@ -911,12 +1060,19 @@ mod tests {
             Some(quoted_source("Legacy unformatted quotation"))
         );
         let blanked = spool
-            .update_ordinary_draft(&edited.draft_id, edited.revision, " \n\t ", None)
+            .update_ordinary_draft(
+                &edited.draft_id,
+                edited.revision,
+                " \n\t ",
+                None,
+                None,
+                None,
+            )
             .unwrap();
         assert_eq!(blanked.text, " \n\t ");
         assert_eq!(blanked.selection_source, None);
         let empty = spool
-            .update_ordinary_draft(&blanked.draft_id, blanked.revision, "", None)
+            .update_ordinary_draft(&blanked.draft_id, blanked.revision, "", None, None, None)
             .unwrap();
         assert_eq!(empty.selection_source, None);
     }
@@ -940,7 +1096,14 @@ mod tests {
         assert_eq!(read.selection_source, None);
         assert_eq!(draft_storage(&reopened), before);
         let edited = reopened
-            .update_ordinary_draft(&read.draft_id, read.revision, "Ordinary thought", None)
+            .update_ordinary_draft(
+                &read.draft_id,
+                read.revision,
+                "Ordinary thought",
+                None,
+                None,
+                None,
+            )
             .expect("edit legacy row");
         assert_eq!(edited.text, "Ordinary thought");
         assert_eq!(edited.selection_source, None);
@@ -959,7 +1122,14 @@ mod tests {
         let initial = spool.load_ordinary_draft().expect("initialize");
         let full_text = "x".repeat(MAX_CAPTURE_BYTES);
         let full = spool
-            .update_ordinary_draft(&initial.draft_id, initial.revision, &full_text, None)
+            .update_ordinary_draft(
+                &initial.draft_id,
+                initial.revision,
+                &full_text,
+                None,
+                None,
+                None,
+            )
             .expect("fill draft to limit");
         let before = draft_storage(&spool);
         assert_eq!(capture_count(&spool), 0);
@@ -1129,6 +1299,8 @@ mod tests {
                 no_source_repeat.revision,
                 "Existing thought\n\nselection without source metadata",
                 None,
+                None,
+                None,
             )
             .unwrap();
         let repeated = no_source_spool
@@ -1150,6 +1322,8 @@ mod tests {
             draft_id: Uuid::now_v7().to_string(),
             revision: 9,
             text: "selection in a recovery draft".to_owned(),
+            title: None,
+            destination: None,
             paste_hint: None,
             selection_source: Some(source.clone()),
             screenshot: None,
@@ -1308,7 +1482,7 @@ mod tests {
         let (_directory, _path, mut spool) = fixture();
         let initial = spool.load_ordinary_draft().expect("initialize");
         let empty = spool
-            .update_ordinary_draft(&initial.draft_id, 0, "", None)
+            .update_ordinary_draft(&initial.draft_id, 0, "", None, None, None)
             .expect("empty");
         assert_eq!(empty.revision, 1);
         assert!(matches!(
@@ -1317,23 +1491,30 @@ mod tests {
         ));
         let text = "🦝".repeat(MAX_CAPTURE_BYTES / 4);
         let full = spool
-            .update_ordinary_draft(&initial.draft_id, 1, &text, None)
+            .update_ordinary_draft(&initial.draft_id, 1, &text, None, None, None)
             .expect("64 KiB Unicode");
         assert_eq!(full.text, text);
         assert!(matches!(
-            spool.update_ordinary_draft(&initial.draft_id, 2, &(text + "a"), None),
+            spool.update_ordinary_draft(&initial.draft_id, 2, &(text + "a"), None, None, None),
             Err(CaptureError::CaptureTooLarge)
         ));
         assert!(matches!(
-            spool.update_ordinary_draft(&initial.draft_id, 1, "stale", None),
+            spool.update_ordinary_draft(&initial.draft_id, 1, "stale", None, None, None),
             Err(CaptureError::DraftConflict)
         ));
         assert!(matches!(
-            spool.update_ordinary_draft(&Uuid::now_v7().to_string(), 2, "wrong ID", None),
+            spool.update_ordinary_draft(
+                &Uuid::now_v7().to_string(),
+                2,
+                "wrong ID",
+                None,
+                None,
+                None
+            ),
             Err(CaptureError::DraftConflict)
         ));
         let nul = spool
-            .update_ordinary_draft(&initial.draft_id, 2, "saved\0draft", None)
+            .update_ordinary_draft(&initial.draft_id, 2, "saved\0draft", None, None, None)
             .expect("draft NUL");
         assert_eq!(spool.load_ordinary_draft().expect("read NUL"), nul);
         spool
@@ -1355,7 +1536,14 @@ mod tests {
         let text = "a".repeat(MAX_CAPTURE_BYTES);
         let full_hint = hint(&text, "a");
         let full = spool
-            .update_ordinary_draft(&initial.draft_id, 0, &text, Some(full_hint.clone()))
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                &text,
+                Some(full_hint.clone()),
+                None,
+                None,
+            )
             .expect("full text with duplicate hint text");
         assert_eq!(full.paste_hint, Some(full_hint));
         let invalid = spool
@@ -1364,12 +1552,21 @@ mod tests {
                 1,
                 "new text",
                 Some(hint("stale", "stale")),
+                None,
+                None,
             )
             .expect("invalid hint falls back");
         assert_eq!(invalid.text, "new text");
         assert_eq!(invalid.paste_hint, None);
         let oversized = spool
-            .update_ordinary_draft(&initial.draft_id, 2, &text, Some(hint(&text, &text)))
+            .update_ordinary_draft(
+                &initial.draft_id,
+                2,
+                &text,
+                Some(hint(&text, &text)),
+                None,
+                None,
+            )
             .expect("oversized optional hint falls back");
         assert_eq!(oversized.text, text);
         assert_eq!(oversized.paste_hint, None);
@@ -1386,6 +1583,8 @@ mod tests {
                 0,
                 text,
                 Some(hint(text, "synthetic-paste-fragment-83629")),
+                None,
+                None,
             )
             .expect("persist");
         for suffix in ["", "-wal"] {
@@ -1416,7 +1615,7 @@ mod tests {
         let (_directory, path, mut spool) = fixture();
         let initial = spool.load_ordinary_draft().expect("initialize");
         spool
-            .update_ordinary_draft(&initial.draft_id, 0, "protected draft", None)
+            .update_ordinary_draft(&initial.draft_id, 0, "protected draft", None, None, None)
             .expect("persist");
         drop(spool);
         let before = fs::read(&path).expect("before");
@@ -1436,7 +1635,7 @@ mod tests {
         for result in [
             spool.load_ordinary_draft().map(|_| ()),
             spool
-                .update_ordinary_draft(&initial.draft_id, 1, "replacement", None)
+                .update_ordinary_draft(&initial.draft_id, 1, "replacement", None, None, None)
                 .map(|_| ()),
             spool
                 .commit_ordinary_draft(&initial.draft_id, 1)
@@ -1492,7 +1691,14 @@ mod tests {
         let initial = spool.load_ordinary_draft().expect("initialize");
         let text = "immutable submitted text";
         spool
-            .update_ordinary_draft(&initial.draft_id, 0, text, Some(hint(text, "submitted")))
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                text,
+                Some(hint(text, "submitted")),
+                None,
+                None,
+            )
             .expect("persist");
         let committed = spool
             .commit_ordinary_draft(&initial.draft_id, 1)
@@ -1510,6 +1716,8 @@ mod tests {
                 &committed.draft.draft_id,
                 0,
                 "subsequent unsent composition",
+                None,
+                None,
                 None,
             )
             .expect("next autosave");
@@ -1545,7 +1753,14 @@ mod tests {
             let (_directory, _path, mut spool) = fixture();
             let initial = spool.load_ordinary_draft().expect("initialize");
             let persisted = spool
-                .update_ordinary_draft(&initial.draft_id, 0, "retained after storage fault", None)
+                .update_ordinary_draft(
+                    &initial.draft_id,
+                    0,
+                    "retained after storage fault",
+                    None,
+                    None,
+                    None,
+                )
                 .expect("persist");
             spool
                 .connection
@@ -1572,11 +1787,11 @@ mod tests {
         let (_directory, path, mut spool) = fixture();
         let initial = spool.load_ordinary_draft().expect("initialize");
         spool
-            .update_ordinary_draft(&initial.draft_id, 0, "revision one", None)
+            .update_ordinary_draft(&initial.draft_id, 0, "revision one", None, None, None)
             .expect("first save");
         let mut other = Spool::open(&path, provider()).expect("second isolated connection");
         let newer = other
-            .update_ordinary_draft(&initial.draft_id, 1, "revision two", None)
+            .update_ordinary_draft(&initial.draft_id, 1, "revision two", None, None, None)
             .expect("newer autosave");
         assert!(matches!(
             spool.commit_ordinary_draft(&initial.draft_id, 1),
@@ -1592,7 +1807,7 @@ mod tests {
             let (_directory, _path, mut spool) = fixture();
             let initial = spool.load_ordinary_draft().expect("initialize");
             spool
-                .update_ordinary_draft(&initial.draft_id, 0, "submitted once", None)
+                .update_ordinary_draft(&initial.draft_id, 0, "submitted once", None, None, None)
                 .expect("persist");
             let committed = spool
                 .commit_ordinary_draft(&initial.draft_id, 1)
@@ -1642,5 +1857,154 @@ mod tests {
             )
             .expect("table state");
         assert!(!exists);
+    }
+
+    #[test]
+    fn draft_title_and_destination_survive_restart_selection_and_commit() {
+        let (_directory, path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("initialize");
+        assert_eq!(initial.title, None);
+        assert_eq!(initial.destination, None);
+        let updated = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                "Synthetic body",
+                None,
+                Some("Reading notes".into()),
+                Some(CaptureDestinationKind::Task),
+            )
+            .expect("store metadata");
+        assert_eq!(updated.title.as_deref(), Some("Reading notes"));
+        assert_eq!(updated.destination, Some(CaptureDestinationKind::Task));
+        drop(spool);
+        let mut reopened = Spool::open(&path, provider()).expect("reopen");
+        assert_eq!(reopened.load_ordinary_draft().expect("read"), updated);
+        let staged = reopened
+            .stage_selection_in_ordinary_draft(
+                &updated.draft_id,
+                updated.revision,
+                "Selected passage",
+                Some(selection_source()),
+            )
+            .expect("selection keeps draft metadata");
+        assert_eq!(staged.title.as_deref(), Some("Reading notes"));
+        assert_eq!(staged.destination, Some(CaptureDestinationKind::Task));
+        let committed = reopened
+            .commit_ordinary_draft(&staged.draft_id, staged.revision)
+            .expect("commit keeps metadata");
+        assert_eq!(committed.draft.title, None);
+        assert_eq!(committed.draft.destination, None);
+        let capture = reopened.get_capture(&staged.draft_id).expect("capture");
+        assert_eq!(capture.title.as_deref(), Some("Reading notes"));
+        assert_eq!(capture.destination, Some(CaptureDestinationKind::Task));
+    }
+
+    #[test]
+    fn draft_refuses_an_overlong_or_invalid_title_without_cutting_or_writing() {
+        let (_directory, _path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("initialize");
+        let before = draft_storage(&spool);
+        for invalid in [
+            "".to_owned(),
+            "line\nbreak".to_owned(),
+            "control\u{0007}char".to_owned(),
+            "x".repeat(crate::capture::MAX_CAPTURE_TITLE_CHARS + 1),
+        ] {
+            assert_eq!(
+                spool.update_ordinary_draft(
+                    &initial.draft_id,
+                    0,
+                    "Body",
+                    None,
+                    Some(invalid),
+                    None
+                ),
+                Err(CaptureError::InvalidCaptureTitle)
+            );
+            assert_eq!(draft_storage(&spool), before);
+        }
+        let longest = "é".repeat(crate::capture::MAX_CAPTURE_TITLE_CHARS);
+        let accepted = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                "Body",
+                None,
+                Some(longest.clone()),
+                None,
+            )
+            .expect("255 characters are accepted by character count");
+        assert_eq!(accepted.title.as_deref(), Some(longest.as_str()));
+        assert_eq!(capture_count(&spool), 0);
+    }
+
+    #[test]
+    fn title_alone_does_not_make_an_unsaved_text_draft_savable() {
+        let (_directory, _path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("initialize");
+        let titled = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                "",
+                None,
+                Some("Only a title".into()),
+                None,
+            )
+            .expect("title can be staged");
+        assert!(matches!(
+            spool.commit_ordinary_draft(&titled.draft_id, titled.revision),
+            Err(CaptureError::EmptyCapture)
+        ));
+        assert_eq!(spool.load_ordinary_draft().expect("retained"), titled);
+        assert_eq!(capture_count(&spool), 0);
+    }
+
+    #[test]
+    fn draft_title_destination_and_client_name_never_enter_database_or_wal() {
+        let (_directory, path, mut spool) = fixture();
+        spool
+            .set_client_name(Some("Synthetic-laptop-61".into()))
+            .expect("client name");
+        let initial = spool.load_ordinary_draft().expect("initialize");
+        let title = "Synthetic-draft-title-61";
+        let updated = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                "Synthetic-draft-body-61",
+                None,
+                Some(title.into()),
+                Some(CaptureDestinationKind::Task),
+            )
+            .expect("store draft");
+        for suffix in ["", "-wal"] {
+            let bytes = fs::read(PathBuf::from(format!("{}{suffix}", path.display())))
+                .expect("SQLite bytes");
+            for needle in [title, "Synthetic-draft-body-61", "Synthetic-laptop-61"] {
+                assert!(
+                    !bytes
+                        .windows(needle.len())
+                        .any(|window| window == needle.as_bytes())
+                );
+            }
+        }
+        spool
+            .commit_ordinary_draft(&updated.draft_id, updated.revision)
+            .expect("commit");
+        for suffix in ["", "-wal"] {
+            let candidate = PathBuf::from(format!("{}{suffix}", path.display()));
+            if let Ok(bytes) = fs::read(&candidate) {
+                for needle in [title, "Synthetic-laptop-61"] {
+                    assert!(
+                        !bytes
+                            .windows(needle.len())
+                            .any(|window| window == needle.as_bytes()),
+                        "plaintext {needle} persisted"
+                    );
+                }
+            }
+        }
     }
 }

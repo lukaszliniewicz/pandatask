@@ -31,7 +31,7 @@
   let menuTrigger = $state<HTMLButtonElement>();
 
   // Which window the pointer came from is remembered on entry and dropped when
-  // it leaves, except while a click on the pencil is using it.
+  // it leaves, except while a click on the pencil or the task button is using it.
   let pressed = false;
   let leavePending = false;
   let claimed = false;
@@ -109,10 +109,10 @@
     window.setTimeout(() => { if (leavePending && !claimed) forget(); }, 0);
   }
 
-  function write() {
+  function compose(action: 'write' | 'task') {
     claimed = true;
     leavePending = false;
-    void send('write');
+    void send(action);
   }
 
   // The choices take the toolbar's own row. The window keeps its size, so it
@@ -187,8 +187,11 @@
       {/if}
     </div>
     <div class="toolbar-actions" role="group" aria-label="Capture actions" inert={status.selecting}>
-      <button class="toolbar-button" type="button" onclick={write} disabled={writeBlocked} aria-label="Open quick capture" title="Add selected text to a note, or write a quick note" aria-busy={status.selecting}>
+      <button class="toolbar-button" type="button" onclick={() => compose('write')} disabled={writeBlocked} aria-label="Open quick capture" title="Add selected text to a note, or write a quick note" aria-busy={status.selecting}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" /></svg>
+      </button>
+      <button class="toolbar-button" type="button" onclick={() => compose('task')} disabled={writeBlocked} aria-label="Add a task" title="Add selected text to a task, or write a new task for your Inbox">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11v8H5V4h10M9 11l3 3 8-9" /></svg>
       </button>
       {#if idle}
         <button

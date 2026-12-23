@@ -37,6 +37,12 @@ const RELATED_CAPTURE_ENVELOPE_VERSION: u8 = 3;
 /// rather than pretending every text capture originated in a browser. The
 /// outer frame remains stable, so older records retain their exact meaning.
 const SOURCE_OBSERVATION_ENVELOPE_VERSION: u8 = 4;
+/// Version five adds optional title, task destination and computer name fields.
+/// It is used only when at least one is present, so older envelopes keep their
+/// exact bytes and interpretation.
+const CAPTURE_METADATA_ENVELOPE_VERSION: u8 = 5;
+pub const MAX_CAPTURE_TITLE_CHARS: usize = 255;
+pub const MAX_CLIENT_NAME_CHARS: usize = 64;
 pub const MAX_CAPTURE_ATTACHMENTS: usize = 20;
 pub const MAX_ATTACHMENT_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -506,6 +512,12 @@ struct CaptureEnvelope {
     version: u8,
     kind: CaptureEnvelopeKind,
     text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    destination: Option<CaptureDestinationKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     browser_selection: Option<BrowserSelectionSource>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -595,6 +607,20 @@ pub struct DecodedAttachmentCapture {
     pub attachments: Vec<AttachmentDescriptor>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureDestinationKind {
+    Task,
+}
+
+impl CaptureDestinationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Task => "task",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureReceipt {
@@ -609,6 +635,12 @@ pub struct DecryptedCapture {
     #[serde(flatten)]
     pub receipt: CaptureReceipt,
     pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination: Option<CaptureDestinationKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser_selection: Option<BrowserSelectionCapture>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -635,6 +667,59 @@ pub fn validate_capture_text(text: &str) -> Result<()> {
     }
     if text.len() > MAX_CAPTURE_BYTES {
         return Err(CaptureError::CaptureTooLarge);
+    }
+    Ok(())
+}
+
+fn valid_capture_label(value: &str, max_chars: usize) -> bool {
+    !value.trim().is_empty()
+        && value.chars().count() <= max_chars
+        && !value
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '\u{2028}' | '\u{2029}'))
+}
+
+pub fn validate_capture_title(title: &str) -> Result<()> {
+    if !valid_capture_label(title, MAX_CAPTURE_TITLE_CHARS) {
+        return Err(CaptureError::InvalidCaptureTitle);
+    }
+    Ok(())
+}
+
+pub fn validate_client_name(client_name: &str) -> Result<()> {
+    if !valid_capture_label(client_name, MAX_CLIENT_NAME_CHARS) {
+        return Err(CaptureError::InvalidClientName);
+    }
+    Ok(())
+}
+
+fn validate_capture_metadata(
+    kind: CaptureEnvelopeKind,
+    text: &str,
+    annotation: bool,
+    title: Option<&str>,
+    destination: Option<CaptureDestinationKind>,
+    client_name: Option<&str>,
+) -> Result<()> {
+    if annotation && (title.is_some() || destination.is_some() || client_name.is_some()) {
+        return Err(CaptureError::UnreadableCapture);
+    }
+    if let Some(title) = title {
+        validate_capture_title(title)?;
+    }
+    if let Some(client_name) = client_name {
+        validate_client_name(client_name)?;
+    }
+    if destination.is_some() {
+        if matches!(
+            kind,
+            CaptureEnvelopeKind::Voice | CaptureEnvelopeKind::Mixed
+        ) {
+            return Err(CaptureError::UnreadableCapture);
+        }
+        if title.is_none() && text.trim().is_empty() {
+            return Err(CaptureError::TaskNameRequired);
+        }
     }
     Ok(())
 }
@@ -864,6 +949,9 @@ pub fn encode_text_capture(text: &str) -> Result<Vec<u8>> {
         version: CAPTURE_ENVELOPE_VERSION,
         kind: CaptureEnvelopeKind::Text,
         text: text.to_owned(),
+        title: None,
+        destination: None,
+        client_name: None,
         browser_selection: None,
         source_observation: None,
         attachments: Vec::new(),
@@ -880,6 +968,9 @@ pub(crate) fn encode_legacy_recovery_text_capture(text: &str) -> Result<Vec<u8>>
         version: CAPTURE_ENVELOPE_VERSION,
         kind: CaptureEnvelopeKind::Text,
         text: text.to_owned(),
+        title: None,
+        destination: None,
+        client_name: None,
         browser_selection: None,
         source_observation: None,
         attachments: Vec::new(),
@@ -892,6 +983,9 @@ pub fn encode_browser_selection_capture(capture: &BrowserSelectionCapture) -> Re
         version: CAPTURE_ENVELOPE_VERSION,
         kind: CaptureEnvelopeKind::BrowserSelection,
         text: capture.selection_text.clone(),
+        title: None,
+        destination: None,
+        client_name: None,
         browser_selection: Some(capture.into()),
         source_observation: None,
         attachments: Vec::new(),
@@ -908,6 +1002,9 @@ pub fn encode_source_observation_capture(
         version: SOURCE_OBSERVATION_ENVELOPE_VERSION,
         kind: CaptureEnvelopeKind::Text,
         text: text.to_owned(),
+        title: None,
+        destination: None,
+        client_name: None,
         browser_selection: None,
         source_observation: Some(source_observation),
         attachments: Vec::new(),
@@ -977,6 +1074,9 @@ pub fn encode_draft_screenshot_capture(
         },
         kind: CaptureEnvelopeKind::Screenshot,
         text: text.to_owned(),
+        title: None,
+        destination: None,
+        client_name: None,
         browser_selection: None,
         source_observation: source,
         attachments: vec![descriptor],
@@ -994,6 +1094,9 @@ pub(crate) fn encode_text_annotation_capture(
         version: RELATED_CAPTURE_ENVELOPE_VERSION,
         kind: CaptureEnvelopeKind::Text,
         text: text.to_owned(),
+        title: None,
+        destination: None,
+        client_name: None,
         browser_selection: None,
         source_observation: None,
         attachments: Vec::new(),
@@ -1061,6 +1164,9 @@ fn encode_capture_with_attachments(
         },
         kind,
         text: text.to_owned(),
+        title: None,
+        destination: None,
+        client_name: None,
         browser_selection: None,
         source_observation: None,
         attachments,
@@ -1090,15 +1196,6 @@ pub fn decode_capture_payload(
     }
     let envelope: CaptureEnvelope =
         serde_json::from_slice(json).map_err(|_| CaptureError::UnreadableCapture)?;
-    if !matches!(
-        envelope.version,
-        CAPTURE_ENVELOPE_VERSION
-            | ATTACHMENT_ENVELOPE_VERSION
-            | RELATED_CAPTURE_ENVELOPE_VERSION
-            | SOURCE_OBSERVATION_ENVELOPE_VERSION
-    ) {
-        return Err(CaptureError::UnreadableCapture);
-    }
     let decoded = decode_envelope(envelope)?;
     Ok((decoded.text, decoded.browser_selection))
 }
@@ -1113,6 +1210,10 @@ pub(crate) fn decode_capture_payload_details(
             .map_err(|_| CaptureError::UnreadableCapture)?;
         return Ok(DecodedCapturePayload {
             text,
+            title: None,
+            destination: None,
+            client_name: None,
+            envelope_version: 0,
             browser_selection: None,
             source_observation: None,
             attachment_capture: None,
@@ -1136,6 +1237,10 @@ pub(crate) fn decode_capture_payload_details(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DecodedCapturePayload {
     pub text: String,
+    pub title: Option<String>,
+    pub destination: Option<CaptureDestinationKind>,
+    pub client_name: Option<String>,
+    pub envelope_version: u8,
     pub browser_selection: Option<BrowserSelectionCapture>,
     pub source_observation: Option<SourceObservationCapture>,
     pub attachment_capture: Option<DecodedAttachmentCapture>,
@@ -1143,30 +1248,65 @@ pub(crate) struct DecodedCapturePayload {
 }
 
 fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
-    match (
-        envelope.version,
+    if !(CAPTURE_ENVELOPE_VERSION..=CAPTURE_METADATA_ENVELOPE_VERSION).contains(&envelope.version) {
+        return Err(CaptureError::UnreadableCapture);
+    }
+    let has_metadata = envelope.title.is_some()
+        || envelope.destination.is_some()
+        || envelope.client_name.is_some();
+    if envelope.version < CAPTURE_METADATA_ENVELOPE_VERSION && has_metadata {
+        return Err(CaptureError::UnreadableCapture);
+    }
+    if envelope.version == CAPTURE_METADATA_ENVELOPE_VERSION && !has_metadata {
+        return Err(CaptureError::UnreadableCapture);
+    }
+    let annotation = envelope.parent_relation.is_some();
+    validate_capture_metadata(
+        envelope.kind,
+        &envelope.text,
+        annotation,
+        envelope.title.as_deref(),
+        envelope.destination,
+        envelope.client_name.as_deref(),
+    )?;
+    let version = envelope.version;
+    let metadata = (
+        envelope.title.clone(),
+        envelope.destination,
+        envelope.client_name.clone(),
+    );
+    let decoded = match (
+        version,
         envelope.kind,
         envelope.browser_selection,
         envelope.source_observation,
         envelope.parent_relation,
     ) {
-        (1, CaptureEnvelopeKind::Text, None, None, None) if envelope.attachments.is_empty() => {
+        (1 | 5, CaptureEnvelopeKind::Text, None, None, None) if envelope.attachments.is_empty() => {
             validate_legacy_text(&envelope.text)?;
             Ok(DecodedCapturePayload {
                 text: envelope.text,
+                title: metadata.0,
+                destination: metadata.1,
+                client_name: metadata.2,
+                envelope_version: version,
                 browser_selection: None,
                 source_observation: None,
                 attachment_capture: None,
                 parent_relation: None,
             })
         }
-        (1, CaptureEnvelopeKind::BrowserSelection, Some(source), None, None)
+        (1 | 5, CaptureEnvelopeKind::BrowserSelection, Some(source), None, None)
             if envelope.attachments.is_empty() =>
         {
             let selection = source.with_text(envelope.text.clone());
             validate_browser_selection_capture(&selection)?;
             Ok(DecodedCapturePayload {
                 text: envelope.text,
+                title: metadata.0,
+                destination: metadata.1,
+                client_name: metadata.2,
+                envelope_version: version,
                 browser_selection: Some(selection),
                 source_observation: None,
                 attachment_capture: None,
@@ -1174,7 +1314,7 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             })
         }
         (
-            ATTACHMENT_ENVELOPE_VERSION,
+            ATTACHMENT_ENVELOPE_VERSION | CAPTURE_METADATA_ENVELOPE_VERSION,
             kind @ (CaptureEnvelopeKind::Voice
             | CaptureEnvelopeKind::Screenshot
             | CaptureEnvelopeKind::Mixed),
@@ -1191,6 +1331,10 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             )?;
             Ok(DecodedCapturePayload {
                 text: envelope.text,
+                title: metadata.0,
+                destination: metadata.1,
+                client_name: metadata.2,
+                envelope_version: version,
                 browser_selection: None,
                 source_observation: None,
                 attachment_capture: Some(DecodedAttachmentCapture {
@@ -1211,6 +1355,10 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             validate_capture_text(&envelope.text)?;
             Ok(DecodedCapturePayload {
                 text: envelope.text,
+                title: metadata.0,
+                destination: metadata.1,
+                client_name: metadata.2,
+                envelope_version: version,
                 browser_selection: None,
                 source_observation: None,
                 attachment_capture: None,
@@ -1235,6 +1383,10 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             )?;
             Ok(DecodedCapturePayload {
                 text: envelope.text,
+                title: metadata.0,
+                destination: metadata.1,
+                client_name: metadata.2,
+                envelope_version: version,
                 browser_selection: None,
                 source_observation: None,
                 attachment_capture: Some(DecodedAttachmentCapture {
@@ -1245,7 +1397,7 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             })
         }
         (
-            SOURCE_OBSERVATION_ENVELOPE_VERSION,
+            SOURCE_OBSERVATION_ENVELOPE_VERSION | CAPTURE_METADATA_ENVELOPE_VERSION,
             CaptureEnvelopeKind::Screenshot,
             None,
             Some(source),
@@ -1258,6 +1410,10 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             )?;
             Ok(DecodedCapturePayload {
                 text: envelope.text,
+                title: metadata.0,
+                destination: metadata.1,
+                client_name: metadata.2,
+                envelope_version: version,
                 browser_selection: None,
                 source_observation: Some(source),
                 attachment_capture: Some(DecodedAttachmentCapture {
@@ -1268,7 +1424,7 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             })
         }
         (
-            SOURCE_OBSERVATION_ENVELOPE_VERSION,
+            SOURCE_OBSERVATION_ENVELOPE_VERSION | CAPTURE_METADATA_ENVELOPE_VERSION,
             CaptureEnvelopeKind::Text,
             None,
             Some(source_observation),
@@ -1277,6 +1433,10 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             validate_source_observation_capture(&source_observation, &envelope.text)?;
             Ok(DecodedCapturePayload {
                 text: envelope.text,
+                title: metadata.0,
+                destination: metadata.1,
+                client_name: metadata.2,
+                envelope_version: version,
                 browser_selection: None,
                 source_observation: Some(source_observation),
                 attachment_capture: None,
@@ -1284,7 +1444,76 @@ fn decode_envelope(envelope: CaptureEnvelope) -> Result<DecodedCapturePayload> {
             })
         }
         _ => Err(CaptureError::UnreadableCapture),
+    }?;
+    Ok(decoded)
+}
+
+pub(crate) fn capture_envelopes_match_ignoring_metadata(left: &[u8], right: &[u8]) -> Result<bool> {
+    fn parse(payload: &[u8]) -> Result<CaptureEnvelope> {
+        let Some((&frame_version, json)) = payload
+            .strip_prefix(CAPTURE_ENVELOPE_MAGIC)
+            .and_then(|tail| tail.split_first())
+        else {
+            return Err(CaptureError::UnreadableCapture);
+        };
+        if frame_version != CAPTURE_ENVELOPE_VERSION {
+            return Err(CaptureError::UnreadableCapture);
+        }
+        let envelope: CaptureEnvelope =
+            serde_json::from_slice(json).map_err(|_| CaptureError::UnreadableCapture)?;
+        let _ = decode_envelope(envelope.clone())?;
+        Ok(envelope)
     }
+    let left = parse(left)?;
+    let right = parse(right)?;
+    Ok(left.kind == right.kind
+        && left.text == right.text
+        && left.browser_selection == right.browser_selection
+        && left.source_observation == right.source_observation
+        && left.attachments == right.attachments
+        && left.parent_relation == right.parent_relation)
+}
+
+/// Adds optional metadata to an already validated encrypted envelope and returns
+/// version five bytes. When there is nothing to add the original bytes are
+/// returned unchanged. Existing fields are preserved unless overridden.
+pub fn add_capture_metadata(
+    payload: &[u8],
+    title: Option<&str>,
+    destination: Option<CaptureDestinationKind>,
+    client_name: Option<&str>,
+) -> Result<Vec<u8>> {
+    let Some((&frame_version, json)) = payload
+        .strip_prefix(CAPTURE_ENVELOPE_MAGIC)
+        .and_then(|tail| tail.split_first())
+    else {
+        return Err(CaptureError::UnreadableCapture);
+    };
+    if frame_version != CAPTURE_ENVELOPE_VERSION {
+        return Err(CaptureError::UnreadableCapture);
+    }
+    let mut envelope: CaptureEnvelope =
+        serde_json::from_slice(json).map_err(|_| CaptureError::UnreadableCapture)?;
+    let decoded = decode_envelope(envelope.clone())?;
+    if title.is_none() && destination.is_none() && client_name.is_none() {
+        return Ok(payload.to_vec());
+    }
+    let title = title.map(str::to_owned).or(decoded.title);
+    let destination = destination.or(decoded.destination);
+    let client_name = client_name.map(str::to_owned).or(decoded.client_name);
+    validate_capture_metadata(
+        envelope.kind,
+        &envelope.text,
+        envelope.parent_relation.is_some(),
+        title.as_deref(),
+        destination,
+        client_name.as_deref(),
+    )?;
+    envelope.version = CAPTURE_METADATA_ENVELOPE_VERSION;
+    envelope.title = title;
+    envelope.destination = destination;
+    envelope.client_name = client_name;
+    encode_envelope(envelope)
 }
 
 pub(crate) fn validate_capture_relation_reference(
@@ -1971,5 +2200,255 @@ mod tests {
             Err(CaptureError::InvalidReceiptLimit)
         );
         assert!(validate_receipt_limit(5).is_ok());
+    }
+
+    fn screenshot_descriptor() -> AttachmentDescriptor {
+        AttachmentDescriptor {
+            attachment_id: "0199a000-0000-7000-8000-000000000077".to_owned(),
+            role: AttachmentRole::Screenshot,
+            media_type: "image/png".to_owned(),
+            expected_size: 12,
+            sha256: "a".repeat(64),
+            filename: Some("synthetic.png".to_owned()),
+            dimensions: Some(AttachmentDimensions {
+                width: 4,
+                height: 3,
+            }),
+            duration_ms: None,
+        }
+    }
+
+    fn audio_descriptor() -> AttachmentDescriptor {
+        AttachmentDescriptor {
+            attachment_id: "0199a000-0000-7000-8000-000000000078".to_owned(),
+            role: AttachmentRole::Audio,
+            media_type: "audio/wav".to_owned(),
+            expected_size: 44,
+            sha256: "b".repeat(64),
+            filename: None,
+            dimensions: None,
+            duration_ms: Some(1000),
+        }
+    }
+
+    #[test]
+    fn envelope_five_round_trips_optional_metadata_and_old_versions_stay_exact() {
+        let base = encode_text_capture("Synthetic body").expect("legacy envelope");
+        let original: serde_json::Value =
+            serde_json::from_slice(&base[CAPTURE_ENVELOPE_MAGIC.len() + 1..]).unwrap();
+        assert_eq!(original["version"], CAPTURE_ENVELOPE_VERSION);
+        assert_eq!(add_capture_metadata(&base, None, None, None).unwrap(), base);
+
+        let titled = add_capture_metadata(&base, Some("Reading notes"), None, None).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_slice(&titled[CAPTURE_ENVELOPE_MAGIC.len() + 1..]).unwrap();
+        assert_eq!(value["version"], CAPTURE_METADATA_ENVELOPE_VERSION);
+        assert_eq!(value["title"], "Reading notes");
+        assert!(value.get("destination").is_none());
+        assert!(value.get("clientName").is_none());
+        let decoded = decode_capture_payload_details(PayloadFormat::EnvelopeV1, &titled).unwrap();
+        assert_eq!(decoded.title.as_deref(), Some("Reading notes"));
+        assert_eq!(decoded.destination, None);
+        assert_eq!(decoded.client_name, None);
+        assert_eq!(decoded.envelope_version, CAPTURE_METADATA_ENVELOPE_VERSION);
+
+        let task = add_capture_metadata(
+            &titled,
+            None,
+            Some(CaptureDestinationKind::Task),
+            Some("Synthetic laptop"),
+        )
+        .unwrap();
+        let decoded = decode_capture_payload_details(PayloadFormat::EnvelopeV1, &task).unwrap();
+        assert_eq!(decoded.title.as_deref(), Some("Reading notes"));
+        assert_eq!(decoded.destination, Some(CaptureDestinationKind::Task));
+        assert_eq!(decoded.client_name.as_deref(), Some("Synthetic laptop"));
+        assert_eq!(
+            decode_capture_payload(PayloadFormat::EnvelopeV1, &task)
+                .unwrap()
+                .0,
+            "Synthetic body"
+        );
+
+        let only_name = add_capture_metadata(&base, None, None, Some("Synthetic laptop")).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_slice(&only_name[CAPTURE_ENVELOPE_MAGIC.len() + 1..]).unwrap();
+        assert_eq!(value["clientName"], "Synthetic laptop");
+        assert!(value.get("title").is_none());
+        assert!(value.get("destination").is_none());
+
+        // Each legacy encoder still produces its original low version.
+        assert_eq!(original["version"], 1);
+        let browser = browser_capture();
+        let encoded = encode_browser_selection_capture(&browser).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_slice(&encoded[CAPTURE_ENVELOPE_MAGIC.len() + 1..]).unwrap();
+        assert_eq!(value["version"], 1);
+        let screenshot = encode_draft_screenshot_capture(
+            Some("Synthetic body"),
+            screenshot_descriptor(),
+            Some(SourceObservationCapture::desktop_accessibility_selection(
+                SourceCaptureAction::Save,
+                1,
+                None,
+                None,
+            )),
+        )
+        .unwrap();
+        let value: serde_json::Value =
+            serde_json::from_slice(&screenshot[CAPTURE_ENVELOPE_MAGIC.len() + 1..]).unwrap();
+        assert_eq!(value["version"], SOURCE_OBSERVATION_ENVELOPE_VERSION);
+        for field in ["title", "destination", "clientName"] {
+            assert!(value.get(field).is_none());
+        }
+    }
+
+    #[test]
+    fn envelope_five_validates_labels_kinds_and_annotation_exclusion() {
+        let base = encode_text_capture("Synthetic body").unwrap();
+        for invalid in [
+            "".to_owned(),
+            " \n\t ".to_owned(),
+            "line\nbreak".to_owned(),
+            "with\u{0001}control".to_owned(),
+            "separator\u{2028}line".to_owned(),
+            "x".repeat(MAX_CAPTURE_TITLE_CHARS + 1),
+        ] {
+            assert_eq!(
+                add_capture_metadata(&base, Some(invalid.as_str()), None, None),
+                Err(CaptureError::InvalidCaptureTitle)
+            );
+        }
+        for invalid in [
+            "".to_owned(),
+            " ".to_owned(),
+            "line\rbreak".to_owned(),
+            "name\0hidden".to_owned(),
+            "n".repeat(MAX_CLIENT_NAME_CHARS + 1),
+        ] {
+            assert_eq!(
+                add_capture_metadata(&base, None, None, Some(invalid.as_str())),
+                Err(CaptureError::InvalidClientName)
+            );
+        }
+        let longest_title = "é".repeat(MAX_CAPTURE_TITLE_CHARS);
+        assert!(longest_title.len() > MAX_CAPTURE_TITLE_CHARS);
+        assert!(
+            add_capture_metadata(&base, Some(longest_title.as_str()), None, None).is_ok(),
+            "limits count characters, not UTF-8 bytes"
+        );
+        assert!(
+            add_capture_metadata(
+                &base,
+                None,
+                None,
+                Some("é".repeat(MAX_CLIENT_NAME_CHARS).as_str())
+            )
+            .is_ok()
+        );
+
+        let relation = CaptureRelationReference {
+            relation_id: "0199a000-0000-7000-8000-000000000081".to_owned(),
+            parent_capture_id: "0199a000-0000-7000-8000-000000000082".to_owned(),
+            kind: CaptureRelationKind::Annotation,
+        };
+        let annotation = encode_text_annotation_capture("Synthetic annotation", relation).unwrap();
+        for (title, destination, client_name) in [
+            (Some("Title"), None, None),
+            (None, Some(CaptureDestinationKind::Task), None),
+            (None, None, Some("Synthetic laptop")),
+        ] {
+            assert_eq!(
+                add_capture_metadata(&annotation, title, destination, client_name),
+                Err(CaptureError::UnreadableCapture)
+            );
+        }
+        assert_eq!(
+            add_capture_metadata(&annotation, None, None, None).unwrap(),
+            annotation
+        );
+
+        let audio =
+            encode_attachment_capture(CaptureEnvelopeKind::Voice, None, vec![audio_descriptor()])
+                .unwrap();
+        assert_eq!(
+            add_capture_metadata(
+                &audio,
+                Some("Synthetic audio"),
+                Some(CaptureDestinationKind::Task),
+                None
+            ),
+            Err(CaptureError::UnreadableCapture)
+        );
+        let titled_audio =
+            add_capture_metadata(&audio, Some("Synthetic audio"), None, None).unwrap();
+        assert!(decode_capture_payload_details(PayloadFormat::EnvelopeV1, &titled_audio).is_ok());
+
+        let screenshot =
+            encode_draft_screenshot_capture(None, screenshot_descriptor(), None).unwrap();
+        assert_eq!(
+            add_capture_metadata(&screenshot, None, Some(CaptureDestinationKind::Task), None),
+            Err(CaptureError::TaskNameRequired)
+        );
+        assert_eq!(
+            add_capture_metadata(
+                &screenshot,
+                Some("  "),
+                Some(CaptureDestinationKind::Task),
+                None
+            ),
+            Err(CaptureError::InvalidCaptureTitle)
+        );
+        let task = add_capture_metadata(
+            &screenshot,
+            Some("Synthetic screenshot task"),
+            Some(CaptureDestinationKind::Task),
+            None,
+        )
+        .unwrap();
+        let decoded = decode_capture_payload_details(PayloadFormat::EnvelopeV1, &task).unwrap();
+        assert_eq!(decoded.destination, Some(CaptureDestinationKind::Task));
+        assert_eq!(decoded.title.as_deref(), Some("Synthetic screenshot task"));
+    }
+
+    #[test]
+    fn envelope_decode_refuses_metadata_in_versions_one_to_four() {
+        let base = encode_text_capture("Synthetic body").unwrap();
+        let json = std::str::from_utf8(&base[CAPTURE_ENVELOPE_MAGIC.len() + 1..]).unwrap();
+        for version in 1..=4 {
+            let mut value: serde_json::Value = serde_json::from_str(json).unwrap();
+            value["version"] = version.into();
+            value["title"] = "Injected".into();
+            let mut payload = base[..CAPTURE_ENVELOPE_MAGIC.len() + 1].to_vec();
+            payload.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+            assert_eq!(
+                decode_capture_payload_details(PayloadFormat::EnvelopeV1, &payload),
+                Err(CaptureError::UnreadableCapture)
+            );
+            let mut value: serde_json::Value = serde_json::from_str(json).unwrap();
+            value["version"] = version.into();
+            value["clientName"] = "Injected".into();
+            let mut payload = base[..CAPTURE_ENVELOPE_MAGIC.len() + 1].to_vec();
+            payload.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+            assert_eq!(
+                decode_capture_payload(PayloadFormat::EnvelopeV1, &payload),
+                Err(CaptureError::UnreadableCapture)
+            );
+        }
+        let mut value: serde_json::Value = serde_json::from_str(json).unwrap();
+        value["version"] = CAPTURE_METADATA_ENVELOPE_VERSION.into();
+        let mut payload = base[..CAPTURE_ENVELOPE_MAGIC.len() + 1].to_vec();
+        payload.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+        assert_eq!(
+            decode_capture_payload_details(PayloadFormat::EnvelopeV1, &payload),
+            Err(CaptureError::UnreadableCapture)
+        );
+        value["title"] = "line\nbreak".into();
+        let mut payload = base[..CAPTURE_ENVELOPE_MAGIC.len() + 1].to_vec();
+        payload.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+        assert_eq!(
+            decode_capture_payload_details(PayloadFormat::EnvelopeV1, &payload),
+            Err(CaptureError::InvalidCaptureTitle)
+        );
     }
 }

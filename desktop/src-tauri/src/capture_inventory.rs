@@ -34,13 +34,14 @@ impl<K: KeyProvider> Spool<K> {
     pub fn destination_for_capture(&self, capture_id: &str) -> Result<CaptureDestination> {
         validate_capture_id(capture_id)?;
         self.connection.query_row(
-            "SELECT d.capture_id,d.profile_id,d.state,d.error_code,d.note_id,d.note_version,d.request_digest,d.next_retry_at_ms
+            "SELECT d.capture_id,d.profile_id,d.state,d.error_code,d.note_id,d.note_version,d.task_id,d.request_digest,d.next_retry_at_ms
              FROM capture_destinations d JOIN captures c USING(capture_id)
              WHERE c.capture_id=?1 AND c.device_id=?2 AND c.deleted_at_ms IS NULL",
             params![capture_id,self.device_id], |row| Ok(CaptureDestination {
                 capture_id: row.get(0)?, profile_id: row.get(1)?, state: row.get(2)?,
                 error_code: row.get(3)?, note_id: row.get::<_, Option<String>>(4)?.and_then(|value| value.parse().ok()), note_version: row.get::<_, Option<String>>(5)?.and_then(|value| value.parse().ok()),
-                request_digest: row.get(6)?, next_retry_at_ms: row.get(7)?,
+                task_id: row.get::<_, Option<String>>(6)?.filter(|value| !value.is_empty()).and_then(|value| value.parse().ok()),
+                request_digest: row.get(7)?, next_retry_at_ms: row.get(8)?,
             }),
         ).map_err(|_| CaptureError::CaptureNotFound)
     }
@@ -165,7 +166,7 @@ impl<K: KeyProvider> Spool<K> {
 
     pub fn remove_accepted_local_capture(&mut self, capture_id: &str) -> Result<DeleteReceipt> {
         let accepted: bool = self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM capture_destinations WHERE capture_id=?1 AND state='accepted' AND request_digest IS NOT NULL AND note_id IS NOT NULL AND note_version IS NOT NULL)",
+            "SELECT EXISTS(SELECT 1 FROM capture_destinations WHERE capture_id=?1 AND state='accepted' AND request_digest IS NOT NULL AND ((note_id IS NOT NULL AND note_version IS NOT NULL) OR task_id IS NOT NULL))",
             [capture_id], |row| row.get(0),
         ).map_err(|_| CaptureError::StorageUnavailable)?;
         if !accepted {

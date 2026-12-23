@@ -20,6 +20,8 @@ export interface DeliveryStatus {
   unsupportedCount: number;
 }
 
+export type CaptureDestinationKind = 'task';
+
 export interface CaptureDestination {
   captureId: string;
   profileId: string | null;
@@ -27,6 +29,7 @@ export interface CaptureDestination {
   errorCode: string | null;
   noteId: number | null;
   noteVersion: number | null;
+  taskId: number | null;
   requestDigest: string | null;
   nextRetryAtMs: number | null;
 }
@@ -58,6 +61,9 @@ export interface CaptureReceipt {
 
 export interface DecryptedCapture extends CaptureReceipt {
   text: string;
+  title?: string | null;
+  destination?: CaptureDestinationKind | null;
+  clientName?: string | null;
   browserSelection?: BrowserSelectionCapture;
   sourceObservation?: SourceObservationCapture;
   attachmentCapture?: { kind: string; attachments: AttachmentDescriptor[] };
@@ -181,12 +187,14 @@ export interface CapturePreferences {
   rememberExpandedSize: boolean;
   expandedWidth: number;
   expandedHeight: number;
+  clientName?: string;
 }
 
 export interface CapturePreferencesUpdate {
   alwaysOnTop?: boolean;
   startHiddenWhenAutostarted?: boolean;
   rememberExpandedSize?: boolean;
+  clientName?: string;
 }
 
 interface ReleaseOperation {
@@ -230,6 +238,7 @@ export type ScreenshotCaptureResult =
 /** What the toolbar can ask the panel to do. */
 export type ToolbarAction =
   | 'write'
+  | 'task'
   | 'settings'
   | 'problem'
   | 'screenshot'
@@ -274,7 +283,7 @@ export interface CaptureApi {
   attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;
   pasteImageIntoDraft(draftId: string, expectedRevision: number, replace: boolean): Promise<{ status: 'empty' | 'occupied' } | { status: 'attached'; draft: OrdinaryDraft }>;
   removeDraftScreenshot(draftId: string, expectedRevision: number): Promise<OrdinaryDraft>;
-  updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null): Promise<OrdinaryDraft>;
+  updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null, title?: string | null, destination?: CaptureDestinationKind | null): Promise<OrdinaryDraft>;
   commitOrdinaryDraft(draftId: string, expectedRevision: number): Promise<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>;
   getShortcutStatus(): Promise<ShortcutStatus>;
   retryShortcuts(): Promise<void>;
@@ -334,6 +343,8 @@ export interface OrdinaryDraft {
   draftId: string;
   revision: number;
   text: string;
+  title?: string | null;
+  destination?: CaptureDestinationKind | null;
   pasteHint: PasteHint | null;
   selectionSource?: SourceObservationCapture | null;
   screenshot?: { captureId: string; attachment: AttachmentDescriptor } | null;

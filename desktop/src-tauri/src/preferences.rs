@@ -32,6 +32,8 @@ pub struct Preferences {
     pub remember_expanded_size: bool,
     pub expanded_width: f64,
     pub expanded_height: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_name: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -40,6 +42,7 @@ pub struct PreferencesUpdate {
     pub always_on_top: Option<bool>,
     pub start_hidden_when_autostarted: Option<bool>,
     pub remember_expanded_size: Option<bool>,
+    pub client_name: Option<String>,
 }
 
 impl Default for Preferences {
@@ -51,11 +54,29 @@ impl Default for Preferences {
             remember_expanded_size: true,
             expanded_width: 380.0,
             expanded_height: 420.0,
+            client_name: None,
         }
     }
 }
 
+/// The name the system uses for this computer, without its domain. A name every
+/// fresh installation has says nothing and is left out.
+fn computer_name(raw: &str) -> Option<String> {
+    let name = raw.trim().split('.').next().unwrap_or_default();
+    (!name.eq_ignore_ascii_case("localhost") && crate::capture::validate_client_name(name).is_ok())
+        .then(|| name.to_owned())
+}
+
 impl Preferences {
+    /// The name new captures carry: the chosen one, or else the system's.
+    pub fn effective_client_name(&self) -> Option<String> {
+        self.client_name.clone().or_else(|| {
+            std::fs::read_to_string("/proc/sys/kernel/hostname")
+                .ok()
+                .and_then(|name| computer_name(&name))
+        })
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.version != PREFERENCES_VERSION
             || !valid_width(self.expanded_width)
@@ -63,10 +84,14 @@ impl Preferences {
         {
             return Err(CaptureError::StorageUnavailable);
         }
+        if let Some(client_name) = self.client_name.as_deref() {
+            crate::capture::validate_client_name(client_name)
+                .map_err(|_| CaptureError::StorageUnavailable)?;
+        }
         Ok(())
     }
 
-    pub fn apply_update(&mut self, update: PreferencesUpdate) {
+    pub fn apply_update(&mut self, update: PreferencesUpdate) -> Result<()> {
         if let Some(value) = update.always_on_top {
             self.always_on_top = value;
         }
@@ -76,6 +101,15 @@ impl Preferences {
         if let Some(value) = update.remember_expanded_size {
             self.remember_expanded_size = value;
         }
+        if let Some(value) = update.client_name {
+            if value.is_empty() {
+                self.client_name = None;
+            } else {
+                crate::capture::validate_client_name(&value)?;
+                self.client_name = Some(value);
+            }
+        }
+        Ok(())
     }
 
     pub fn set_expanded_size(&mut self, width: f64, height: f64) -> Result<()> {
@@ -122,7 +156,7 @@ impl PreferencesStore {
 
     pub fn update(&mut self, update: PreferencesUpdate) -> Result<Preferences> {
         let mut next = self.preferences.clone();
-        next.apply_update(update);
+        next.apply_update(update)?;
         next.validate()?;
         write_preferences(&self.path, &next)?;
         self.preferences = next.clone();
@@ -373,5 +407,119 @@ mod tests {
         let linked = directory.path().join("linked");
         symlink(&real, &linked).expect("directory symlink");
         assert!(PreferencesStore::open_at(linked.join("preferences.json")).is_err());
+    }
+
+    #[test]
+    fn a_chosen_name_wins_over_the_systems_and_a_generic_one_is_left_out() {
+        assert_eq!(super::computer_name("study\n").as_deref(), Some("study"));
+        assert_eq!(
+            super::computer_name("study.home.arpa").as_deref(),
+            Some("study")
+        );
+        for generic in ["", "\n", "localhost", "Localhost.localdomain\n"] {
+            assert_eq!(super::computer_name(generic), None, "{generic:?}");
+        }
+        let chosen = super::Preferences {
+            client_name: Some("Kitchen laptop".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            chosen.effective_client_name().as_deref(),
+            Some("Kitchen laptop")
+        );
+    }
+
+    #[test]
+    fn client_name_is_optional_bounded_cleared_by_empty_and_persisted() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("preferences.json");
+        let mut store = PreferencesStore::open_at(path.clone()).expect("create preferences");
+        assert_eq!(store.get().client_name, None);
+        let updated = store
+            .update(PreferencesUpdate {
+                client_name: Some("Synthetic laptop".into()),
+                ..Default::default()
+            })
+            .expect("set client name");
+        assert_eq!(updated.client_name.as_deref(), Some("Synthetic laptop"));
+        assert_eq!(
+            PreferencesStore::open_at(path.clone())
+                .expect("reload")
+                .get()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+        for invalid in [
+            "é".repeat(65),
+            String::from("name\0hidden"),
+            String::from("two\nlines"),
+        ] {
+            assert!(matches!(
+                store.update(PreferencesUpdate {
+                    client_name: Some(invalid),
+                    ..Default::default()
+                }),
+                Err(CaptureError::InvalidClientName)
+            ));
+            assert_eq!(store.get().client_name.as_deref(), Some("Synthetic laptop"));
+        }
+        assert_eq!(
+            store
+                .update(PreferencesUpdate {
+                    client_name: Some(String::new()),
+                    ..Default::default()
+                })
+                .expect("clear client name")
+                .client_name,
+            None
+        );
+        let stored = fs::read_to_string(&path).expect("stored preferences");
+        assert!(!stored.contains("clientName"));
+        assert_eq!(
+            PreferencesStore::open_at(path)
+                .expect("reload cleared")
+                .get()
+                .client_name,
+            None
+        );
+    }
+
+    #[test]
+    fn old_preferences_shape_starts_and_a_stored_bad_name_fails_closed() {
+        let defaults = Preferences::default();
+        let json = serde_json::to_value(&defaults).expect("serialize defaults");
+        assert!(json.get("clientName").is_none());
+        assert_eq!(json["version"], 1);
+        let legacy = br#"{"version":1,"alwaysOnTop":true,"startHiddenWhenAutostarted":false,"rememberExpandedSize":true,"expandedWidth":380.0,"expandedHeight":420.0}"#;
+        let parsed: Preferences = serde_json::from_slice(legacy).expect("legacy file reads");
+        assert_eq!(parsed, defaults);
+        // An older 0.2.0 Preferences document denies unknown fields; prove it
+        // refuses a file carrying the new field so rollback behaviour is explicit.
+        #[allow(dead_code)]
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct LegacyPreferences {
+            version: u8,
+            always_on_top: bool,
+            start_hidden_when_autostarted: bool,
+            remember_expanded_size: bool,
+            expanded_width: f64,
+            expanded_height: f64,
+        }
+        let mut with_name = serde_json::to_value(&defaults).unwrap();
+        with_name["clientName"] = "Synthetic laptop".into();
+        assert!(serde_json::from_value::<LegacyPreferences>(with_name).is_err());
+
+        // Only the name differs, so only the name can be what is refused.
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("preferences.json");
+        drop(PreferencesStore::open_at(path.clone()).expect("a private file"));
+        for (name, accepted) in [("Study laptop", true), ("line\nbreak", false)] {
+            let mut document = serde_json::to_value(&defaults).unwrap();
+            document["clientName"] = name.into();
+            fs::write(&path, document.to_string()).expect("write preferences");
+            assert_eq!(PreferencesStore::open_at(path.clone()).is_ok(), accepted);
+        }
     }
 }

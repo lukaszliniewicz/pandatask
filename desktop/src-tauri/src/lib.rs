@@ -139,13 +139,15 @@ pub fn run() {
                 .map_err(|_| "Capture preferences are unavailable or unsafe.")?;
             let app_data_dir = path::capture_app_data_dir()
                 .map_err(|_| "Capture cannot create its protected local storage.")?;
-            let spool = std::sync::Arc::new(std::sync::Mutex::new(
-                Spool::open(
-                    path::capture_spool_path(&app_data_dir),
-                    DesktopKeyProvider::new().map_err(|error| error.to_string())?,
-                )
-                .map_err(|error| error.to_string())?,
-            ));
+            let mut spool = Spool::open(
+                path::capture_spool_path(&app_data_dir),
+                DesktopKeyProvider::new().map_err(|error| error.to_string())?,
+            )
+            .map_err(|error| error.to_string())?;
+            spool
+                .set_client_name(preferences.get().effective_client_name())
+                .map_err(|error| error.to_string())?;
+            let spool = std::sync::Arc::new(std::sync::Mutex::new(spool));
             let audio = AudioRecorder::default();
             {
                 let mut guard = spool

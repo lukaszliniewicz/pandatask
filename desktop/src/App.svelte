@@ -3,7 +3,7 @@
 
   import { tauriCaptureApi } from './lib/capture';
   import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
-  import { ProtectedDraft } from './lib/ordinary-draft';
+  import { ProtectedDraft, sameContent, type DraftEdit } from './lib/ordinary-draft';
   import type {
     AnnotationIntentMode,
     AudioRecordingStatus,
@@ -30,6 +30,8 @@
   let { api = tauriCaptureApi }: { api?: CaptureApi } = $props();
 
   let draft = $state('');
+  let draftTitle = $state('');
+  let draftKind = $state<'note' | 'task'>('note');
   let draftReady = $state(false);
   let draftProtection = $state<'dirty' | 'saving' | 'saved' | 'error'>('saved');
   let draftTimer: number | undefined;
@@ -39,14 +41,10 @@
     loadOrdinaryDraft: () => api.loadOrdinaryDraft(),
     updateOrdinaryDraft: (...args) => api.updateOrdinaryDraft(...args),
     commitOrdinaryDraft: (...args) => api.commitOrdinaryDraft(...args),
-  }, (receipt, submittedText) => {
+  }, (receipt, submitted) => {
     receipts = [receipt, ...receipts.filter((item) => item.captureId !== receipt.captureId)].slice(0, 20);
-    if (!saving && draft === submittedText) {
-      draft = '';
-      draftSelectionSource = null;
-      draftSelectionSourceUnknown = false;
-      draftScreenshot = null;
-      pendingPasteHint = null;
+    if (!saving && sameContent(currentEdit(), submitted)) {
+      clearDraft();
       feedbackKind = 'saved';
       feedback = 'Saved locally; the previous receipt was recovered.';
     }
@@ -58,6 +56,7 @@
   let typingFocusUntil = 0;
   let nativeWindowFocused = false;
   let settingsTab = $state<HTMLButtonElement | undefined>(undefined);
+  let titleInput = $state<HTMLInputElement | undefined>(undefined);
   let feedback = $state('');
   let feedbackKind = $state<'idle' | 'pending' | 'saved' | 'error'>('idle');
   let recoveryExportPassword = $state('');
@@ -160,9 +159,7 @@
       try {
         const restored = await protectedDraft.restore();
         if (disposed) return;
-        draft = restored.text;
-        pendingPasteHint = restored.pasteHint;
-        rememberDraftSource(restored);
+        adoptDraft(restored);
         draftReady = true;
         draftProtection = 'saved';
       } catch {
@@ -293,7 +290,7 @@
     switch (destination(captureId)?.state) {
       case 'queued': return 'Queued for Pandatask';
       case 'uploading': return 'Uploading to Pandatask';
-      case 'accepted': return 'Accepted by Pandatask';
+      case 'accepted': return destination(captureId)?.taskId ? 'In your Pandatask Inbox' : 'Accepted by Pandatask';
       case 'needs_attention': return 'Needs attention';
       default: return 'Protected on this device';
     }
@@ -374,7 +371,7 @@
   async function openNote(captureId: string) {
     recentBusy = true;
     try { await api.openCaptureNote(captureId); }
-    catch { recentFeedback = 'Could not open the verified Note link. Check this account’s connection.'; }
+    catch { recentFeedback = 'Could not open this in Pandatask. Check this account’s connection.'; }
     finally { recentBusy = false; }
   }
 
@@ -421,12 +418,11 @@
   async function flushOrdinaryDraft(): Promise<boolean> {
     if (draftTimer !== undefined) { window.clearTimeout(draftTimer); draftTimer = undefined; }
     if (!draftReady) return false;
-    const snapshot = draft;
-    const hint = pendingPasteHint;
+    const snapshot = currentEdit();
     draftProtection = 'saving';
     try {
-      await protectedDraft.protect(snapshot, hint);
-      if (draft === snapshot) draftProtection = 'saved';
+      await protectedDraft.protect(snapshot);
+      if (sameContent(currentEdit(), snapshot)) draftProtection = 'saved';
       if (feedback === DRAFT_PROTECTION_ERROR) { feedback = ''; feedbackKind = 'idle'; }
       return true;
     } catch {
@@ -597,12 +593,38 @@
     }
   });
 
-  function rememberDraftSource(record: OrdinaryDraft) {
+  function currentEdit(): DraftEdit {
+    return {
+      text: draft,
+      pasteHint: pendingPasteHint,
+      // One line without control characters is what a title may be.
+      title: draftTitle.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim() || null,
+      destination: draftKind === 'task' ? 'task' : null,
+    };
+  }
+
+  /** Show the protected draft as it was stored. */
+  function adoptDraft(record: OrdinaryDraft) {
+    draft = record.text;
+    draftTitle = record.title ?? '';
+    draftKind = record.destination ?? 'note';
+    pendingPasteHint = record.pasteHint;
     if (record.screenshot?.attachment.attachmentId !== draftScreenshot?.attachment.attachmentId) pasteWouldReplace = false;
     draftScreenshot = record.screenshot ?? null;
     const source = record.selectionSource?.source;
     const label = source ? [...new Set([source.application, source.window, source.title].filter(Boolean))].join(' · ') : '';
     draftSelectionSource = source ? { label: label || 'application selection', location: source.url ?? source.fileLocator, unverified: source.confidence === 'low' } : null;
+  }
+
+  function clearDraft() {
+    draft = '';
+    draftTitle = '';
+    draftKind = 'note';
+    pendingPasteHint = null;
+    draftScreenshot = null;
+    pasteWouldReplace = false;
+    draftSelectionSource = null;
+    draftSelectionSourceUnknown = false;
   }
 
   /** A click that reads nothing must not leave the pointed-at window remembered. */
@@ -613,6 +635,7 @@
   async function runToolbarAction(action: ToolbarAction) {
     switch (action) {
       case 'write': return openNoteForReview();
+      case 'task': return openNoteForReview(undefined, 'task');
       case 'settings': return openSettingsFromToolbar();
       case 'problem': await setPanelOpen(true); return;
       case 'screenshot': return takeScreenshot();
@@ -649,13 +672,32 @@
     void api.publishToolbarState(toolbar).catch(() => { publishedToolbar = ''; });
   });
 
-  async function openNoteForReview(requestId?: string) {
+  /** The pencil starts a note and the task button a task. Words already in the
+   * draft stay what they are, unless a task is asked for. */
+  function chooseKind(kind: 'note' | 'task'): boolean {
+    const started = Boolean(draft.trim() || draftTitle.trim() || draftScreenshot);
+    if (kind === draftKind || (kind === 'note' && started)) return false;
+    draftKind = kind;
+    draftProtection = 'dirty';
+    return started;
+  }
+
+  function switchKind(kind: 'note' | 'task') {
+    if (kind === draftKind) return;
+    draftKind = kind;
+    if (feedbackKind === 'error') { feedbackKind = 'idle'; feedback = ''; }
+    scheduleOrdinaryDraft();
+    void focusDraftInput();
+  }
+
+  async function openNoteForReview(requestId?: string, kind: 'note' | 'task' = 'note') {
     if (selectionBusy || saving || movingPanel || screenshotBusy || lifecycleBusy || !draftReady) {
       if (!requestId) forgetSelectionSource();
       return;
     }
     selectionBusy = true;
     let selectionCommandStarted = false;
+    const converted = chooseKind(kind);
     try {
       if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
       const result = await protectedDraft.importSelection((id, revision) => {
@@ -666,20 +708,22 @@
       });
       if (result.status === 'imported') {
         const alreadyPresent = result.draft.text === draft;
-        draft = result.draft.text;
         pendingPasteCandidate = null;
-        pendingPasteHint = result.draft.pasteHint;
+        adoptDraft(result.draft);
         draftProtection = 'saved';
-        rememberDraftSource(result.draft);
         draftSelectionSourceUnknown = result.sourceUnknown;
         feedbackKind = 'idle';
         feedback = alreadyPresent ? 'This selection is already in your draft. Review it, then save.' : result.primary
           ? 'Linux primary selection added. Review it before saving; its source cannot be verified.'
           : 'Selected text added to your draft. Review it, then save.';
-      } else if (result.status !== 'empty') {
+      } else if (result.status === 'empty') {
+        if (converted) {
+          feedbackKind = 'idle';
+          feedback = 'Your draft is a task now. Choose Note to change it back.';
+        }
+      } else {
         feedbackKind = 'idle';
         feedback = {
-          empty: '',
           unavailable: 'Selection isn’t available here. Copy and paste into the editor.',
           oversize: 'Selection is too large. Select a smaller passage or paste it into the editor.',
           secure: 'Capture won’t read protected password text. Your draft is kept.',
@@ -688,7 +732,7 @@
       }
     } catch {
       // Reconcile a possible native commit without overwriting an existing draft.
-      try { const restored = await protectedDraft.reload(); draft = restored.text; pendingPasteHint = restored.pasteHint; rememberDraftSource(restored); } catch { /* Keep the visible draft on read failure. */ }
+      try { adoptDraft(await protectedDraft.reload()); } catch { /* Keep the visible draft on read failure. */ }
       feedbackKind = 'error';
       feedback = 'Couldn’t add selected text safely. Your draft is kept; retry or paste into the editor.';
     } finally {
@@ -699,12 +743,11 @@
   }
 
   function validateDraft() {
-    if (!draft.trim() && !draftScreenshot) {
-      feedbackKind = 'error';
-      feedback = 'Add a thought first.';
-      return false;
-    }
-    return true;
+    if (draft.trim() || draftTitle.trim() || (draftKind === 'note' && draftScreenshot)) return true;
+    feedbackKind = 'error';
+    feedback = draftKind === 'task' ? 'Give the task a name first.' : 'Add a thought first.';
+    if (draftKind === 'task') titleInput?.focus();
+    return false;
   }
 
   async function requestWindowHide() {
@@ -738,6 +781,11 @@
   async function focusDraftInput(requireNativeFocus = false) {
     await tick();
     if (!open || view !== 'write' || (requireNativeFocus && !nativeWindowFocused)) return;
+    // A task starts with its name; anything else goes on where the text ends.
+    if (draftKind === 'task' && !draftTitle.trim() && titleInput && !titleInput.disabled) {
+      titleInput.focus();
+      return;
+    }
     textarea?.focus();
     textarea?.setSelectionRange(draft.length, draft.length);
   }
@@ -944,11 +992,11 @@
   async function save() {
     if (saving || screenshotBusy || !validateDraft()) return;
 
-    const submittedDraft = draft;
+    const submitted = currentEdit();
     // A hint only crosses the native boundary while the exact textarea value
     // produced by that one paste remains untouched. It is deliberately an
     // optional observation, never a prerequisite for a durable text save.
-    const submittedPasteHint = pendingPasteHint?.postPasteDraft === submittedDraft
+    const submittedPasteHint = pendingPasteHint?.postPasteDraft === submitted.text
       ? pendingPasteHint
       : undefined;
     saving = true;
@@ -958,7 +1006,7 @@
     try {
       if (draftTimer !== undefined) window.clearTimeout(draftTimer);
       const image = draftScreenshot?.attachment;
-      const receipt = await protectedDraft.commit(submittedDraft, submittedPasteHint ?? null);
+      const receipt = await protectedDraft.commit({ ...submitted, pasteHint: submittedPasteHint ?? null });
       const refused = image ? noteOversizedScreenshot(receipt.captureId, image.expectedSize, image.dimensions?.width, image.dimensions?.height) : false;
       draftProtection = 'saved';
       draftScreenshot = null;
@@ -968,10 +1016,9 @@
       void refreshDeliveryStatus();
       receipts = [receipt, ...receipts.filter((item) => item.captureId !== receipt.captureId)].slice(0, 20);
       feedbackKind = 'saved';
-      if (draft === submittedDraft) {
-        draft = '';
-        pendingPasteHint = null;
-        feedback = 'Saved';
+      if (sameContent(currentEdit(), submitted)) {
+        clearDraft();
+        feedback = submitted.destination === 'task' ? 'Task saved' : 'Saved';
         // A refused image needs a decision, so the panel stays for it.
         const closed = refused || await setPanelOpen(false, '');
         if (!closed) {
@@ -1095,20 +1142,17 @@
         return attached.status === 'attached' ? attached.draft : null;
       });
       if (result) {
-        draft = result.text;
-        pendingPasteHint = result.pasteHint;
-        rememberDraftSource(result);
+        adoptDraft(result);
         draftProtection = 'saved';
         feedbackKind = 'idle';
-        feedback = remove ? 'Image removed. Your text is kept.' : 'Screenshot attached to this draft. Save note when ready.';
+        feedback = remove ? 'Image removed. Your text is kept.' : 'Screenshot attached to this draft.';
       } else {
         feedbackKind = 'idle';
         feedback = 'Screenshot cancelled. Your draft is kept.';
       }
     } catch {
       try {
-        const restored = await protectedDraft.reload();
-        draft = restored.text; pendingPasteHint = restored.pasteHint; rememberDraftSource(restored);
+        adoptDraft(await protectedDraft.reload());
       } catch { /* Keep the visible composing state if protection cannot be read. */ }
       feedbackKind = 'error';
       feedback = 'Couldn’t finish changing the screenshot. The protected draft is kept; review it and retry.';
@@ -1138,12 +1182,10 @@
         return pasted.status === 'attached' ? pasted.draft : null;
       });
       if (attached) {
-        draft = attached.text;
-        pendingPasteHint = attached.pasteHint;
-        rememberDraftSource(attached);
+        adoptDraft(attached);
         draftProtection = 'saved';
         feedbackKind = 'idle';
-        feedback = 'Image attached to this draft. Save note when ready.';
+        feedback = 'Image attached to this draft.';
       } else if (occupied) pasteWouldReplace = true;
       else if (replace) {
         feedbackKind = 'idle';
@@ -1151,8 +1193,7 @@
       }
     } catch {
       try {
-        const restored = await protectedDraft.reload();
-        draft = restored.text; pendingPasteHint = restored.pasteHint; rememberDraftSource(restored);
+        adoptDraft(await protectedDraft.reload());
       } catch { /* Keep the visible composing state if protection cannot be read. */ }
       feedbackKind = 'error';
       feedback = 'Couldn’t attach the pasted image. Your draft is kept.';
@@ -1307,7 +1348,7 @@
       event.preventDefault();
       void save();
     }
-    if (event.key === 'Escape' && draft.length === 0) {
+    if (event.key === 'Escape' && !draft && !draftTitle) {
       event.preventDefault();
       void setPanelOpen(false);
     }
@@ -1342,6 +1383,25 @@
     // what the browser pastes or whether the user can save the draft.
     if (utf8Bytes(JSON.stringify(hint)) > MAX_PASTE_CONTEXT_BYTES) return;
     pendingPasteCandidate = { pastedFragment, expectedDraft, pasteContext };
+  }
+
+  function handleTitleKeydown(event: KeyboardEvent) {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      // The name can be a whole task. A note's title is only its beginning.
+      if (draftKind === 'task' || draft.trim()) void save();
+      else textarea?.focus();
+    }
+    if (event.key === 'Escape' && !draft && !draftTitle) {
+      event.preventDefault();
+      void setPanelOpen(false);
+    }
+  }
+
+  function handleTitleInput() {
+    if (feedbackKind === 'error') { feedbackKind = 'idle'; feedback = ''; }
+    scheduleOrdinaryDraft();
   }
 
   function handleCompositionStart() {
@@ -1545,7 +1605,7 @@
         if (receipt.complete === false) setRecoveryFeedback('error', `Imported ${receipt.importedCount} captures before storage became unavailable. Re-import the same backup to resume.`);
         else if (receipt.draftConflict) setRecoveryFeedback('saved', `Imported ${receipt.importedCount} captures. Your existing draft was kept; the backup draft remains in the backup.`);
         else if (receipt.draftRestored) {
-          const restored = await protectedDraft.reload(); draft = restored.text; pendingPasteHint = restored.pasteHint;
+          adoptDraft(await protectedDraft.reload());
           draftReady = true;
           setRecoveryFeedback('saved', `Imported ${receipt.importedCount} captures and restored the protected draft.`);
         }
@@ -1644,7 +1704,26 @@
   {/if}
 
   <form class="capture-form" hidden={view !== 'write'} onsubmit={(event) => { event.preventDefault(); void save(); }}>
-    <label class="sr-only" for="capture-text">What do you want to remember?</label>
+    <div class="capture-heading">
+      <div class="capture-kind" role="group" aria-label="What to capture">
+        <button type="button" aria-pressed={draftKind === 'note'} onclick={() => switchKind('note')} disabled={!draftReady || saving || screenshotBusy}>Note</button>
+        <button type="button" aria-pressed={draftKind === 'task'} onclick={() => switchKind('task')} disabled={!draftReady || saving || screenshotBusy} title="Goes to your Inbox in Pandatask">Task</button>
+      </div>
+      <input
+        id="capture-title"
+        type="text"
+        disabled={!draftReady || screenshotBusy}
+        bind:this={titleInput}
+        bind:value={draftTitle}
+        oninput={handleTitleInput}
+        onkeydown={handleTitleKeydown}
+        autocomplete="off"
+        maxlength="255"
+        aria-label={draftKind === 'task' ? 'Task name' : 'Title (optional)'}
+        placeholder={draftKind === 'task' ? 'Task name' : 'Title (optional)'}
+      />
+    </div>
+    <label class="sr-only" for="capture-text">{draftKind === 'task' ? 'Task details' : 'What do you want to remember?'}</label>
     <div class="composer">
       <textarea
         id="capture-text"
@@ -1658,13 +1737,13 @@
         aria-describedby="capture-help capture-status"
         autocomplete="off"
         maxlength="65536"
-        placeholder="Type it before it evaporates…"
+        placeholder={draftKind === 'task' ? 'Details (optional)' : 'Type it before it evaporates…'}
         rows="2"
       ></textarea>
       {#if draftScreenshot}
         <div class="draft-attachment" aria-label="Attached image">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M16 9h.01" /></svg>
-          <span><strong>Image attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this note</small></span>
+          <span><strong>Image attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this {draftKind}</small></span>
           <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove attached image" title="Remove image">×</button>
         </div>
         {#if pasteWouldReplace}
@@ -1680,19 +1759,22 @@
       {/if}
       <div class="composer-actions">
         <div class="composer-tools">
-          <button type="button" class="toolbar-button" onclick={() => void changeDraftScreenshot()} disabled={saving || !draftReady || screenshotBusy || audioBusy || movingPanel || audioStatus.state !== 'idle'} aria-label={draftScreenshot ? 'Replace draft screenshot' : 'Attach screenshot to note'} title={draftScreenshot ? 'Replace attached screenshot' : 'Attach screenshot to this note'}>
+          <button type="button" class="toolbar-button" onclick={() => void changeDraftScreenshot()} disabled={saving || !draftReady || screenshotBusy || audioBusy || movingPanel || audioStatus.state !== 'idle'} aria-label={draftScreenshot ? 'Replace draft screenshot' : `Attach screenshot to ${draftKind}`} title={draftScreenshot ? 'Replace attached screenshot' : `Attach screenshot to this ${draftKind}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3v11H5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
           </button>
+          <!-- A voice note is saved on its own, so a task does not offer one. -->
+          {#if draftKind === 'note' || audioStatus.state !== 'idle'}
           <button type="button" class="toolbar-button" class:toolbar-button--recording={audioStatus.state === 'recording'} onclick={() => void toggleAudio()} disabled={audioBusy || screenshotBusy} aria-label={audioLabel()} aria-pressed={audioStatus.state !== 'idle'} title={audioLabel()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3Zm-6 7a6 6 0 0 0 12 0M12 17v3m-4 0h8" /></svg>
           </button>
+          {/if}
         </div>
       <button class="save-button" type="submit" disabled={saving || screenshotBusy || !draftReady} aria-busy={saving} aria-label="Save capture" title="Save capture">
         {#if saving}
           <span class="saving-dot" aria-hidden="true"></span>
           <span class="sr-only">Saving capture</span>
         {:else}
-          <span>Save note</span>
+          <span>{draftKind === 'task' ? 'Add task' : 'Save note'}</span>
         {/if}
       </button>
       </div>
@@ -1744,6 +1826,8 @@
                 {#if selectedCaptureId === receipt.captureId}
                   <div class="capture-preview">
                     {#if selectedCapture}
+                      {#if selectedCapture.destination === 'task'}<p class="asset-caption">Task for your Inbox</p>{/if}
+                      {#if selectedCapture.title}<p class="capture-title">{selectedCapture.title}</p>{/if}
                       {#if selectedCapture.text}<p class="capture-text">{selectedCapture.text}</p>{/if}
                       {#if selectedCapture.sourceObservation}
                         {@const source = selectedCapture.sourceObservation.source}
@@ -1836,6 +1920,19 @@
               disabled={preferencesBusy}
             />
             <span>Remember panel size</span>
+          </label>
+          <label class="preference-field">
+            <span>Name of this computer</span>
+            <input
+              type="text"
+              value={preferences.clientName ?? ''}
+              onchange={(event) => void updatePreferences({ clientName: event.currentTarget.value.trim() })}
+              disabled={preferencesBusy}
+              autocomplete="off"
+              maxlength="64"
+              placeholder="As the system calls it"
+            />
+            <small>Sent with each new capture, so you can tell your computers apart in Pandatask.</small>
           </label>
         {:else}
           <p class="empty">Settings are unavailable.</p>

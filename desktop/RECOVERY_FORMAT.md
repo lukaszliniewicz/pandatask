@@ -2,9 +2,11 @@
 
 A recovery set is an exclusively created private directory. Its final
 `manifest.pcrs` authenticates the ordered parts. Each part is an unchanged CCRA
-version-one container with the existing version-five logical payload, fresh salt
-and nonce, and the existing Argon2id/NFC/XChaCha20-Poly1305 protection. Legacy
-single-file archives remain readable. Each logical capture fits in one part;
+version-one container with the existing version-five logical payload, or version
+six when a capture or the draft has a title, a task destination or a computer
+name, fresh salt and nonce, and the existing Argon2id/NFC/XChaCha20-Poly1305 protection. Legacy
+single-file archives remain readable. Builds before 0.3.0 refuse a set that
+needs version six, before they write anything. Each logical capture fits in one part;
 current first-release recordings (120 MiB maximum) fit below the legacy 128 MiB
 part ceiling. Unsupported larger logical records fail before publishing a set.
 

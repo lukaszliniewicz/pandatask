@@ -338,7 +338,14 @@ mod tests {
         .expect("spool");
         let draft = spool.load_ordinary_draft().expect("draft");
         let draft = spool
-            .update_ordinary_draft(&draft.draft_id, draft.revision, "My image context", None)
+            .update_ordinary_draft(
+                &draft.draft_id,
+                draft.revision,
+                "My image context",
+                None,
+                None,
+                None,
+            )
             .expect("text");
         let draft = stage_draft_screenshot_file(
             &mut spool,

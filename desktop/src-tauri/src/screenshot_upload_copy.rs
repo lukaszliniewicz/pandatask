@@ -1,5 +1,7 @@
 use super::*;
-use crate::capture::{AttachmentDimensions, AttachmentRole, MAX_CAPTURE_BYTES};
+use crate::capture::{
+    AttachmentDimensions, AttachmentRole, MAX_CAPTURE_BYTES, MAX_CAPTURE_TITLE_CHARS,
+};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 
@@ -200,6 +202,12 @@ impl<K: KeyProvider> Spool<K> {
         } else {
             CaptureEnvelopeKind::Mixed
         };
+        let destination = if kind == CaptureEnvelopeKind::Mixed && root.destination.is_some() {
+            return Err(CaptureError::UnreadableCapture);
+        } else {
+            root.destination
+        };
+        let title = copy_source_title(&root);
         for (mut descriptor, reader) in audio {
             descriptor.attachment_id = Uuid::now_v7().to_string();
             inputs.push(AttachmentInput {
@@ -210,6 +218,8 @@ impl<K: KeyProvider> Spool<K> {
         match self.save_attachment_capture_inputs_with_policy(
             kind,
             Some(&text),
+            title.as_deref(),
+            destination,
             inputs,
             None,
             true,
@@ -218,6 +228,31 @@ impl<K: KeyProvider> Spool<K> {
             | AttachmentCaptureSaveOutcome::RepairPending(receipt) => Ok(receipt),
         }
     }
+}
+
+fn copy_source_title(root: &crate::capture::DecodedCapturePayload) -> Option<String> {
+    if let Some(title) = root.title.as_ref() {
+        return Some(title.clone());
+    }
+    root.destination?;
+    let line = root
+        .text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    let title: String = line
+        .chars()
+        .take(MAX_CAPTURE_TITLE_CHARS)
+        .map(|character| {
+            if character.is_control() || matches!(character, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    let title = title.trim().to_owned();
+    (!title.is_empty()).then_some(title)
 }
 
 fn decode_copy_source(
@@ -415,7 +450,7 @@ impl Write for CappedPngWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::key_store::TestKeyProvider;
+    use crate::{capture::CaptureDestinationKind, key_store::TestKeyProvider};
     use tempfile::TempDir;
 
     fn spool() -> (TempDir, Spool<TestKeyProvider>) {
@@ -503,6 +538,37 @@ mod tests {
                 vec![input(png, true, None)],
             )
             .unwrap()
+    }
+
+    fn screenshot_with_metadata(
+        spool: &mut Spool<TestKeyProvider>,
+        png: Vec<u8>,
+        text: &str,
+        title: Option<&str>,
+        destination: Option<CaptureDestinationKind>,
+    ) -> CaptureReceipt {
+        let draft = spool.load_ordinary_draft().expect("initialize draft");
+        let draft = spool
+            .update_ordinary_draft(
+                &draft.draft_id,
+                draft.revision,
+                text,
+                None,
+                title.map(str::to_owned),
+                destination,
+            )
+            .expect("stage metadata");
+        let draft = spool
+            .stage_screenshot_in_ordinary_draft(
+                &draft.draft_id,
+                draft.revision,
+                input(png, true, None),
+            )
+            .expect("stage screenshot");
+        spool
+            .commit_ordinary_draft(&draft.draft_id, draft.revision)
+            .expect("commit screenshot")
+            .receipt
     }
 
     fn saved(outcome: AttachmentCaptureSaveOutcome) -> CaptureReceipt {
@@ -629,6 +695,97 @@ mod tests {
             .unwrap();
         assert!(copy_destination.profile_id.is_none());
         assert_eq!(copy_destination.state, "protected_local");
+        no_staging(&spool);
+    }
+
+    #[test]
+    fn upload_copy_inherits_title_and_task_destination_without_inventing_metadata() {
+        let (_directory, mut spool) = spool();
+        let png = png_bytes(4000, 4, false);
+
+        let titled_task = screenshot_with_metadata(
+            &mut spool,
+            png.clone(),
+            "Task body",
+            Some("Reading task"),
+            Some(CaptureDestinationKind::Task),
+        );
+        let copy = spool
+            .create_screenshot_upload_copy(&titled_task.capture_id)
+            .unwrap();
+        let capture = spool.get_capture(&copy.capture_id).unwrap();
+        assert_eq!(capture.title.as_deref(), Some("Reading task"));
+        assert_eq!(capture.destination, Some(CaptureDestinationKind::Task));
+
+        let first_line = "é".repeat(MAX_CAPTURE_TITLE_CHARS + 9);
+        let body = format!("\n   \n  {first_line}  \nSecond line is not the title");
+        let untitled_task = screenshot_with_metadata(
+            &mut spool,
+            png.clone(),
+            &body,
+            None,
+            Some(CaptureDestinationKind::Task),
+        );
+        let copy = spool
+            .create_screenshot_upload_copy(&untitled_task.capture_id)
+            .unwrap();
+        let capture = spool.get_capture(&copy.capture_id).unwrap();
+        let expected_title = "é".repeat(MAX_CAPTURE_TITLE_CHARS);
+        assert_eq!(capture.title.as_deref(), Some(expected_title.as_str()));
+        assert_eq!(capture.destination, Some(CaptureDestinationKind::Task));
+
+        let titled_note = screenshot_with_metadata(
+            &mut spool,
+            png.clone(),
+            "Note body",
+            Some("Reading notes"),
+            None,
+        );
+        let copy = spool
+            .create_screenshot_upload_copy(&titled_note.capture_id)
+            .unwrap();
+        let capture = spool.get_capture(&copy.capture_id).unwrap();
+        assert_eq!(capture.title.as_deref(), Some("Reading notes"));
+        assert_eq!(capture.destination, None);
+
+        let plain = root(&mut spool, png, None);
+        let copy = spool
+            .create_screenshot_upload_copy(&plain.capture_id)
+            .unwrap();
+        let capture = spool.get_capture(&copy.capture_id).unwrap();
+        assert_eq!(capture.title, None);
+        assert_eq!(capture.destination, None);
+    }
+
+    #[test]
+    fn upload_copy_refuses_a_task_when_annotations_make_the_copy_mixed() {
+        let (_directory, mut spool) = spool();
+        let original = saved(
+            spool
+                .save_attachment_capture_inputs_with_policy(
+                    CaptureEnvelopeKind::Screenshot,
+                    Some("Root task body"),
+                    Some("Root task title"),
+                    Some(CaptureDestinationKind::Task),
+                    vec![
+                        input(png_bytes(4000, 4, false), true, None),
+                        input(b"root audio".to_vec(), false, None),
+                    ],
+                    None,
+                    false,
+                )
+                .unwrap(),
+        );
+        let before = count(&spool);
+        let payload = ciphertext(&spool, &original.capture_id);
+        assert_eq!(
+            spool
+                .create_screenshot_upload_copy(&original.capture_id)
+                .unwrap_err(),
+            CaptureError::UnreadableCapture
+        );
+        assert_eq!(count(&spool), before);
+        assert_eq!(ciphertext(&spool, &original.capture_id), payload);
         no_staging(&spool);
     }
 
