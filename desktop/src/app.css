@@ -494,6 +494,7 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 .draft-attachment small { display: block; font-size: 11px; color: #b9afc6; line-height: 1.4; }
 .draft-attachment button { width: 28px; height: 28px; padding: 0; flex: 0 0 auto; border: 0; border-radius: 6px; color: #ddd2ea; background: transparent; font-size: 21px; }
 .draft-attachment button:hover { background: #493951; }
+.draft-attachment .draft-attachment-markup { width: auto; padding: 0 10px; border: 1px solid #5d5170; font-size: 12px; cursor: pointer; }
 .capture-question { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: 0 0 auto; margin: 0; padding: 8px 10px; border-left: 3px solid #e3c676; border-radius: 4px 8px 8px 4px; color: #e8dfc9; background: rgb(227 198 118 / 10%); font-size: 12px; line-height: 1.45; }
 .capture-question > span { flex: 1 1 200px; }
 .capture-question button { min-height: 30px; border: 0; border-radius: 6px; padding: 5px 11px; color: #f1ebdc; background: rgb(255 255 255 / 10%); font-size: 12px; cursor: pointer; }
@@ -504,3 +505,21 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
 
 .capture-form:has(.draft-attachment) { min-height: 322px; flex-basis: 322px; }
 .composer:has(.draft-attachment) { flex-basis: 160px; }
+
+.markup { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 0 14px; }
+.markup-tools, .markup-end { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.markup-choice { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 2px; }
+.markup-tools button { display: inline-flex; align-items: center; gap: 6px; height: 32px; border: 0; border-radius: 7px; padding: 0 10px 0 8px; color: #c9c1d6; background: transparent; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.markup-tools button:hover { color: #fff; background: rgb(255 255 255 / 8%); }
+.markup-tools button[aria-pressed="true"] { color: #1a1523; background: #cbb8f3; font-weight: 600; }
+.markup-tools button:disabled { opacity: .5; cursor: default; }
+.markup-stage { display: grid; flex: 1 1 auto; min-width: 0; min-height: 0; place-items: center; overflow: clip; container-type: size; border: 1px solid rgb(255 255 255 / 10%); border-radius: 8px; background: #100f15; }
+.markup-picture { position: relative; container-type: inline-size; width: min(100cqw, 100cqh * var(--ratio)); overflow: clip; }
+.markup-picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.markup-sheet { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.markup-sheet:focus-visible { outline-offset: -2px; }
+.markup-sheet--text { cursor: text; }
+.markup-words { position: absolute; border: 0; border-bottom: 2px solid #e02f4b; padding: 0; color: #e02f4b; background: rgb(255 255 255 / 82%); font-weight: 600; line-height: 1.15; }
+.markup-end p { flex: 1 1 auto; margin: 0; color: #b3a8c2; font-size: 12px; line-height: 1.4; }
+.markup-back { flex: 0 0 auto; min-height: 34px; border: 1px solid #4d445c; border-radius: 7px; padding: 0 12px; color: #ddd2ea; background: transparent; font-size: 12px; cursor: pointer; }
+.markup-back:hover { background: rgb(255 255 255 / 8%); }

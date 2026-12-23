@@ -215,7 +215,7 @@ pub fn run() {
                     .get()
                     .always_on_top;
                 if let Some(window) = app.get_webview_window(capture_windows::TOOLBAR) {
-                    kwin::request(&window, Some(above), false);
+                    kwin::request_once_drawn(&window, above);
                 }
             }
             // Some GTK/WebKit compositors apply their own first-show minimum.
@@ -281,6 +281,8 @@ pub fn run() {
             commands::load_ordinary_draft,
             commands::update_ordinary_draft,
             commands::commit_ordinary_draft,
+            commands::read_draft_screenshot,
+            commands::replace_draft_screenshot,
             commands::complete_exit,
             desktop_shortcuts::get_shortcut_status,
             desktop_shortcuts::retry_shortcuts,
@@ -302,6 +304,7 @@ pub fn run() {
             commands::consume_quick_capture_request,
             commands::start_widget_drag,
             commands::set_panel_open,
+            commands::set_panel_markup,
             commands::set_toolbar_menu,
             commands::request_panel_action,
             commands::publish_toolbar_state,

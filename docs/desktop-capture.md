@@ -5,7 +5,7 @@ Its small floating toolbar offers writing, explicit selection capture, screensho
 and voice notes without opening the task board. Pandatask's WordPress plugin is
 the backend. No separate Python backend or browser extension is needed.
 
-**Capture 0.2.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
+**Capture 0.3.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
 schema 1.0.34. Account pairing and native workstation acceptance remain
 separate from the source checks and the bounded native focus/selection tests.
 The capture service also accepts optional capture titles, client names and task
@@ -199,8 +199,8 @@ or unauthenticated tail is not invented as audio. Recovered/finalized recordings
 remain available for explicit Save or Discard. Several recovered recordings are
 presented in turn. Keep a backup of material you need before clearing local data.
 
-The camera button toggles a compact icon palette: **Screenshot**, **+ Text** and
-**+ Audio**. It does not open the editor until a saved screenshot needs an
+The camera button shows its choices in the toolbar's row: **Save**, **Mark up**,
+**+ Text** and **+ Audio**. It does not open the editor until a saved screenshot needs an
 annotation. Use Left/Right, Home/End and Enter to choose; Escape closes the
 palette and returns focus to the camera. Clicking elsewhere or leaving Capture
 dismisses it. The expanded editor has camera and microphone controls next to
@@ -309,10 +309,35 @@ restoring into a nonempty draft reports a conflict and keeps the incoming image
 as a visible protected-local capture. The compact screenshot palette retains its
 standalone screenshot/text/audio behavior. Voice notes remain separate captures.
 
-The local spool schema is now 12 (a semantic compatibility guard for independent quotations). Older Capture binaries fail closed against it.
-A return to 0.1.8 requires the retained pre-upgrade profile snapshot as well as
-its executable; preserve the newer profile first. Installing an old executable
-alone does not downgrade data. Keyring credentials are unchanged.
+The local database is at version 13 since Capture 0.3.0, which added tasks as a
+destination. Older versions refuse to open it, so going back to 0.2.0 or earlier
+takes the copy of the data and configuration folders made before the update as
+well as the older version: installing an old version alone does not change the
+data back. Keep the newer folders until you have what you need from them.
+Keyring credentials are unchanged.
+
+## Marking up a screenshot
+
+**Mark up** on the camera's row takes a screenshot into the current draft and
+opens it for marking. **Mark up** beside an attached image does the same for one
+that is already there. The panel grows for as long as the picture is open, as far
+as the screen allows, and then returns to its own size.
+
+There are five marks: an arrow, a box, words, a highlight and a blur. Undo, or
+Ctrl+Z, takes back the last one. Closing the panel keeps the marks; any toolbar
+button brings them back. They exist only in the open editor, so quitting Capture
+loses them and leaves the draft with its plain screenshot.
+
+Without a pointer: Tab to the picture, move the cross with the arrow keys (with
+Shift for one pixel at a time), press Enter to start a mark and Enter again to
+finish it. Escape starts it over.
+
+**Done** draws the marks into the picture and puts it in the place of the plain
+one, which is deleted from the device. A blur keeps one mean colour of what it
+covers and draws a frosted patch in that colour. It is part of the picture from
+then on, and neither Capture nor Pandatask holds what was there. The marked
+picture is encrypted and sent like any other screenshot. It is never written to
+disk unencrypted.
 
 ## Linux installation and removal
 
@@ -343,7 +368,7 @@ download against the release `SHA256SUMS` first, then install:
 
 ```sh
 ./scripts/install-linux.sh --appimage /absolute/path/Pandatask-Capture.AppImage \
-  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.2.0
+  --signature /absolute/path/Pandatask-Capture.AppImage.sig --version 0.3.0
 ```
 
 The installer stores immutable version directories under

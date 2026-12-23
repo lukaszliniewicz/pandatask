@@ -1,7 +1,11 @@
 # Pandatask Capture changelog
 
-## Unreleased
+## 0.3.0 (23 December 2026)
 
+- Screenshots can be marked up before they are saved: arrows, boxes, words,
+  highlights and blurs. Choose Mark up after the camera button, or beside an
+  attached image. The marks become part of the picture, and the plain one is
+  deleted, so what is blurred cannot be brought back.
 - Notes can have a title.
 - Capture can add a task to your Pandatask Inbox. Choose Note or Task in the
   panel, or use the new task button on the toolbar, which also takes selected
@@ -11,6 +15,8 @@
   computers can be told apart. Settings can change the name.
 - Titles and tasks need Pandatask 1.9.13. With an older plugin they wait on
   the device until it is updated; other captures are sent as before.
+- On KDE Plasma the toolbar reliably stays on top, and out of the taskbar,
+  when Capture starts at login. Before, a slow start could miss that.
 - The local database changes. Earlier versions refuse to open it, so copy the
   data and configuration folders before updating: see "Install" in
   `README.md`. Recovery exports with a title, a task or a computer name can

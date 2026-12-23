@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
 
+  import Markup from './Markup.svelte';
   import { tauriCaptureApi } from './lib/capture';
+  import { markupPanelSize } from './lib/markup';
   import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
   import { ProtectedDraft, sameContent, type DraftEdit } from './lib/ordinary-draft';
   import type {
@@ -121,6 +123,8 @@
   /** A saved screenshot that Pandatask would refuse, until the person decides about it. */
   let oversizedScreenshot = $state<{ captureId: string; bytes: number } | null>(null);
   let pasteWouldReplace = $state(false);
+  /** The draft's screenshot while it is being marked up. The draft itself waits. */
+  let markup = $state.raw<{ png: ArrayBuffer; width: number; height: number } | null>(null);
   let annotationIntent = $state<PendingAnnotationIntent | null>(null);
   let annotationDraft = $state('');
   let annotationDraftPersisted = $state('');
@@ -633,6 +637,8 @@
   }
 
   async function runToolbarAction(action: ToolbarAction) {
+    // Marks live only in the editor: whatever is asked for, show it first.
+    if (markup && action !== 'hide') { await setPanelOpen(true); return; }
     switch (action) {
       case 'write': return openNoteForReview();
       case 'task': return openNoteForReview(undefined, 'task');
@@ -641,6 +647,7 @@
       case 'screenshot': return takeScreenshot();
       case 'screenshot-write': return takeScreenshot('write');
       case 'screenshot-speak': return takeScreenshot('speak');
+      case 'screenshot-markup': return takeScreenshotToMarkUp();
       case 'audio': return toggleAudio();
       case 'discard-audio': return cancelAudio();
       case 'hide': return requestWindowHide();
@@ -691,6 +698,7 @@
   }
 
   async function openNoteForReview(requestId?: string, kind: 'note' | 'task' = 'note') {
+    if (markup) { await setPanelOpen(true); return; }
     if (selectionBusy || saving || movingPanel || screenshotBusy || lifecycleBusy || !draftReady) {
       if (!requestId) forgetSelectionSource();
       return;
@@ -740,6 +748,70 @@
       if (!requestId && !selectionCommandStarted) forgetSelectionSource();
       await setPanelOpen(true, 'Couldn’t open the note; your draft is kept.');
     }
+  }
+
+  // A small panel still shows the whole picture, so this may fail quietly.
+  async function makeRoomForMarkup() {
+    if (!markup) return;
+    const size = markupPanelSize(markup, window.devicePixelRatio);
+    await api.setPanelMarkup(true, size.width, size.height).catch(() => undefined);
+  }
+
+  async function openMarkup() {
+    if (!draftScreenshot || markup || saving || selectionBusy || !draftReady || audioDecisionPending()) return;
+    screenshotBusy = true;
+    try {
+      if (!(await flushOrdinaryDraft())) return;
+      // The picture and its size come from the same record.
+      const current = await protectedDraft.restore();
+      const dimensions = current.screenshot?.attachment.dimensions;
+      if (!dimensions) throw new Error('No screenshot to mark up.');
+      markup = { png: await api.readDraftScreenshot(current.draftId, current.revision), width: dimensions.width, height: dimensions.height };
+      await makeRoomForMarkup();
+    } catch {
+      feedbackKind = 'error';
+      feedback = 'Couldn’t open the screenshot for marking up. It is still attached.';
+    } finally {
+      screenshotBusy = false;
+    }
+  }
+
+  async function closeMarkup() {
+    markup = null;
+    await api.setPanelMarkup(false, 0, 0).catch(() => undefined);
+    await focusDraftInput(true);
+  }
+
+  /** Put the marked picture in the place of the plain one, which is not kept. */
+  async function saveMarkup(png: Uint8Array) {
+    const before = draftScreenshot?.attachment.attachmentId;
+    let result: OrdinaryDraft | null;
+    try {
+      result = await protectedDraft.mutate((id, revision) => api.replaceDraftScreenshot(id, revision, png));
+    } catch (error) {
+      // The picture may have been replaced before its answer was lost.
+      result = await protectedDraft.reload();
+      if (result.screenshot?.attachment.attachmentId === before) throw error;
+    }
+    if (!result) throw new Error('No marked screenshot.');
+    adoptDraft(result);
+    draftProtection = 'saved';
+    feedbackKind = 'idle';
+    feedback = 'Marks saved with the screenshot.';
+    await closeMarkup();
+  }
+
+  async function takeScreenshotToMarkUp() {
+    if (draftScreenshot) {
+      feedbackKind = 'idle';
+      feedback = `Your draft already holds a screenshot. Save the ${draftKind} first, or replace its screenshot with the camera button.`;
+      await setPanelOpen(true);
+      return;
+    }
+    await changeDraftScreenshot();
+    if (!draftScreenshot) return;
+    await setPanelOpen(true, 'Screenshot attached; open the panel to mark it up.');
+    await openMarkup();
   }
 
   function validateDraft() {
@@ -818,6 +890,7 @@
         typingFocusUntil = nextOpen && targetView === 'write' ? Date.now() + 2_000 : 0;
         await api.setPanelOpen(nextOpen);
         open = nextOpen;
+        if (nextOpen && markup) await makeRoomForMarkup();
         if (nextOpen) {
           await loadPendingAppendIntents();
           await loadPendingAnnotationIntents();
@@ -1623,7 +1696,7 @@
 <main class="expanded" inert={lifecycleBusy || selectionBusy} aria-label="Pandatask Capture panel">
   <header class="window-bar" aria-label="Capture window controls" role="toolbar" tabindex="-1" onpointerdown={startWidgetDrag}>
     <div class="drag-region" data-tauri-drag-region>
-      <span class="window-title">Quick capture</span>
+      <span class="window-title">{markup ? 'Mark up screenshot' : 'Quick capture'}</span>
     </div>
     <div class="icon-rail" aria-label="Panel controls">
       <button
@@ -1639,12 +1712,15 @@
     </div>
   </header>
 
-  <nav class="capture-views" aria-label="Capture views">
+  {#if markup}
+    <Markup {...markup} onsave={saveMarkup} onback={() => void closeMarkup()} />
+  {/if}
+  <nav class="capture-views" aria-label="Capture views" hidden={markup !== null}>
     <button type="button" disabled={audioDecisionPending() || connectionBusy || recoveryBusy !== null || lifecycleBusy} aria-current={view === 'write' ? 'page' : undefined} onclick={() => void changeView('write')}>Write</button>
     <button type="button" disabled={audioDecisionPending() || connectionBusy || recoveryBusy !== null || lifecycleBusy} aria-current={view === 'recent' ? 'page' : undefined} onclick={() => void changeView('recent')}>Recent</button>
     <button bind:this={settingsTab} type="button" disabled={audioDecisionPending() || connectionBusy || recoveryBusy !== null || lifecycleBusy} aria-current={view === 'settings' ? 'page' : undefined} onclick={() => void changeView('settings')}>Settings</button>
   </nav>
-  <div class="expanded-content">
+  <div class="expanded-content" hidden={markup !== null}>
     {#if deliveryStatus.recoveryProfile}<p class="inline-status recovery-profile">Recovery vault · {deliveryStatus.recoveryProfile.slice(0, 8)} · reopen using the recovery launcher</p>{/if}
 
   {#if oversizedScreenshot && !annotationIntent && view === 'write'}
@@ -1744,6 +1820,7 @@
         <div class="draft-attachment" aria-label="Attached image">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M16 9h.01" /></svg>
           <span><strong>Image attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this {draftKind}</small></span>
+          <button type="button" class="draft-attachment-markup" onclick={() => void openMarkup()} disabled={saving || audioDecisionPending()} title="Add arrows, boxes, words or a blur">Mark up</button>
           <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove attached image" title="Remove image">×</button>
         </div>
         {#if pasteWouldReplace}

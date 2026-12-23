@@ -266,6 +266,89 @@ impl<K: KeyProvider> Spool<K> {
         Ok(next)
     }
 
+    pub fn read_ordinary_draft_screenshot(
+        &mut self,
+        draft_id: &str,
+        expected_revision: u64,
+    ) -> Result<Vec<u8>> {
+        validate_capture_id(draft_id)?;
+        let current = self.load_ordinary_draft()?;
+        ordinary_draft::require_revision(&current, draft_id, expected_revision)?;
+        require_binding(&self.connection, &current)?;
+        let image = current
+            .screenshot
+            .as_ref()
+            .ok_or(CaptureError::UnreadableCapture)?;
+        let expected_size = usize::try_from(image.attachment.expected_size)
+            .map_err(|_| CaptureError::UnreadableCapture)?;
+        let mut upload = self.attachment_upload(&image.capture_id, image.attachment.clone())?;
+        let mut output = Zeroizing::new(Vec::<u8>::new());
+        output
+            .try_reserve_exact(expected_size)
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        let mut chunk = Zeroizing::new([0_u8; 8192]);
+        loop {
+            let read = upload
+                .reader
+                .read(&mut *chunk)
+                .map_err(|_| CaptureError::UnreadableCapture)?;
+            if read == 0 {
+                break;
+            }
+            if output
+                .len()
+                .checked_add(read)
+                .is_none_or(|length| length > expected_size)
+            {
+                return Err(CaptureError::UnreadableCapture);
+            }
+            output.extend_from_slice(&chunk[..read]);
+        }
+        if output.len() != expected_size {
+            return Err(CaptureError::UnreadableCapture);
+        }
+        Ok(std::mem::take(&mut *output))
+    }
+
+    /// A post-commit cleanup is best effort; a second attempt handles a
+    /// transient failure while startup remains the final recovery for the
+    /// tombstoned holder.
+    #[cfg(feature = "desktop-screenshot")]
+    pub(crate) fn retry_cleanup_retired_capture(&mut self, capture_id: &str) {
+        let remains = (|| -> Result<bool> {
+            let mut statement = self
+                .connection
+                .prepare(
+                    "SELECT storage_name, staged_name FROM capture_attachments
+                     WHERE capture_id = ?1 AND state = 'acknowledged'",
+                )
+                .map_err(|_| CaptureError::StorageUnavailable)?;
+            let names = statement
+                .query_map([capture_id], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+                })
+                .map_err(|_| CaptureError::StorageUnavailable)?
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|_| CaptureError::StorageUnavailable)?;
+            drop(statement);
+            for (storage_name, staged_name) in names {
+                if blob_exists(&self.attachment_root, &storage_name)? {
+                    return Ok(true);
+                }
+                if let Some(staged_name) = staged_name
+                    && staged_exists(&self.attachment_root, &staged_name)?
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })()
+        .unwrap_or(true);
+        if remains {
+            let _ = self.cleanup_acknowledged_attachments(capture_id);
+        }
+    }
+
     pub(super) fn commit_ordinary_draft_screenshot(
         &mut self,
         mut current: OrdinaryDraft,
@@ -436,6 +519,35 @@ mod tests {
             .read_to_end(&mut bytes)
             .expect("read bounded bytes");
         bytes
+    }
+
+    #[test]
+    fn draft_screenshot_read_returns_exact_bytes_and_refuses_moved_or_missing() {
+        let (_directory, _path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("draft");
+        assert_eq!(
+            spool.read_ordinary_draft_screenshot(&initial.draft_id, initial.revision),
+            Err(CaptureError::UnreadableCapture)
+        );
+        let draft = stage(&mut spool, &initial);
+        assert_eq!(
+            spool.read_ordinary_draft_screenshot(&draft.draft_id, draft.revision - 1),
+            Err(CaptureError::DraftConflict)
+        );
+        assert_eq!(
+            spool.read_ordinary_draft_screenshot(&draft.draft_id, draft.revision + 1),
+            Err(CaptureError::DraftConflict)
+        );
+        assert_eq!(
+            spool.read_ordinary_draft_screenshot(&Uuid::now_v7().to_string(), draft.revision),
+            Err(CaptureError::DraftConflict)
+        );
+        assert_eq!(
+            spool
+                .read_ordinary_draft_screenshot(&draft.draft_id, draft.revision)
+                .expect("exact bytes"),
+            BYTES
+        );
     }
 
     #[test]

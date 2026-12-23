@@ -347,6 +347,8 @@ pub struct Spool<K: KeyProvider> {
     test_fail_attachment_publication_once: bool,
     #[cfg(test)]
     test_fail_attachment_repair: bool,
+    #[cfg(all(test, feature = "desktop-screenshot"))]
+    test_fail_attachment_cleanup_remaining: u8,
 }
 
 impl<K: KeyProvider> Spool<K> {
@@ -421,6 +423,8 @@ impl<K: KeyProvider> Spool<K> {
             test_fail_attachment_publication_once: false,
             #[cfg(test)]
             test_fail_attachment_repair: false,
+            #[cfg(all(test, feature = "desktop-screenshot"))]
+            test_fail_attachment_cleanup_remaining: 0,
         })
     }
 
@@ -1242,6 +1246,11 @@ impl<K: KeyProvider> Spool<K> {
         self.test_fail_attachment_repair = enabled;
     }
 
+    #[cfg(all(test, feature = "desktop-screenshot"))]
+    pub(crate) fn fail_attachment_cleanup_for_test(&mut self, times: u8) {
+        self.test_fail_attachment_cleanup_remaining = times;
+    }
+
     fn save_new_capture(
         &mut self,
         capture_id: String,
@@ -2053,6 +2062,11 @@ impl<K: KeyProvider> Spool<K> {
     }
 
     fn cleanup_acknowledged_attachments(&mut self, capture_id: &str) -> Result<()> {
+        #[cfg(all(test, feature = "desktop-screenshot"))]
+        if self.test_fail_attachment_cleanup_remaining > 0 {
+            self.test_fail_attachment_cleanup_remaining -= 1;
+            return Err(CaptureError::StorageUnavailable);
+        }
         let mut statement = self
             .connection
             .prepare(
@@ -4389,7 +4403,7 @@ fn verify_and_consume_annotation_intent(
     )
 }
 
-fn validate_capture_id(capture_id: &str) -> Result<()> {
+pub(crate) fn validate_capture_id(capture_id: &str) -> Result<()> {
     Uuid::parse_str(capture_id)
         .map(|_| ())
         .map_err(|_| CaptureError::InvalidCaptureId)

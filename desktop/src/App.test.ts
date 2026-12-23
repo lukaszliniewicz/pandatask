@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { joinWindows } from '../fixtures/join-windows';
 import App from './App.svelte';
@@ -57,6 +57,13 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
       protectedState = { ...protectedState, revision: revision + 1, screenshot: { captureId: '01993a2c-0d40-7000-9000-000000000023', attachment: { attachmentId: '01993a2c-0d40-7000-9000-000000000033', role: 'screenshot', mediaType: 'image/png', expectedSize: 900, sha256: 'b'.repeat(64), dimensions: size } } };
       return { status: 'attached' as const, draft: { ...protectedState, draftId } };
     }),
+    readDraftScreenshot: vi.fn().mockResolvedValue(new ArrayBuffer(8)),
+    replaceDraftScreenshot: vi.fn(async (_draftId, revision, png) => {
+      const screenshot = protectedState.screenshot!;
+      protectedState = { ...protectedState, revision: revision + 1, screenshot: { ...screenshot, attachment: { ...screenshot.attachment, attachmentId: '01993a2c-0d40-7000-9000-000000000044', expectedSize: png.length } } };
+      return { ...protectedState };
+    }),
+    setPanelMarkup: vi.fn().mockResolvedValue(undefined),
     removeDraftScreenshot: vi.fn(async (_draftId, revision) => {
       protectedState = { ...protectedState, revision: revision + 1, screenshot: null };
       return { ...protectedState };
@@ -897,6 +904,178 @@ describe('Capture capture surface', () => {
     expect(panel().queryByRole('group', { name: 'Replace the attached image?' })).toBeNull();
   });
 
+  describe('marking up a screenshot', () => {
+    const image = { captureId: '01993a2c-0d40-7000-9000-000000000022', attachment: { attachmentId: '01993a2c-0d40-7000-9000-000000000023', role: 'screenshot' as const, mediaType: 'image/png', expectedSize: 10, sha256: 'a'.repeat(64), dimensions: { width: 600, height: 400 } } };
+    const flat = new Uint8Array([1, 2, 3]);
+    const pen = new Proxy({ measureText: () => ({ width: 50 }) } as Record<string, unknown>, { get: (target, key: string) => target[key] ?? (() => undefined), set: (target, key: string, value) => { target[key] = value; return true; } });
+
+    beforeEach(() => {
+      vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close: vi.fn() })));
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as unknown as never);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done({ arrayBuffer: async () => flat.buffer } as Blob));
+      vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 600, height: 400 } as DOMRect);
+      Element.prototype.setPointerCapture = vi.fn();
+    });
+    afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+    async function draw(from: [number, number], to: [number, number]) {
+      const sheet = document.querySelector('.markup-sheet')!;
+      await fireEvent.pointerDown(sheet, { button: 0, clientX: from[0], clientY: from[1] });
+      await fireEvent.pointerMove(sheet, { clientX: to[0], clientY: to[1] });
+      await fireEvent.pointerUp(sheet, { clientX: to[0], clientY: to[1] });
+    }
+    const editor = () => panel().findByRole('region', { name: 'Mark up the screenshot' });
+    const withImage = (overrides: Partial<CaptureApi> = {}) => apiWith({
+      loadOrdinaryDraft: vi.fn().mockResolvedValue({ draftId: receipt.captureId, revision: 4, text: 'Look here', pasteHint: null, title: 'Broken page', destination: 'task', screenshot: image }),
+      replaceDraftScreenshot: vi.fn(async (draftId, revision) => ({ draftId, revision: revision + 1, text: 'Look here', pasteHint: null, title: 'Broken page', destination: 'task' as const, screenshot: { ...image, attachment: { ...image.attachment, attachmentId: '01993a2c-0d40-7000-9000-000000000044' } } })),
+      ...overrides,
+    });
+    async function openEditor(api: CaptureApi) {
+      await renderCapture(api);
+      await openPanel();
+      await fireEvent.click(panel().getByRole('button', { name: 'Mark up' }));
+      await editor();
+      await waitFor(() => expect((panel().getByRole('button', { name: 'Done' }) as HTMLButtonElement).disabled).toBe(false));
+    }
+
+    it('puts the marked picture in the place of the plain one and keeps the draft', async () => {
+      const api = withImage();
+      await openEditor(api);
+      expect(api.setPanelMarkup).toHaveBeenLastCalledWith(true, 632, 554);
+      await draw([20, 20], [200, 100]);
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      await fireEvent.click(panel().getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(panel().queryByRole('region', { name: 'Mark up the screenshot' })).toBeNull());
+      expect(api.replaceDraftScreenshot).toHaveBeenCalledExactlyOnceWith(receipt.captureId, 4, flat);
+      expect(api.setPanelMarkup).toHaveBeenLastCalledWith(false, 0, 0);
+      expect((panel().getByPlaceholderText('Details (optional)') as HTMLTextAreaElement).value).toBe('Look here');
+      expect((panel().getByRole('textbox', { name: 'Task name' }) as HTMLInputElement).value).toBe('Broken page');
+    });
+
+    it('changes nothing without marks, or when they are discarded', async () => {
+      const api = withImage();
+      await openEditor(api);
+      await fireEvent.click(panel().getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(panel().queryByRole('region', { name: 'Mark up the screenshot' })).toBeNull());
+      await fireEvent.click(panel().getByRole('button', { name: 'Mark up' }));
+      await waitFor(() => expect((panel().getByRole('button', { name: 'Done' }) as HTMLButtonElement).disabled).toBe(false));
+      await draw([20, 20], [200, 100]);
+      await fireEvent.click(panel().getByRole('button', { name: 'Discard marks' }));
+      await waitFor(() => expect(panel().queryByRole('region', { name: 'Mark up the screenshot' })).toBeNull());
+      expect(api.replaceDraftScreenshot).not.toHaveBeenCalled();
+    });
+
+    it('takes back the last mark, and ignores a click that drew nothing', async () => {
+      await openEditor(withImage());
+      await draw([20, 20], [200, 100]);
+      await draw([50, 50], [51, 50]);
+      await draw([20, 20], [300, 200]);
+      expect(panel().getByRole('img', { name: 'Screenshot with 2 marks' })).toBeDefined();
+      await fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      await fireEvent.click(panel().getByRole('button', { name: 'Undo' }));
+      expect(panel().getByRole('button', { name: 'Back' })).toBeDefined();
+    });
+
+    it('writes words where they were asked for, and leaves none for Escape', async () => {
+      await openEditor(withImage());
+      await fireEvent.click(panel().getByRole('button', { name: 'Text' }));
+      const sheet = document.querySelector('.markup-sheet')!;
+      await fireEvent.click(sheet, { clientX: 100, clientY: 100 });
+      const words = await panel().findByRole('textbox', { name: 'Words on the picture' });
+      await fireEvent.input(words, { target: { value: 'Not this one' } });
+      await fireEvent.keyDown(words, { key: 'Enter' });
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      await fireEvent.click(sheet, { clientX: 100, clientY: 200 });
+      await fireEvent.input(await panel().findByRole('textbox', { name: 'Words on the picture' }), { target: { value: 'Never mind' } });
+      await fireEvent.keyDown(panel().getByRole('textbox', { name: 'Words on the picture' }), { key: 'Escape' });
+      await waitFor(() => expect(panel().queryByRole('textbox', { name: 'Words on the picture' })).toBeNull());
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+    });
+
+    it('draws and writes with the keyboard alone', async () => {
+      await openEditor(withImage());
+      const sheet = panel().getByRole('application', { name: 'Drawing area' });
+      sheet.focus();
+      await fireEvent.keyDown(sheet, { key: 'ArrowLeft' });
+      expect(panel().getByText(/Press Enter to start the mark/)).toBeDefined();
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      for (let press = 0; press < 5; press += 1) await fireEvent.keyDown(sheet, { key: 'ArrowRight' });
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      await fireEvent.keyDown(sheet, { key: 'ArrowRight' });
+      await fireEvent.keyDown(sheet, { key: 'Escape' });
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      await fireEvent.click(panel().getByRole('button', { name: 'Text' }));
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      const words = await panel().findByRole('textbox', { name: 'Words on the picture' });
+      await fireEvent.input(words, { target: { value: 'Here' } });
+      await fireEvent.keyDown(words, { key: 'Enter' });
+      expect(panel().getByRole('img', { name: 'Screenshot with 2 marks' })).toBeDefined();
+      await waitFor(() => expect(document.activeElement).toBe(sheet));
+      await fireEvent.keyDown(sheet, { key: 'Enter' });
+      await fireEvent.keyDown(await panel().findByRole('textbox', { name: 'Words on the picture' }), { key: 'Escape' });
+      await waitFor(() => expect(document.activeElement).toBe(sheet));
+      expect(panel().getByRole('img', { name: 'Screenshot with 2 marks' })).toBeDefined();
+    });
+
+    it('waits while a voice note is being recorded, which the toolbar has to be able to stop', async () => {
+      await renderCapture(withImage({ getAudioRecordingStatus: vi.fn().mockResolvedValue({ state: 'recording', elapsedMs: 1000 }) }));
+      await openPanel();
+      await waitFor(() => expect((panel().getByRole('button', { name: 'Mark up' }) as HTMLButtonElement).disabled).toBe(true));
+    });
+
+    it('keeps the marks when they could not be saved', async () => {
+      const api = withImage({ replaceDraftScreenshot: vi.fn().mockRejectedValue(new Error('storage')) });
+      await openEditor(api);
+      await draw([20, 20], [200, 100]);
+      await fireEvent.click(panel().getByRole('button', { name: 'Done' }));
+      expect(await panel().findByText(/They are still here/)).toBeDefined();
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+    });
+
+    it('accepts a replacement whose answer was lost', async () => {
+      const marked = { draftId: receipt.captureId, revision: 5, text: 'Look here', pasteHint: null, screenshot: { ...image, attachment: { ...image.attachment, attachmentId: '01993a2c-0d40-7000-9000-000000000055' } } };
+      const load = vi.fn().mockResolvedValueOnce({ ...marked, revision: 4, screenshot: image }).mockResolvedValue(marked);
+      await openEditor(withImage({ loadOrdinaryDraft: load, replaceDraftScreenshot: vi.fn().mockRejectedValue(new Error('lost')) }));
+      await draw([20, 20], [200, 100]);
+      await fireEvent.click(panel().getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(panel().queryByRole('region', { name: 'Mark up the screenshot' })).toBeNull());
+      expect(panel().getByText('Marks saved with the screenshot.')).toBeDefined();
+    });
+
+    it('comes back to the marks from the toolbar after the panel was closed', async () => {
+      const api = withImage();
+      await openEditor(api);
+      await draw([20, 20], [200, 100]);
+      await fireEvent.click(panel().getByRole('button', { name: 'Close panel' }));
+      await panelClosed();
+      vi.mocked(api.captureSelectionForNote).mockClear();
+      await clickToolbar('Add a task');
+      await waitFor(() => expect(panelWindow().hidden).toBe(false));
+      expect(panel().getByRole('img', { name: 'Screenshot with one mark' })).toBeDefined();
+      expect(api.setPanelMarkup).toHaveBeenLastCalledWith(true, 632, 554);
+      expect(api.captureSelectionForNote).not.toHaveBeenCalled();
+    });
+
+    it('takes a screenshot straight into the editor, but not over one the draft holds', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await clickToolbar('Choose screenshot action');
+      await clickToolbar('Screenshot to mark up');
+      await editor();
+      expect(api.attachScreenshotToDraft).toHaveBeenCalledOnce();
+      cleanup();
+      const full = withImage();
+      await renderCapture(full);
+      await clickToolbar('Choose screenshot action');
+      await clickToolbar('Screenshot to mark up');
+      expect(await panel().findByText(/already holds a screenshot/)).toBeDefined();
+      expect(full.attachScreenshotToDraft).not.toHaveBeenCalled();
+    });
+  });
+
   describe('titles and tasks', () => {
     const title = () => panel().getByRole('textbox', { name: /^(Title \(optional\)|Task name)$/ }) as HTMLInputElement;
     const kind = (name: 'Note' | 'Task') => within(panel().getByRole('group', { name: 'What to capture' })).getByRole('button', { name });
@@ -1099,7 +1278,7 @@ describe('Capture capture surface', () => {
     expect(toolbar().queryByRole('button', { name: 'Open quick capture' })).toBeNull();
     expect(panelWindow().hidden).toBe(true);
     await fireEvent.keyDown(only, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(toolbar().getByRole('button', { name: 'Screenshot + text' }));
+    expect(document.activeElement).toBe(toolbar().getByRole('button', { name: 'Screenshot to mark up' }));
     await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(toolbar().queryByRole('toolbar', { name: 'Screenshot actions' })).toBeNull());
     expect(commands.setToolbarMenu).toHaveBeenLastCalledWith(false);

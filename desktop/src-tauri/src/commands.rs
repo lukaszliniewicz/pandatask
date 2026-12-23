@@ -802,6 +802,82 @@ pub fn remove_draft_screenshot(
         .map_err(command_error)
 }
 
+const REPLACE_DRAFT_ID_HEADER: &str = "x-pandatask-draft-id";
+const REPLACE_REVISION_HEADER: &str = "x-pandatask-expected-revision";
+
+fn replacement_request_headers(headers: &tauri::http::HeaderMap) -> Result<(String, u64)> {
+    let draft_id = headers
+        .get(REPLACE_DRAFT_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .ok_or(CaptureError::InvalidCaptureId)?;
+    crate::spool::validate_capture_id(draft_id)?;
+    let expected_revision = headers
+        .get(REPLACE_REVISION_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .ok_or(CaptureError::DraftConflict)?;
+    Ok((draft_id.to_owned(), expected_revision))
+}
+
+fn replacement_body_bytes(body: &tauri::ipc::InvokeBody) -> Result<&[u8]> {
+    match body {
+        tauri::ipc::InvokeBody::Raw(bytes) => {
+            screenshot_capture::validate_screenshot_body_len(bytes.len())?;
+            Ok(bytes.as_slice())
+        }
+        tauri::ipc::InvokeBody::Json(_) => Err(CaptureError::ScreenshotCaptureFailed),
+    }
+}
+
+/// Read a composing draft's screenshot as raw PNG bytes for the panel editor.
+#[tauri::command]
+pub async fn read_draft_screenshot<R: Runtime>(
+    app: AppHandle<R>,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<tauri::ipc::Response, String> {
+    let spool = app.state::<AppState>().spool.clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)?
+            .read_ordinary_draft_screenshot(&draft_id, expected_revision)
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Replace a composing draft's screenshot with the panel's flattened PNG.
+#[tauri::command]
+pub async fn replace_draft_screenshot<R: Runtime>(
+    app: AppHandle<R>,
+    request: tauri::ipc::Request<'_>,
+) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
+    let (draft_id, expected_revision) =
+        replacement_request_headers(request.headers()).map_err(command_error)?;
+    let bytes = replacement_body_bytes(request.body())
+        .map_err(command_error)?
+        .to_vec();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut spool = state
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+        screenshot_capture::replace_draft_screenshot_bytes(
+            &mut spool,
+            &draft_id,
+            expected_revision,
+            bytes,
+        )
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
 async fn request_screenshot_file<R: Runtime>(app: &AppHandle<R>) -> Result<Option<std::fs::File>> {
     #[cfg(target_os = "linux")]
     {
@@ -1634,6 +1710,21 @@ pub async fn set_panel_open<R: Runtime>(
     .await
 }
 
+/// Give the panel room for a marked-up picture, or return it to its
+/// remembered composing size. The toolbar is never touched.
+#[tauri::command]
+pub async fn set_panel_markup<R: Runtime>(
+    app: AppHandle<R>,
+    open: bool,
+    width: f64,
+    height: f64,
+) -> std::result::Result<(), String> {
+    on_main_thread(&app, move |app| {
+        apply_panel_markup(app, open, width, height)
+    })
+    .await
+}
+
 /// Let the toolbar take the keyboard while it shows its screenshot actions.
 #[tauri::command]
 pub async fn set_toolbar_menu<R: Runtime>(
@@ -1754,12 +1845,20 @@ fn open_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
 fn close_panel<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
     PANEL_WANTED.store(false, Ordering::Release);
     let window = capture_windows::panel(app)?;
-    if window
+    let remembered = if window
         .is_visible()
         .map_err(|_| CaptureError::StorageUnavailable)?
     {
-        remember_expanded_size(app, &window)?;
-    }
+        remember_expanded_size(app, &window)
+    } else {
+        Ok(())
+    };
+    app.state::<AppState>()
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .set_panel_markup(None);
+    remembered?;
     window.hide().map_err(|_| CaptureError::StorageUnavailable)
 }
 
@@ -1878,6 +1977,83 @@ fn always_on_top<R: Runtime>(app: &AppHandle<R>) -> Result<bool> {
         .always_on_top)
 }
 
+const MARKUP_WORK_AREA_MARGIN: f64 = 16.0;
+
+fn panel_work_area<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+) -> Result<(tauri::PhysicalRect<i32, u32>, f64)> {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .ok_or(CaptureError::StorageUnavailable)?;
+    Ok((*monitor.work_area(), monitor.scale_factor()))
+}
+
+fn bounded_markup_size(
+    wanted: LogicalSize<f64>,
+    work_area: tauri::PhysicalRect<i32, u32>,
+    scale_factor: f64,
+) -> LogicalSize<f64> {
+    let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    let width_limit = (f64::from(work_area.size.width) / scale - 2.0 * MARKUP_WORK_AREA_MARGIN)
+        .max(EXPANDED_MIN_WIDTH);
+    let height_limit = (f64::from(work_area.size.height) / scale - 2.0 * MARKUP_WORK_AREA_MARGIN)
+        .max(EXPANDED_MIN_HEIGHT);
+    let width = if wanted.width.is_finite() {
+        wanted.width.clamp(EXPANDED_MIN_WIDTH, width_limit)
+    } else {
+        EXPANDED_MIN_WIDTH
+    };
+    let height = if wanted.height.is_finite() {
+        wanted.height.clamp(EXPANDED_MIN_HEIGHT, height_limit)
+    } else {
+        EXPANDED_MIN_HEIGHT
+    };
+    LogicalSize::new(width, height)
+}
+
+fn apply_panel_markup<R: Runtime>(
+    app: &AppHandle<R>,
+    open: bool,
+    width: f64,
+    height: f64,
+) -> Result<()> {
+    let window = capture_windows::panel(app)?;
+    let size = if open {
+        // A size set by hand is what the panel returns to.
+        if window.is_visible().unwrap_or(false) {
+            let _ = remember_expanded_size(app, &window);
+        }
+        let (work_area, scale_factor) = panel_work_area(&window)?;
+        bounded_markup_size(LogicalSize::new(width, height), work_area, scale_factor)
+    } else {
+        expanded_widget_size(app)?
+    };
+    shape_window(
+        &window,
+        size,
+        LogicalSize::new(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT),
+        true,
+    )?;
+    app.state::<AppState>()
+        .preferences
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .set_panel_markup(open.then_some((size.width, size.height)));
+    #[cfg(target_os = "linux")]
+    {
+        crate::kwin::place_panel_beside_toolbar();
+        crate::kwin::request(&window, None, false);
+    }
+    Ok(())
+}
+
 fn clamp_expanded_size(size: LogicalSize<f64>) -> LogicalSize<f64> {
     LogicalSize::new(
         size.width
@@ -1920,12 +2096,16 @@ fn remember_expanded_size<R: Runtime>(
     if logical_size.width < EXPANDED_MIN_WIDTH || logical_size.height < EXPANDED_MIN_HEIGHT {
         return Ok(());
     }
-    let remembered = clamp_expanded_size(logical_size);
-    app.state::<AppState>()
+    let state = app.state::<AppState>();
+    let mut preferences = state
         .preferences
         .lock()
-        .map_err(|_| CaptureError::StorageUnavailable)?
-        .remember_expanded_size(remembered.width, remembered.height)
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    if preferences.is_markup_size(logical_size.width, logical_size.height) {
+        return Ok(());
+    }
+    let remembered = clamp_expanded_size(logical_size);
+    preferences.remember_expanded_size(remembered.width, remembered.height)
 }
 
 pub fn show_window<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
@@ -2236,6 +2416,100 @@ mod tests {
             clamp_expanded_size(LogicalSize::new(1.0, 1.0)),
             LogicalSize::new(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT)
         );
+    }
+
+    #[test]
+    fn markup_panel_size_is_bounded_by_work_area_margin_and_normal_minimums() {
+        let area = |width, height| tauri::PhysicalRect {
+            position: tauri::PhysicalPosition::new(0, 0),
+            size: tauri::PhysicalSize::new(width, height),
+        };
+        // A large picture on a small screen.
+        assert_eq!(
+            bounded_markup_size(LogicalSize::new(4000.0, 3000.0), area(800, 600), 1.0),
+            LogicalSize::new(768.0, 568.0)
+        );
+        // A tiny picture never shrinks the panel below its normal minimum.
+        assert_eq!(
+            bounded_markup_size(LogicalSize::new(100.0, 80.0), area(1920, 1080), 1.0),
+            LogicalSize::new(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT)
+        );
+        // Even a work area below the minimum keeps the panel's minimum.
+        assert_eq!(
+            bounded_markup_size(LogicalSize::new(4000.0, 3000.0), area(300, 200), 1.0),
+            LogicalSize::new(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT)
+        );
+        // A large picture that fits the bounded work area keeps its wanted size
+        // only up to the screen bound.
+        assert_eq!(
+            bounded_markup_size(LogicalSize::new(2400.0, 1600.0), area(1920, 1080), 1.0),
+            LogicalSize::new(1888.0, 1048.0)
+        );
+        // Fractional scale converts the physical work area to logical pixels
+        // before subtracting the margin.
+        assert_eq!(
+            bounded_markup_size(LogicalSize::new(1440.0, 900.0), area(1600, 1000), 1.25),
+            LogicalSize::new(1248.0, 768.0)
+        );
+        assert_eq!(
+            bounded_markup_size(LogicalSize::new(600.0, 400.0), area(1600, 1000), 1.25),
+            LogicalSize::new(600.0, 400.0)
+        );
+        assert_eq!(
+            bounded_markup_size(
+                LogicalSize::new(f64::NAN, f64::INFINITY),
+                area(1920, 1080),
+                1.0
+            ),
+            LogicalSize::new(EXPANDED_MIN_WIDTH, EXPANDED_MIN_HEIGHT)
+        );
+    }
+
+    #[test]
+    fn screenshot_replacement_request_needs_identity_headers_and_a_bounded_raw_body() {
+        let draft_id = "01993a2c-0d40-7000-9000-000000000101";
+        let mut headers = tauri::http::HeaderMap::new();
+        headers.insert(
+            REPLACE_DRAFT_ID_HEADER,
+            draft_id.parse().expect("header value"),
+        );
+        headers.insert(REPLACE_REVISION_HEADER, "7".parse().expect("header value"));
+        assert_eq!(
+            replacement_request_headers(&headers).expect("valid headers"),
+            (draft_id.to_owned(), 7)
+        );
+        headers.remove(REPLACE_REVISION_HEADER);
+        assert_eq!(
+            replacement_request_headers(&headers),
+            Err(CaptureError::DraftConflict)
+        );
+        headers.insert(
+            REPLACE_DRAFT_ID_HEADER,
+            "not-a-draft".parse().expect("header value"),
+        );
+        headers.insert(REPLACE_REVISION_HEADER, "7".parse().expect("header value"));
+        assert_eq!(
+            replacement_request_headers(&headers),
+            Err(CaptureError::InvalidCaptureId)
+        );
+
+        let raw_bytes = vec![1_u8; 24];
+        let raw = tauri::ipc::InvokeBody::Raw(raw_bytes.clone());
+        assert_eq!(
+            replacement_body_bytes(&raw).expect("raw body"),
+            raw_bytes.as_slice()
+        );
+        assert_eq!(
+            replacement_body_bytes(&tauri::ipc::InvokeBody::Json(serde_json::json!([1, 2, 3]))),
+            Err(CaptureError::ScreenshotCaptureFailed)
+        );
+        assert_eq!(
+            screenshot_capture::validate_screenshot_body_len(
+                usize::try_from(screenshot_capture::MAX_SCREENSHOT_BYTES).expect("limit fits") + 1
+            ),
+            Err(CaptureError::ScreenshotCaptureFailed)
+        );
+        assert!(screenshot_capture::validate_screenshot_body_len(24).is_ok());
     }
 
     #[test]

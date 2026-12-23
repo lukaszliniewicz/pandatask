@@ -127,6 +127,10 @@ impl Preferences {
 pub struct PreferencesStore {
     path: PathBuf,
     preferences: Preferences,
+    panel_markup_open: bool,
+    /// The size markup last gave the panel. A window can still report it for a
+    /// moment after it was closed and opened again.
+    markup_size: Option<(f64, f64)>,
 }
 
 impl PreferencesStore {
@@ -147,7 +151,12 @@ impl PreferencesStore {
             }
         };
         preferences.validate()?;
-        Ok(Self { path, preferences })
+        Ok(Self {
+            path,
+            preferences,
+            panel_markup_open: false,
+            markup_size: None,
+        })
     }
 
     pub fn get(&self) -> Preferences {
@@ -163,8 +172,23 @@ impl PreferencesStore {
         Ok(next)
     }
 
+    /// Markup temporarily enlarges the panel; its size is not the remembered
+    /// composing size until markup ends.
+    pub fn set_panel_markup(&mut self, size: Option<(f64, f64)>) {
+        self.panel_markup_open = size.is_some();
+        self.markup_size = size.or(self.markup_size);
+    }
+
+    /// Whether this is the size markup set, give or take a rounded pixel.
+    pub fn is_markup_size(&self, width: f64, height: f64) -> bool {
+        self.markup_size
+            .is_some_and(|(markup_width, markup_height)| {
+                (markup_width - width).abs() <= 1.0 && (markup_height - height).abs() <= 1.0
+            })
+    }
+
     pub fn remember_expanded_size(&mut self, width: f64, height: f64) -> Result<()> {
-        if !self.preferences.remember_expanded_size {
+        if !self.preferences.remember_expanded_size || self.panel_markup_open {
             return Ok(());
         }
         let mut next = self.preferences.clone();
@@ -482,6 +506,47 @@ mod tests {
                 .get()
                 .client_name,
             None
+        );
+    }
+
+    #[test]
+    fn markup_keeps_the_remembered_size_through_close_hide_and_quit() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("preferences.json");
+        let mut store = PreferencesStore::open_at(path.clone()).expect("create preferences");
+        store
+            .remember_expanded_size(440.0, 500.0)
+            .expect("remember composing size");
+        store.set_panel_markup(Some((1132.0, 794.0)));
+        assert!(store.is_markup_size(1132.4, 793.6));
+        assert!(!store.is_markup_size(440.0, 500.0));
+        // A close, a hide for a screenshot and a quit all pass the visible
+        // widget through this entry point while markup is open.
+        for (width, height) in [(1400.0, 900.0), (1300.0, 860.0), (1500.0, 950.0)] {
+            store
+                .remember_expanded_size(width, height)
+                .expect("markup size ignored");
+            assert_eq!(
+                (store.get().expanded_width, store.get().expanded_height),
+                (440.0, 500.0)
+            );
+        }
+        let reloaded = PreferencesStore::open_at(path)
+            .expect("reload preferences")
+            .get();
+        assert_eq!(
+            (reloaded.expanded_width, reloaded.expanded_height),
+            (440.0, 500.0)
+        );
+        store.set_panel_markup(None);
+        // Closed and opened again, the window may still report the large size.
+        assert!(store.is_markup_size(1132.0, 794.0));
+        store
+            .remember_expanded_size(460.0, 520.0)
+            .expect("remember ordinary resize after markup");
+        assert_eq!(
+            (store.get().expanded_width, store.get().expanded_height),
+            (460.0, 520.0)
         );
     }
 

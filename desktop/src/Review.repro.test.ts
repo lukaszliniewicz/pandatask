@@ -43,6 +43,9 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     attachScreenshotToDraft: vi.fn().mockResolvedValue({ status: 'cancelled' }),
     pasteImageIntoDraft: vi.fn().mockResolvedValue({ status: 'empty' }),
     removeDraftScreenshot: vi.fn(),
+    readDraftScreenshot: vi.fn(),
+    replaceDraftScreenshot: vi.fn(),
+    setPanelMarkup: vi.fn(),
     loadOrdinaryDraft: vi.fn(async () => ({ ...protectedState })),
     updateOrdinaryDraft: vi.fn(async (draftId, expectedRevision, text, pasteHint) => {
       protectedState = { draftId, revision: expectedRevision + 1, text, pasteHint };

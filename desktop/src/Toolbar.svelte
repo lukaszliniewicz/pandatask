@@ -169,7 +169,8 @@
       <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void setMenu(false, true)} aria-label="Back to the toolbar" title="Back">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
       </button>
-      <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot')} disabled={screenshotBlocked} aria-label="Screenshot only" title="Choose what to capture and save the screenshot">Screenshot</button>
+      <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot')} disabled={screenshotBlocked} aria-label="Screenshot only" title="Choose what to capture and save the screenshot">Save</button>
+      <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot-markup')} disabled={screenshotBlocked} aria-label="Screenshot to mark up" title="Choose what to capture, then add arrows, boxes, words or a blur">Mark up</button>
       <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot-write')} disabled={screenshotBlocked} aria-label="Screenshot + text" title="Choose what to capture, then add a text note">+ Text</button>
       <button class="snap-choice" type="button" onclick={() => void screenshot('screenshot-speak')} disabled={screenshotBlocked} aria-label="Screenshot + audio" title="Choose what to capture, then record a voice note">+ Audio</button>
     </div>

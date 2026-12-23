@@ -244,6 +244,7 @@ export type ToolbarAction =
   | 'screenshot'
   | 'screenshot-write'
   | 'screenshot-speak'
+  | 'screenshot-markup'
   | 'audio'
   | 'discard-audio'
   | 'hide';
@@ -283,6 +284,10 @@ export interface CaptureApi {
   attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;
   pasteImageIntoDraft(draftId: string, expectedRevision: number, replace: boolean): Promise<{ status: 'empty' | 'occupied' } | { status: 'attached'; draft: OrdinaryDraft }>;
   removeDraftScreenshot(draftId: string, expectedRevision: number): Promise<OrdinaryDraft>;
+  /** The draft's plain picture, for the markup editor. */
+  readDraftScreenshot(draftId: string, expectedRevision: number): Promise<ArrayBuffer>;
+  /** Put a marked picture in its place; the plain one is deleted. */
+  replaceDraftScreenshot(draftId: string, expectedRevision: number, png: Uint8Array): Promise<OrdinaryDraft>;
   updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null, title?: string | null, destination?: CaptureDestinationKind | null): Promise<OrdinaryDraft>;
   commitOrdinaryDraft(draftId: string, expectedRevision: number): Promise<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>;
   getShortcutStatus(): Promise<ShortcutStatus>;
@@ -317,6 +322,8 @@ export interface CaptureApi {
   startWidgetDrag(): Promise<void>;
   startWidgetResize(): Promise<void>;
   setPanelOpen(open: boolean): Promise<void>;
+  /** Make room for the markup editor, or go back to the remembered size. */
+  setPanelMarkup(open: boolean, width: number, height: number): Promise<void>;
   publishToolbarState(toolbar: ToolbarState): Promise<void>;
   onToolbarAction(handler: (action: ToolbarAction) => void): Promise<() => void>;
   getCapturePreferences(): Promise<CapturePreferences>;
