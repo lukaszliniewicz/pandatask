@@ -19,15 +19,15 @@ use crate::{
         open_reader, publish_staged, remove_blob, remove_staged, stage_from_reader, staged_exists,
     },
     capture::{
-        AttachmentDescriptor, BrowserCaptureAction, BrowserSelectionCapture, CaptureEnvelopeKind,
-        CaptureReceipt, CaptureRelationKind, CaptureRelationReference, DecryptedCapture,
-        DeleteReceipt, DeliveryState, PasteHint, PayloadFormat, PendingAppendIntent,
-        SourceCaptureAction, SourceObservationCapture, encode_attachment_capture,
-        encode_browser_selection_capture, encode_desktop_editor_paste_capture,
-        encode_legacy_recovery_text_capture, encode_related_attachment_capture,
-        encode_source_observation_capture, encode_text_annotation_capture, encode_text_capture,
-        validate_attachment_descriptor, validate_capture_relation_reference,
-        validate_receipt_limit,
+        AttachmentDescriptor, BrowserCaptureAction, BrowserSelectionCapture,
+        CaptureDestinationKind, CaptureEnvelopeKind, CaptureReceipt, CaptureRelationKind,
+        CaptureRelationReference, DecryptedCapture, DeleteReceipt, DeliveryState, PasteHint,
+        PayloadFormat, PendingAppendIntent, SourceCaptureAction, SourceObservationCapture,
+        encode_attachment_capture, encode_browser_selection_capture,
+        encode_desktop_editor_paste_capture, encode_legacy_recovery_text_capture,
+        encode_related_attachment_capture, encode_source_observation_capture,
+        encode_text_annotation_capture, encode_text_capture, validate_attachment_descriptor,
+        validate_capture_relation_reference, validate_receipt_limit,
     },
     crypto::{
         decrypt_bytes, decrypt_text, encrypt_bytes, encrypt_spool_key_canary,
@@ -899,13 +899,18 @@ impl<K: KeyProvider> Spool<K> {
         inputs: Vec<AttachmentInput<Box<dyn Read>>>,
         annotation: Option<AnnotationIntentSeed>,
     ) -> Result<AttachmentCaptureSaveOutcome> {
-        self.save_attachment_capture_inputs_with_policy(kind, text, inputs, annotation, false)
+        self.save_attachment_capture_inputs_with_policy(
+            kind, text, None, None, inputs, annotation, false,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn save_attachment_capture_inputs_with_policy(
         &mut self,
         kind: CaptureEnvelopeKind,
         text: Option<&str>,
+        title: Option<&str>,
+        destination: Option<CaptureDestinationKind>,
         mut inputs: Vec<AttachmentInput<Box<dyn Read>>>,
         annotation: Option<AnnotationIntentSeed>,
         force_local: bool,
@@ -923,6 +928,7 @@ impl<K: KeyProvider> Spool<K> {
             Some(relation) => encode_related_attachment_capture(kind, text, descriptors, relation)?,
             None => encode_attachment_capture(kind, text, descriptors)?,
         };
+        let envelope = crate::capture::add_capture_metadata(&envelope, title, destination, None)?;
         let envelope = if annotation
             .as_ref()
             .and_then(AnnotationIntentSeed::relation)
