@@ -1,6 +1,6 @@
 {
   "name": "pandatask",
-  "version": "1.9.13",
+  "version": "1.9.14",
   "description": "Adds a shortcode [task_board board_name=\"unique_board_id\"] to display a task management board.",
   "main": "build/main.js",
   "scripts": {
@@ -67,7 +67,7 @@
     "test:addon": "node --test tests/browser-extension.test.mjs tests/pending-captures.test.mjs tests/note-capture-flow.test.mjs tests/context-capture-boundaries.test.mjs tests/shared-notes-parity.test.mjs",
     "preview:addon": "node scripts/preview-browser-addon.mjs",
     "package:addon": "npm run shared:check && node scripts/package-browser-addon.mjs",
-    "test:notes": "php tests/notes-domain.php && php tests/notes-title-cleanup.php && php tests/notes-assets.php && php tests/notes-storage-isolation.php && php tests/notes-write-failures.php && php tests/notes-read-failures.php && php tests/notes-query.php && php tests/notes-asset-metadata.php && php tests/notes-actions.php && php tests/notes-lifecycle.php && php tests/notes-audio.php && php tests/capture-ingest.php && php tests/capture-privacy.php && php tests/capture-tasks.php && php tests/desktop-source-privacy.php && php tests/note-orphan-collection.php",
+    "test:notes": "php tests/notes-domain.php && php tests/notes-title-cleanup.php && php tests/notes-assets.php && php tests/notes-storage-isolation.php && php tests/notes-write-failures.php && php tests/notes-read-failures.php && php tests/notes-query.php && php tests/notes-asset-metadata.php && php tests/notes-actions.php && php tests/notes-lifecycle.php && php tests/notes-audio.php && php tests/capture-ingest.php && php tests/capture-markdown.php && php tests/capture-privacy.php && php tests/capture-tasks.php && php tests/desktop-source-privacy.php && php tests/note-orphan-collection.php",
     "shared:check": "node scripts/sync-addon-shared.mjs --check",
     "i18n:pot": "node scripts/i18n-pot.mjs",
     "i18n:json": "node scripts/i18n-json.mjs",

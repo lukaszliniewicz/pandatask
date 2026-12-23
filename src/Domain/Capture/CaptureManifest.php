@@ -34,7 +34,7 @@ final class CaptureManifest {
 		}
 		$m        = (array) $value;
 		$required = array( 'protocol_version', 'capture_id', 'kind', 'created_at_ms', 'text', 'observation', 'parent_capture_id', 'parent_note_version', 'assets' );
-		$optional = array( 'title', 'destination', 'client_name' );
+		$optional = array( 'title', 'destination', 'client_name', 'content_format' );
 		if ( array_diff( array_keys( $m ), array_merge( $required, $optional ) ) || array_diff( $required, array_keys( $m ) ) ) {
 			return self::error( 'manifest', 400 );
 		}
@@ -59,11 +59,14 @@ final class CaptureManifest {
 		if ( array_key_exists( 'destination', $m ) && 'task' !== $m['destination'] ) {
 			return self::error( 'manifest', 400 );
 		}
+		if ( array_key_exists( 'content_format', $m ) && 'markdown' !== $m['content_format'] ) {
+			return self::error( 'manifest', 400 );
+		}
 		$has_title       = array_key_exists( 'title', $m );
 		$has_destination = array_key_exists( 'destination', $m );
 		$has_client_name = array_key_exists( 'client_name', $m );
 		$has_text        = 1 === preg_match( '/\S/u', $m['text'] );
-		if ( 'annotation' === $m['kind'] && ( $has_title || $has_destination || $has_client_name ) ) {
+		if ( 'annotation' === $m['kind'] && ( $has_title || $has_destination || $has_client_name || array_key_exists( 'content_format', $m ) ) ) {
 			return self::error( 'manifest', 400 );
 		}
 		if ( 'audio' === $m['kind'] && $has_destination ) {

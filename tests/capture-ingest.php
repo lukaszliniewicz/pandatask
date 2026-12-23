@@ -74,6 +74,20 @@ $check( is_array( $valid ) && is_array( NoteInput::sources( array( CaptureManife
 $selection->observation->method = 'paste'; $raw = json_encode( $selection );
 $check( is_wp_error( CaptureManifest::parse( $raw, hash( 'sha256', $raw ) ) ), 'Paste cannot assert device attribution.' );
 
+// Formatted text is announced by one exact value, and never on an annotation.
+$raw = file_get_contents( dirname( __DIR__ ) . '/desktop/contracts/markdown-note-v1.json' );
+$formatted = CaptureManifest::parse( $raw, hash( 'sha256', $raw ) );
+$check( is_array( $formatted ) && 'markdown' === $formatted['content_format'], 'Markdown fixture accepted.' );
+$check( $formatted['text'] === CaptureManifest::source( $formatted )['excerpt'], 'The source keeps the text as it was typed.' );
+foreach ( array( 'plain', 'html', 'Markdown', '', null, true ) as $format ) {
+	$bad = $m; $bad['content_format'] = $format;
+	$check( is_wp_error( $parse( $bad ) ), 'Only markdown may be named as a format.' );
+}
+$annotation = $m; $annotation['kind'] = 'annotation'; $annotation['parent_capture_id'] = '0199a000-0000-7000-8000-000000000099'; $annotation['parent_note_version'] = 1;
+$check( is_array( $parse( $annotation ) ), 'Plain annotation accepted.' );
+$annotation['content_format'] = 'markdown';
+$check( is_wp_error( $parse( $annotation ) ), 'Annotation refuses a format.' );
+
 // Source excerpts are immutable evidence independent of the editable Note body.
 $quoted = json_decode( file_get_contents( dirname( __DIR__ ) . '/desktop/contracts/selection-v1.json' ), true );
 $quoted['text'] = 'My edited body with commentary.';

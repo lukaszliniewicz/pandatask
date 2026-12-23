@@ -80,7 +80,7 @@ try {
 	[$status] = $rest( 0, 'GET', '/capture-capabilities' ); $check( in_array( $status, array( 401, 403 ), true ), 'Anonymous capabilities refused.' );
 	[$status, $caps] = $rest( $actor, 'GET', '/capture-capabilities' ); $check( 200 === $status && $actor === $caps['actor_user_id'] && 1048576 === $caps['chunk_bytes'], 'Capabilities bind actual authenticated actor.' );
 	$check( 1 === $caps['protocol_version'] && 1 === $caps['observation_version'] && 131072 === $caps['max_manifest_bytes'] && true === $caps['source_excerpts'] && true === $caps['primary_context'] && 393216 === $caps['max_quoted_manifest_bytes'], 'Additive source capabilities retain old protocol and size advertisement.' );
-	$check( true === $caps['capture_titles'] && true === $caps['capture_client_names'] && array( 'text', 'selection', 'screenshot' ) === $caps['capture_task_kinds'], 'Capture task and title capabilities are advertised.' );
+	$check( true === $caps['capture_titles'] && true === $caps['capture_client_names'] && true === $caps['capture_markdown'] && array( 'text', 'selection', 'screenshot' ) === $caps['capture_task_kinds'], 'Capture task and title capabilities are advertised.' );
 	foreach ( array( 'accessibility', 'primary' ) as $method ) {
 		$quoted = $manifest( 'selection', str_repeat( 'b', 65536 ) );
 		$quoted['observation'] = array( 'version' => 1, 'method' => $method, 'observed_at_ms' => 1792108800123, 'producer' => 'pandatask-capture', 'producer_version' => '0.1.9', 'application' => 'Synthetic Reader', 'window' => null, 'document_title' => 'Synthetic title', 'document_uri' => 'https://example.test/synthetic', 'file_locator' => null, 'excerpt' => str_repeat( 'q', 65536 ) );
@@ -123,6 +123,20 @@ try {
 	$note_ids[] = $titled_receipt['note_id'];
 	$titled_note = $notes->find_note( $titled_receipt['note_id'] ); $titled_sources = $notes->sources( $titled_receipt['note_id'] ); $titled_locator = json_decode( $titled_sources[0]['locator_json'], true );
 	$check( 'Titled capture' === $titled_note['title'] && 'Synthetic laptop' === $titled_locator['client_name'] && 1792108800123 === $titled_locator['created_at_ms'], 'Titled note stores title and client name beside created_at_ms.' );
+
+	$formatted = $manifest( 'text', "**Order** the chairs\n- [two benches](https://example.test/benches)\n- <b>twelve</b> [list](file:///synthetic/list.odt) [x](javascript:alert)" ); $formatted['content_format'] = 'markdown';
+	[$status, $formatted_receipt] = $submit( $formatted );
+	$check( 200 === $status && 'committed' === $formatted_receipt['state'], 'Formatted note accepted.' );
+	$note_ids[] = $formatted_receipt['note_id'];
+	$formatted_note = $notes->find_note( $formatted_receipt['note_id'] ); $formatted_sources = $notes->sources( $formatted_receipt['note_id'] );
+	$check( str_contains( $formatted_note['content'], '<strong>Order</strong> the chairs' ) && str_contains( $formatted_note['content'], '<li><a href="https://example.test/benches">two benches</a></li>' ), 'Formatted note survives WordPress sanitisation.' );
+	$check( str_contains( $formatted_note['content'], '&lt;b&gt;twelve&lt;/b&gt; list (file:///synthetic/list.odt) x (javascript:alert)' ), 'Typed HTML and other addresses stay as text.' );
+	$check( $formatted['text'] === $formatted_sources[0]['excerpt'], 'Formatted note source keeps the typed text.' );
+	$formatted_task = $manifest( 'text', "**Order** the chairs\n\n> before *Friday*" ); $formatted_task['content_format'] = 'markdown'; $formatted_task['destination'] = 'task';
+	[$status, $formatted_task_receipt] = $submit( $formatted_task );
+	$task_ids[] = $formatted_task_receipt['task_id'];
+	$formatted_task_row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$prefix}tasks WHERE id = %d", $formatted_task_receipt['task_id'] ) );
+	$check( 200 === $status && 'Order the chairs' === $formatted_task_row->name && str_contains( $formatted_task_row->description, '<blockquote>' ) && str_contains( $formatted_task_row->description, '<em>Friday</em>' ), 'Formatted task has a plain name and a formatted description.' );
 
 	$text_task = $manifest( 'text', "Plan the launch.\n\nInvite the volunteers on Friday." ); $text_task['title'] = 'Launch plan'; $text_task['destination'] = 'task';
 	$text_task['observation'] = array( 'version' => 1, 'method' => 'accessibility', 'observed_at_ms' => 1792108800123, 'producer' => 'pandatask-capture', 'producer_version' => '0.1.11', 'application' => 'Synthetic Reader', 'window' => null, 'document_title' => 'Synthetic plan', 'document_uri' => 'https://example.test/plan', 'file_locator' => null );
