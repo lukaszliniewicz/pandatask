@@ -13,6 +13,7 @@ use Pandatask\Application\Note\NoteWriter;
 use Pandatask\Domain\Capture\CaptureManifest;
 use Pandatask\Http\Rest\V1\CaptureRouteRegistrar;
 use Pandatask\Infrastructure\Media\NoteAssetStorage;
+use Pandatask\Infrastructure\Notifications\TaskBoardUrlResolver;
 use Pandatask\Infrastructure\Persistence\CaptureIngestRepository;
 use Pandatask\Infrastructure\Persistence\DatabaseContext;
 use Pandatask\Infrastructure\Persistence\NoteLifecycleRepository;
@@ -197,7 +198,9 @@ try {
 	$check( 'Screenshot task' === $shot_note['title'] && 2 === (int) $shot_note['version'] && 'Synthetic laptop' === $shot_locator['client_name'], 'Screenshot task note stores title, linked version and client name.' );
 	$shot_rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$prefix}tasks WHERE id = %d", $shot_receipt['task_id'] ) );
 	$shot_row_task = $shot_rows[0] ?? null;
-	$check( is_object( $shot_row_task ) && 'user_' . $actor === $shot_row_task->board_name && 'untriaged' === $shot_row_task->inbox_state && 'desktop' === $shot_row_task->capture_source && str_contains( (string) $shot_row_task->capture_url, 'open_note=' . $shot_receipt['note_id'] ), 'Screenshot task is an untriaged desktop inbox task linked to its note page.' );
+	$shot_resolved_url = TaskBoardUrlResolver::resolve_note( 'user_' . $actor, $shot_receipt['note_id'] );
+	$shot_expected_url = $shot_resolved_url ? esc_url_raw( $shot_resolved_url ) : null;
+	$check( is_object( $shot_row_task ) && 'user_' . $actor === $shot_row_task->board_name && 'untriaged' === $shot_row_task->inbox_state && 'desktop' === $shot_row_task->capture_source && $shot_row_task->capture_url === $shot_expected_url && ( null === $shot_expected_url || str_contains( $shot_row_task->capture_url, 'open_note=' . $shot_receipt['note_id'] ) ), 'Screenshot task is an untriaged desktop inbox task linked to its note page when a board page exists.' );
 	$check( 1 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$prefix}note_references WHERE note_id = %d AND target_type = 'task' AND target_id = %d", $shot_receipt['note_id'], $shot_receipt['task_id'] ) ) && 1 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$prefix}note_actions WHERE note_id = %d AND capture_id = %s AND task_id = %d", $shot_receipt['note_id'], 'desktop:' . $shot_task['capture_id'], $shot_receipt['task_id'] ) ), 'Screenshot task is linked both ways with a durable note action receipt.' );
 	$shot_assets = ( new \Pandatask\Infrastructure\Persistence\NoteAssetRepository() )->list_for_note( $shot_receipt['note_id'] ); foreach ( $shot_assets as $asset ) { $published_keys[] = $asset['storage_key']; }
 	$check( 1 === count( $shot_assets ) && null === $state( $shot_task['capture_id'] )['manifest_json'], 'Screenshot task keeps its asset and removes staging after final acceptance.' );

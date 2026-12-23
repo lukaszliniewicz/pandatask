@@ -122,18 +122,25 @@ final class CaptureIngestService {
 					if ( ! $this->ledger->admits( $actor, $bytes ) ) {
 						return CaptureManifest::error( 'quota', 429 );
 					}
-					$row = null === $row ? $this->ledger->reserve( $actor, $manifest, $raw, $digest ) : $this->ledger->update(
-						$row,
-						array(
+					if ( null === $row ) {
+						$row = $this->ledger->reserve( $actor, $manifest, $raw, $digest );
+					} else {
+						$fields = array(
 							'manifest_json'  => $raw,
 							'state'          => 'uploading',
 							'generation'     => bin2hex( random_bytes( 24 ) ),
 							'reserved_bytes' => $bytes,
 							'journal_json'   => '{}',
-							'task_id'        => null,
-							'destination'    => $manifest['destination'] ?? null,
-						)
-					);
+						);
+						if ( isset( $manifest['destination'] ) ) {
+							$fields['task_id']     = null;
+							$fields['destination'] = $manifest['destination'];
+						} elseif ( null !== ( $row['task_id'] ?? null ) || null !== ( $row['destination'] ?? null ) ) {
+							$fields['task_id']     = null;
+							$fields['destination'] = null;
+						}
+						$row = $this->ledger->update( $row, $fields );
+					}
 				}
 				if ( ! $manifest['assets'] ) {
 					return $this->commit_row( $row, $manifest, $replayed );
@@ -636,7 +643,7 @@ final class CaptureIngestService {
 			$result = $this->create_inbox_task(
 				$manifest,
 				$actor,
-				null,
+				self::observation_url( $manifest ),
 				function ( int $task_id ) use ( &$row ): bool {
 					$row = $this->ledger->update(
 						$row,
@@ -703,22 +710,64 @@ final class CaptureIngestService {
 			throw new RuntimeException( 'Capture storage unavailable.' );
 		}
 		if ( null === $note || null !== $note['trashed_at'] ) {
-			return CaptureManifest::error( 'purged', 410 );
+			$last_version = null === $note ? (int) ( $row['note_version'] ?? 0 ) : (int) $note['version'];
+			return $this->commit_unlinked_task( $row, $manifest, $actor, $note_id, $replayed, $last_version );
 		}
+		$result = $this->link_screenshot_task( $row, $manifest, $actor, $note_id, $note );
+		if ( is_wp_error( $result ) && 'pandatask_note_conflict' === $result->get_error_code() ) {
+			$note = $this->notes->find_note( $note_id );
+			if ( NoteRepository::query_failed() ) {
+				throw new RuntimeException( 'Capture storage unavailable.' );
+			}
+			if ( null === $note || null !== $note['trashed_at'] ) {
+				$last_version = null === $note ? (int) ( $row['note_version'] ?? 0 ) : (int) $note['version'];
+				return $this->commit_unlinked_task( $row, $manifest, $actor, $note_id, $replayed, $last_version );
+			}
+			$result = $this->link_screenshot_task( $row, $manifest, $actor, $note_id, $note );
+			if ( is_wp_error( $result ) && 'pandatask_note_conflict' === $result->get_error_code() ) {
+				return $this->receipt( $row, $replayed );
+			}
+		}
+		if ( is_wp_error( $result ) && 'pandatask_capture_note_missing' === $result->get_error_code() ) {
+			$last_version = (int) ( $row['note_version'] ?? 0 );
+			$missing      = $this->notes->find_note( $note_id );
+			if ( null !== $missing ) {
+				$last_version = (int) $missing['version'];
+			}
+			return $this->commit_unlinked_task( $row, $manifest, $actor, $note_id, $replayed, $last_version );
+		}
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return $this->accepted( $actor, $row, $replayed );
+	}
+
+	/**
+	 * Attempt to create and link one screenshot task at the Note's current version.
+	 *
+	 * @param array $row Row.
+	 * @param array $manifest Manifest.
+	 * @param int   $actor Actor.
+	 * @param int   $note_id Note ID.
+	 * @param array $note Note row.
+	 * @return array|WP_Error Task reference or error.
+	 */
+	private function link_screenshot_task( array &$row, array $manifest, int $actor, int $note_id, array $note ): array|WP_Error {
 		$expected = (int) $note['version'];
-		$result   = $this->writer->with_graph_locks(
-			function () use ( &$row, $manifest, $actor, $note, $note_id, $expected ): array|WP_Error {
+		$url      = TaskBoardUrlResolver::resolve_note( (string) $note['board_name'], (int) $note['id'] );
+		return $this->writer->with_graph_locks(
+			function () use ( &$row, $manifest, $actor, $note_id, $expected, $url ): array|WP_Error {
 				$task_id = $this->create_inbox_task(
 					$manifest,
 					$actor,
-					$note,
+					is_string( $url ) ? $url : null,
 					function ( int $task_id ) use ( &$row, $actor, $note_id, $expected, $manifest ): bool|WP_Error {
 						$locked = $this->notes->lock_note( $note_id );
 						if ( NoteRepository::query_failed() ) {
 							return NoteRepository::storage_error();
 						}
 						if ( null === $locked || null !== $locked['trashed_at'] ) {
-							return CaptureManifest::error( 'purged', 410 );
+							return new WP_Error( 'pandatask_capture_note_missing', __( 'The note is no longer available.', 'pandatask' ), array( 'status' => 409 ) );
 						}
 						if ( (int) $locked['version'] !== $expected ) {
 							return new WP_Error(
@@ -749,6 +798,43 @@ final class CaptureIngestService {
 				return is_wp_error( $task_id ) ? $task_id : array( 'task_id' => $task_id );
 			}
 		);
+	}
+
+	/**
+	 * Accept a task when its Note is in the bin or gone, without linking it.
+	 *
+	 * @param array $row Row.
+	 * @param array $manifest Manifest.
+	 * @param int   $actor Actor.
+	 * @param int   $note_id Recorded Note ID.
+	 * @param bool  $replayed Replay marker.
+	 * @param int   $last_version Last known Note version.
+	 * @return array|WP_Error Receipt.
+	 */
+	private function commit_unlinked_task( array &$row, array $manifest, int $actor, int $note_id, bool $replayed, int $last_version ): array|WP_Error {
+		$result = $this->writer->with_graph_locks(
+			function () use ( &$row, $manifest, $actor, $note_id, $last_version ): array|WP_Error {
+				$task_id = $this->create_inbox_task(
+					$manifest,
+					$actor,
+					null,
+					function ( int $task_id ) use ( &$row, $note_id, $last_version ): bool {
+						$row = $this->ledger->update(
+							$row,
+							array(
+								'state'          => 'committed',
+								'note_id'        => $note_id,
+								'note_version'   => $last_version,
+								'task_id'        => $task_id,
+								'reserved_bytes' => 0,
+							)
+						);
+						return true;
+					}
+				);
+				return is_wp_error( $task_id ) ? $task_id : array( 'task_id' => $task_id );
+			}
+		);
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -758,15 +844,15 @@ final class CaptureIngestService {
 	/**
 	 * Create an untriaged desktop Inbox task through the canonical mutation service.
 	 *
-	 * @param array      $manifest      Manifest.
-	 * @param int        $actor         Actor.
-	 * @param array|null $note          Note row for a screenshot task link.
-	 * @param callable   $before_commit Atomic ledger/link callback.
+	 * @param array       $manifest      Manifest.
+	 * @param int         $actor         Actor.
+	 * @param string|null $url           Capture URL, or null to omit it.
+	 * @param callable    $before_commit Atomic ledger/link callback.
 	 * @return int|WP_Error Task ID or error.
 	 */
-	private function create_inbox_task( array $manifest, int $actor, ?array $note, callable $before_commit ): int|WP_Error {
+	private function create_inbox_task( array $manifest, int $actor, ?string $url, callable $before_commit ): int|WP_Error {
 		$task_id = $this->mutations->createTask(
-			$this->task_data( $manifest, $actor, $note ),
+			$this->task_data( $manifest, $actor, $url ),
 			array(
 				'actor_id'      => $actor,
 				'creator_id'    => $actor,
@@ -785,20 +871,18 @@ final class CaptureIngestService {
 	/**
 	 * Build task input with the same fields an Inbox capture writes.
 	 *
-	 * @param array      $manifest Manifest.
-	 * @param int        $actor Actor.
-	 * @param array|null $note Note row for a screenshot task.
+	 * @param array       $manifest Manifest.
+	 * @param int         $actor Actor.
+	 * @param string|null $url Capture URL, or null to omit it.
 	 * @return array Task data.
 	 */
-	private function task_data( array $manifest, int $actor, ?array $note ): array {
-		$name        = self::task_name( $manifest );
-		$description = self::task_description( $manifest, $name );
-		$url         = null === $note ? self::observation_url( $manifest ) : TaskBoardUrlResolver::resolve_note( (string) $note['board_name'], (int) $note['id'] );
+	private function task_data( array $manifest, int $actor, ?string $url ): array {
+		$identity    = self::task_identity( $manifest );
 		$capture_url = is_string( $url ) && '' !== $url ? esc_url_raw( $url ) : '';
 		$data        = array(
 			'board_name'     => 'user_' . $actor,
-			'name'           => $name,
-			'description'    => TaskDescriptionService::sanitize( $description ),
+			'name'           => $identity['name'],
+			'description'    => TaskDescriptionService::sanitize( self::task_description( $manifest, $identity ) ),
 			'status'         => 'pending',
 			'priority'       => 5,
 			'task_type'      => 'task',
@@ -810,47 +894,85 @@ final class CaptureIngestService {
 		if ( '' !== $capture_url ) {
 			$data['attachment_type']     = 'link';
 			$data['attachment_url']      = $capture_url;
-			$data['attachment_filename'] = $name;
+			$data['attachment_filename'] = $identity['name'];
 		}
 		return $data;
 	}
 
 	/**
-	 * Derive the task name from the title or first non-blank text line.
+	 * Derive the task name and any label text lost to sanitisation.
 	 *
 	 * @param array $manifest Manifest.
-	 * @return string Task name.
+	 * @return array{name:string,title_lost:?string,name_lost:bool} Task identity.
 	 */
-	private static function task_name( array $manifest ): string {
+	private static function task_identity( array $manifest ): array {
+		$name       = '';
+		$title_lost = null;
+		$name_lost  = false;
 		if ( array_key_exists( 'title', $manifest ) ) {
-			$name = sanitize_text_field( $manifest['title'] );
-		} else {
-			$line = '';
-			foreach ( (array) preg_split( '/\R/u', (string) $manifest['text'] ) as $candidate ) {
-				if ( 1 === preg_match( '/\S/u', $candidate ) ) {
-					$line = $candidate;
-					break;
-				}
+			$title     = (string) $manifest['title'];
+			$sanitized = sanitize_text_field( $title );
+			$trimmed   = trim( $title );
+			if ( $trimmed !== $sanitized ) {
+				$title_lost = $title;
 			}
-			$name = sanitize_text_field( $line );
+			if ( '' !== $sanitized ) {
+				$name      = self::cut_name( $sanitized, 255 );
+				$name_lost = $sanitized !== $name || $trimmed !== $sanitized;
+			}
 		}
-		return self::cut_name( $name, 255 );
+		if ( '' === $name ) {
+			foreach ( (array) preg_split( '/\R/u', (string) $manifest['text'] ) as $candidate ) {
+				$sanitized = sanitize_text_field( $candidate );
+				if ( '' === $sanitized ) {
+					continue;
+				}
+				$name      = self::cut_name( $sanitized, 255 );
+				$trimmed   = trim( $candidate );
+				$name_lost = $trimmed !== $sanitized || $sanitized !== $name;
+				break;
+			}
+		}
+		if ( '' === $name ) {
+			$name = __( 'Desktop capture', 'pandatask' );
+		}
+		return array(
+			'name'       => $name,
+			'title_lost' => $title_lost,
+			'name_lost'  => $name_lost,
+		);
 	}
 
 	/**
-	 * Derive the task description, omitting text that is only the name.
+	 * Build an escaped plain-text description, keeping paragraphs and line breaks.
 	 *
-	 * @param array  $manifest Manifest.
-	 * @param string $name Task name.
-	 * @return string Raw description for sanitization.
+	 * @param array $manifest Manifest.
+	 * @param array $identity Task identity.
+	 * @return string Description HTML.
 	 */
-	private static function task_description( array $manifest, string $name ): string {
+	private static function task_description( array $manifest, array $identity ): string {
+		$paragraphs = array();
+		if ( null !== $identity['title_lost'] ) {
+			$paragraphs[] = self::paragraph_html( (string) $identity['title_lost'] );
+		}
 		$text      = (string) $manifest['text'];
 		$collapsed = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
-		if ( '' === $collapsed || $collapsed === $name ) {
-			return '';
+		if ( '' !== $collapsed && ( true === $identity['name_lost'] || $collapsed !== $identity['name'] ) ) {
+			foreach ( (array) preg_split( '/\R{2,}/u', $text ) as $part ) {
+				$paragraphs[] = self::paragraph_html( (string) $part );
+			}
 		}
-		return $text;
+		return implode( '', $paragraphs );
+	}
+
+	/**
+	 * Escape one plain-text paragraph and keep single line breaks.
+	 *
+	 * @param string $text Plain text.
+	 * @return string Safe paragraph HTML.
+	 */
+	private static function paragraph_html( string $text ): string {
+		return '<p>' . nl2br( esc_html( trim( $text ) ), false ) . '</p>';
 	}
 
 	/**
@@ -945,7 +1067,10 @@ final class CaptureIngestService {
 	private function annotate( array $row, array $manifest, array $prepared ): array|WP_Error {
 		$actor  = (int) $row['actor_user_id'];
 		$parent = $this->ledger->find( $actor, $manifest['parent_capture_id'] );
-		if ( null === $parent || ! in_array( $parent['state'], array( 'committed', 'purged' ), true ) || null === $parent['note_id'] ) {
+		if ( null === $parent || ! in_array( $parent['state'], array( 'committed', 'purged' ), true ) ) {
+			return CaptureManifest::error( 'parent_conflict', 409 );
+		}
+		if ( 'task' === ( $parent['destination'] ?? null ) && null === $parent['note_id'] ) {
 			return CaptureManifest::error( 'parent_conflict', 409 );
 		}
 		$parent = $this->reconcile( $parent );

@@ -194,5 +194,9 @@ test( 'capture sources read as the D3 names while stored values stay as they are
 	assert.equal( captureSourceLabel( 'email' ), 'Email' );
 	assert.equal( captureSourceLabel( 'some_new_source' ), 'Some new source' );
 	const desktopSource = read( 'src/components/notes/NoteDesktopSource.jsx' );
-	assert.match( desktopSource, /__\( 'Computer', 'pandatask' \), source\.locator\.client_name/ );
+	assert.match( desktopSource, /__\( 'Computer', 'pandatask' \), source\.locator\?\.client_name/ );
+	assert.match( desktopSource, /const computer = typeof source\.locator\?\.client_name === 'string'/ );
+	assert.match( desktopSource, /if \(!observation && !computer\) return null/ );
+	assert.match( desktopSource, /\{observation && <p>/ );
+	assert.match( desktopSource, /\.\.\.\(observation \? \[/ );
 } );

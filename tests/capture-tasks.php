@@ -62,8 +62,9 @@ namespace {
 		public static int $writer_calls = 0;
 		public static int $graph_locks = 0;
 		public static ?WP_Error $fail_next_task = null;
-		public static bool $fail_next_ledger_update = false;
 		public static bool $fail_task_after_before_commit = false;
+		public static bool $reject_task_columns = false;
+		public static $on_lock_note = null;
 
 		public static function reset(): void {
 			self::$ledger = array();
@@ -86,8 +87,9 @@ namespace {
 			self::$writer_calls = 0;
 			self::$graph_locks = 0;
 			self::$fail_next_task = null;
-			self::$fail_next_ledger_update = false;
 			self::$fail_task_after_before_commit = false;
+			self::$reject_task_columns = false;
+			self::$on_lock_note = null;
 		}
 
 		public static function snapshot(): array {
@@ -135,6 +137,11 @@ namespace {
 
 		public static function delete_task( int $id ): void {
 			unset( self::$tasks[ $id ] );
+		}
+
+		public static function trash_note( int $id ): void {
+			if ( ! isset( self::$notes[ $id ] ) ) { throw new RuntimeException( 'Missing synthetic note.' ); }
+			self::$notes[ $id ]['trashed_at'] = '2026-10-16 00:03:00';
 		}
 
 		public static function age_ledger_row( int $id ): void {
@@ -217,7 +224,11 @@ namespace Pandatask\Infrastructure\Media {
 namespace Pandatask\Infrastructure\Persistence {
 	final class NoteRepository {
 		public function find_note( int $id ): ?array { return \CaptureTasksHarness::$notes[ $id ] ?? null; }
-		public function lock_note( int $id ): ?array { return $this->find_note( $id ); }
+		public function lock_note( int $id ): ?array {
+			$hook = \CaptureTasksHarness::$on_lock_note;
+			if ( is_callable( $hook ) ) { $hook( $id ); }
+			return $this->find_note( $id );
+		}
 		public function find_capture( int $actor, string $capture_id ): ?array {
 			foreach ( \CaptureTasksHarness::$notes as $note ) {
 				if ( (int) $note['created_by'] === $actor && $note['capture_id'] === $capture_id ) { return $note; }
@@ -298,24 +309,28 @@ namespace Pandatask\Infrastructure\Persistence {
 				'generation'     => bin2hex( random_bytes( 24 ) ),
 				'note_id'        => null,
 				'note_version'   => null,
-				'task_id'        => null,
-				'destination'    => $manifest['destination'] ?? null,
 				'journal_json'   => '{}',
 				'reserved_bytes' => array_sum( array_column( $manifest['assets'], 'byte_length' ) ),
 				'created_at'     => $now,
 				'updated_at'     => $now,
 			);
+			if ( isset( $manifest['destination'] ) ) {
+				$row['task_id']     = null;
+				$row['destination'] = $manifest['destination'];
+			}
+			if ( \CaptureTasksHarness::$reject_task_columns && ( array_key_exists( 'task_id', $row ) || array_key_exists( 'destination', $row ) ) ) {
+				throw new \RuntimeException( 'Unknown capture ledger column.' );
+			}
 			\CaptureTasksHarness::$ledger[ $id ] = $row;
 			return $row;
 		}
 
 		public function update( array $row, array $fields ): array {
-			if ( \CaptureTasksHarness::$fail_next_ledger_update ) {
-				\CaptureTasksHarness::$fail_next_ledger_update = false;
-				throw new \RuntimeException( 'Capture storage unavailable.' );
-			}
 			$id = (int) $row['id'];
 			if ( ! isset( \CaptureTasksHarness::$ledger[ $id ] ) ) { throw new \RuntimeException( 'Capture storage unavailable.' ); }
+			if ( \CaptureTasksHarness::$reject_task_columns && ( array_key_exists( 'task_id', $fields ) || array_key_exists( 'destination', $fields ) ) ) {
+				throw new \RuntimeException( 'Unknown capture ledger column.' );
+			}
 			$fields['updated_at'] = gmdate( 'Y-m-d H:i:s' );
 			\CaptureTasksHarness::$ledger[ $id ] = array_replace( \CaptureTasksHarness::$ledger[ $id ], $fields );
 			return \CaptureTasksHarness::$ledger[ $id ];
@@ -495,7 +510,14 @@ namespace Pandatask\Application\Task {
 			try {
 				if ( isset( $context['before_commit'] ) ) {
 					$result = $context['before_commit']( $task_id, $actor );
-					if ( is_wp_error( $result ) ) { \CaptureTasksHarness::restore( $snapshot ); return $result; }
+					if ( is_wp_error( $result ) ) {
+						$current_notes = \CaptureTasksHarness::$notes;
+						\CaptureTasksHarness::restore( $snapshot );
+						if ( in_array( $result->get_error_code(), array( 'pandatask_note_conflict', 'pandatask_capture_note_missing' ), true ) ) {
+							\CaptureTasksHarness::$notes = $current_notes;
+						}
+						return $result;
+					}
 					if ( \CaptureTasksHarness::$fail_task_after_before_commit ) {
 						\CaptureTasksHarness::$fail_task_after_before_commit = false;
 						throw new \RuntimeException( 'Synthetic task commit failure.' );
@@ -685,7 +707,7 @@ namespace {
 	$same( 'desktop', $created['capture_source'], 'Text task capture source.' );
 	$same( 7, $created['creator_id'], 'Text task creator.' );
 	$same( 'Launch plan', $created['name'], 'Title wins as task name.' );
-	$same( "Plan the launch.\n\nInvite the volunteers on Friday.", $created['description'], 'Task description keeps the whole text and paragraphs.' );
+	$same( '<p>Plan the launch.</p><p>Invite the volunteers on Friday.</p>', $created['description'], 'Task description keeps the whole text and paragraphs.' );
 	$same( 'https://example.test/synthetic/page', $created['capture_url'], 'HTTP observation URI becomes capture URL.' );
 	$same( 'link', $created['attachment_type'], 'Inbox link attachment type.' );
 	$same( 'https://example.test/synthetic/page', $created['attachment_url'], 'Inbox link attachment URL.' );
@@ -731,7 +753,7 @@ namespace {
 	$long_task = \CaptureTasksHarness::$tasks[ $long_receipt['task_id'] ];
 	$same( implode( ' ', array_slice( $words, 0, 51 ) ), $long_task['name'], 'Long task name is cut at a word boundary.' );
 	$check( strlen( $long_task['name'] ) <= 255, 'Task name respects its limit.' );
-	$same( $long_line, $long_task['description'], 'Long text remains the full description.' );
+	$same( '<p>' . $long_line . '</p>', $long_task['description'], 'Long text remains the full description.' );
 	$same( null, $long_task['capture_url'], 'Local file URI is not a task capture URL.' );
 
 	CaptureTasksHarness::reset();
@@ -740,7 +762,71 @@ namespace {
 	[$title_receipt] = $submit( $service, $title_only );
 	$title_task = \CaptureTasksHarness::$tasks[ $title_receipt['task_id'] ];
 	$same( 'Explicit title', $title_task['name'], 'Explicit title wins over text.' );
-	$same( 'Different body stays as description.', $title_task['description'], 'Description keeps text when it differs from title.' );
+	$same( '<p>Different body stays as description.</p>', $title_task['description'], 'Description keeps text when it differs from title.' );
+
+	// Plain-text descriptions escape markup, keep paragraphs and line breaks.
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$markup_text = "Anna <anna@example.org>\n\nVec<String> and if x < 5 and y > 3\n\nLiteral <img src=\"x\" onerror=\"alert(1)\"> tag";
+	$markup_manifest = $manifest( array( 'text' => $markup_text, 'title' => 'Angle brackets', 'destination' => 'task' ) );
+	[$markup_receipt] = $submit( $service, $markup_manifest );
+	$markup_task = \CaptureTasksHarness::$tasks[ $markup_receipt['task_id'] ];
+	$markup_stored = $markup_task['description'];
+	$markup_rendered = \Pandatask\Application\Task\TaskDescriptionService::render( $markup_stored );
+	$check( str_contains( $markup_stored, '<p>Anna &lt;anna@example.org&gt;</p>' ), 'Angle brackets in stored description are escaped.' );
+	$check( str_contains( $markup_stored, '<p>Vec&lt;String&gt; and if x &lt; 5 and y &gt; 3</p>' ), 'Generic type and comparison text survives escaped.' );
+	$check( str_contains( $markup_stored, '&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt;' ) && ! str_contains( $markup_stored, '<img' ), 'Literal img markup stays escaped text in storage.' );
+	$check( str_contains( $markup_rendered, 'Anna &lt;anna@example.org&gt;' ) && str_contains( $markup_rendered, '&lt;img src=&quot;x&quot;' ) && ! str_contains( $markup_rendered, '<img' ) && 3 === substr_count( $markup_rendered, '<p>' ), 'Rendered description keeps escaped text and separate paragraphs.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$lines_manifest = $manifest( array( 'text' => "First line\nSecond line\n\nNew paragraph", 'title' => 'Line breaks', 'destination' => 'task' ) );
+	[$lines_receipt] = $submit( $service, $lines_manifest );
+	$lines_task = \CaptureTasksHarness::$tasks[ $lines_receipt['task_id'] ];
+	$lines_rendered = \Pandatask\Application\Task\TaskDescriptionService::render( $lines_task['description'] );
+	$check( str_contains( $lines_task['description'], '<p>First line<br>' . "\n" . 'Second line</p><p>New paragraph</p>' ), 'Single line breaks and blank-line paragraphs stay in stored description.' );
+	$check( str_contains( $lines_rendered, 'First line<br>' ) && str_contains( $lines_rendered, '<p>New paragraph</p>' ), 'Rendered description keeps line breaks and paragraphs.' );
+
+	// Name fallback, lost label characters and markup-only labels.
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$lost_line_manifest = $manifest( array( 'text' => 'Anna <anna@example.org>', 'destination' => 'task' ) );
+	[$lost_line_receipt] = $submit( $service, $lost_line_manifest );
+	$lost_line_task = \CaptureTasksHarness::$tasks[ $lost_line_receipt['task_id'] ];
+	$same( 'Anna', $lost_line_task['name'], 'Single text line losing bracketed characters still names the task.' );
+	$same( '<p>Anna &lt;anna@example.org&gt;</p>', $lost_line_task['description'], 'Single text line losing characters keeps whole text as description.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$markup_first_manifest = $manifest( array( 'text' => "<b></b>\nSecond real line\n\nThird paragraph", 'destination' => 'task' ) );
+	[$markup_first_receipt] = $submit( $service, $markup_first_manifest );
+	$markup_first_task = \CaptureTasksHarness::$tasks[ $markup_first_receipt['task_id'] ];
+	$same( 'Second real line', $markup_first_task['name'], 'All-markup first line falls back to the next line.' );
+	$check( str_contains( $markup_first_task['description'], '<p>&lt;b&gt;&lt;/b&gt;<br>' ) && str_contains( $markup_first_task['description'], 'Second real line' ) && str_contains( $markup_first_task['description'], '<p>Third paragraph</p>' ), 'All-markup first line stays in escaped description text.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$lost_title_manifest = $manifest( array( 'text' => "Real line\nSecond line", 'title' => '<foo>', 'destination' => 'task' ) );
+	[$lost_title_receipt] = $submit( $service, $lost_title_manifest );
+	$lost_title_task = \CaptureTasksHarness::$tasks[ $lost_title_receipt['task_id'] ];
+	$same( 'Real line', $lost_title_task['name'], 'Markup-only title falls back to first surviving text line.' );
+	$check( str_starts_with( $lost_title_task['description'], '<p>&lt;foo&gt;</p><p>Real line<br>' ) && str_contains( $lost_title_task['description'], 'Second line' ), 'Lost title leads the description as its own paragraph before the whole text.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$markup_only = $manifest( array( 'text' => '<em></em>', 'title' => '<foo>', 'destination' => 'task' ) );
+	[$markup_only_receipt] = $submit( $service, $markup_only );
+	$markup_only_task = \CaptureTasksHarness::$tasks[ $markup_only_receipt['task_id'] ];
+	$same( 'Desktop capture', $markup_only_task['name'], 'All-markup title and text use the translated fallback name.' );
+	$same( '<p>&lt;foo&gt;</p><p>&lt;em&gt;&lt;/em&gt;</p>', $markup_only_task['description'], 'All-markup title and text keep both pieces escaped.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$lost_nonempty_manifest = $manifest( array( 'text' => 'Task body', 'title' => 'Anna <anna@example.org>', 'destination' => 'task' ) );
+	[$lost_nonempty_receipt] = $submit( $service, $lost_nonempty_manifest );
+	$lost_nonempty_task = \CaptureTasksHarness::$tasks[ $lost_nonempty_receipt['task_id'] ];
+	$same( 'Anna', $lost_nonempty_task['name'], 'Non-empty title losing characters still names the task.' );
+	$check( str_starts_with( $lost_nonempty_task['description'], '<p>Anna &lt;anna@example.org&gt;</p>' ) && str_contains( $lost_nonempty_task['description'], '<p>Task body</p>' ), 'Lost non-empty title leads description and full text follows.' );
 
 	// Screenshot task: uploading receipt, chunk ack, committed receipt and link.
 	CaptureTasksHarness::reset();
@@ -840,7 +926,98 @@ namespace {
 	$same( 1, count( \CaptureTasksHarness::$notes ), 'Retry does not duplicate the note.' );
 	$same( 1, count( \CaptureTasksHarness::$tasks ), 'Retry creates one task.' );
 	$same( 'Recovered screenshot', \CaptureTasksHarness::$tasks[200]['name'], 'Retried task name.' );
-	$same( "Screenshot with follow-up notes.", \CaptureTasksHarness::$tasks[200]['description'], 'Screenshot text becomes description unless it is only the name.' );
+	$same( '<p>Screenshot with follow-up notes.</p>', \CaptureTasksHarness::$tasks[200]['description'], 'Screenshot text becomes description unless it is only the name.' );
+
+	// Note conflicts during the screenshot task step: retry once, then return uploading.
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$conflict_once_manifest = $manifest( array( 'kind' => 'screenshot', 'text' => '', 'title' => 'Conflict once', 'destination' => 'task', 'assets' => array( $descriptor( $png ) ) ) );
+	$submit( $service, $conflict_once_manifest );
+	$chunk( $service, $conflict_once_manifest, $png );
+	$edits = 1;
+	\CaptureTasksHarness::$on_lock_note = static function ( int $id ) use ( &$edits ): void {
+		if ( $edits > 0 ) { --$edits; \CaptureTasksHarness::edit_note( $id ); }
+	};
+	$conflict_once = $service->commit( $conflict_once_manifest['capture_id'], 7 );
+	\CaptureTasksHarness::$on_lock_note = null;
+	$assert_keys( $conflict_once, $task_keys, 'One note conflict recovered' );
+	$check( is_array( $conflict_once ) && 'committed' === $conflict_once['state'] && 10 === $conflict_once['note_id'] && 3 === $conflict_once['note_version'] && is_int( $conflict_once['task_id'] ), 'One note conflict re-reads and links at the new version.' );
+	$same( 3, \CaptureTasksHarness::$notes[10]['version'], 'Recovered conflict bumps the note once more.' );
+	$same( 1, count( \CaptureTasksHarness::$tasks ), 'Recovered conflict leaves one task.' );
+	$same( 1, count( \CaptureTasksHarness::$note_references[10] ), 'Recovered conflict links the note once.' );
+	$same( $conflict_once['task_id'], \CaptureTasksHarness::$note_references[10][0]['target_id'], 'Recovered conflict reference points to the task.' );
+	$same( 1, count( \CaptureTasksHarness::$task_actions ), 'Recovered conflict stores one note action receipt.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$conflict_twice_manifest = $manifest( array( 'kind' => 'screenshot', 'text' => '', 'title' => 'Conflict twice', 'destination' => 'task', 'assets' => array( $descriptor( $png ) ) ) );
+	$submit( $service, $conflict_twice_manifest );
+	$chunk( $service, $conflict_twice_manifest, $png );
+	$edits = 2;
+	\CaptureTasksHarness::$on_lock_note = static function ( int $id ) use ( &$edits ): void {
+		if ( $edits > 0 ) { --$edits; \CaptureTasksHarness::edit_note( $id ); }
+	};
+	$asked_to_retry = $service->commit( $conflict_twice_manifest['capture_id'], 7 );
+	\CaptureTasksHarness::$on_lock_note = null;
+	$assert_keys( $asked_to_retry, $task_keys, 'Two note conflicts return uploading' );
+	$same( 'uploading', $asked_to_retry['state'], 'Two note conflicts stay uploading.' );
+	$same( null, $asked_to_retry['note_id'], 'Uploading after conflicts hides note ID.' );
+	$same( null, $asked_to_retry['note_version'], 'Uploading after conflicts hides note version.' );
+	$same( null, $asked_to_retry['task_id'], 'Uploading after conflicts hides task ID.' );
+	$same( array(), $asked_to_retry['missing_chunks'], 'Uploading after conflicts reports no missing chunks.' );
+	$same( false, $asked_to_retry['replayed'], 'Uploading after conflicts is not a replay.' );
+	$same( 1, count( \CaptureTasksHarness::$notes ), 'Two conflicts keep one saved note.' );
+	$same( 0, count( \CaptureTasksHarness::$tasks ), 'Two conflicts create no task.' );
+	$same( 0, count( \CaptureTasksHarness::$note_references[10] ), 'Two conflicts create no note reference.' );
+	$same( 0, count( \CaptureTasksHarness::$task_actions ), 'Two conflicts create no note action receipt.' );
+	$conflict_twice_retry = $service->commit( $conflict_twice_manifest['capture_id'], 7 );
+	$check( is_array( $conflict_twice_retry ) && 'committed' === $conflict_twice_retry['state'] && 10 === $conflict_twice_retry['note_id'] && 4 === $conflict_twice_retry['note_version'] && is_int( $conflict_twice_retry['task_id'] ), 'Next commit after two conflicts links one task at the latest version.' );
+	$same( 1, count( \CaptureTasksHarness::$tasks ), 'Next commit after two conflicts creates one task.' );
+
+	// A binned or gone Note still gets its task, without a Note link or page URL.
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$bin_manifest = $manifest( array( 'kind' => 'screenshot', 'text' => '', 'title' => 'Task for binned note', 'destination' => 'task', 'assets' => array( $descriptor( $png ) ) ) );
+	$submit( $service, $bin_manifest );
+	$chunk( $service, $bin_manifest, $png );
+	\CaptureTasksHarness::$fail_next_task = new WP_Error( 'pandatask_create_failed', 'The task could not be created.', array( 'status' => 500 ) );
+	$check( is_wp_error( $service->commit( $bin_manifest['capture_id'], 7 ) ), 'Binned note fixture saved its note first.' );
+	\CaptureTasksHarness::edit_note( 10, array( 'content' => '<p>Edited before bin.</p>', 'content_text' => 'Edited before bin.' ) );
+	\CaptureTasksHarness::trash_note( 10 );
+	$bin_receipt = $service->commit( $bin_manifest['capture_id'], 7 );
+	$assert_keys( $bin_receipt, $task_keys, 'Binned note task' );
+	$check( is_array( $bin_receipt ) && 'committed' === $bin_receipt['state'] && 10 === $bin_receipt['note_id'] && 2 === $bin_receipt['note_version'] && is_int( $bin_receipt['task_id'] ), 'Binned note task commits with recorded note ID and last known version.' );
+	$bin_task = \CaptureTasksHarness::$tasks[ $bin_receipt['task_id'] ];
+	$same( null, $bin_task['capture_url'], 'Binned note task has no note page capture URL.' );
+	$same( null, $bin_task['attachment_type'], 'Binned note task adds no link attachment.' );
+	$same( null, $bin_task['attachment_url'], 'Binned note task has no attachment URL.' );
+	$same( 0, count( \CaptureTasksHarness::$note_references[10] ?? array() ), 'Binned note gets no task reference.' );
+	$same( 0, count( \CaptureTasksHarness::$task_actions ), 'Binned note task has no note action receipt.' );
+	$same( 2, \CaptureTasksHarness::$notes[10]['version'], 'Binned note version is not bumped again.' );
+	$check( null !== \CaptureTasksHarness::$notes[10]['trashed_at'], 'Binned note stays in the bin.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$gone_manifest = $manifest( array( 'kind' => 'screenshot', 'text' => '', 'title' => 'Task for deleted note', 'destination' => 'task', 'assets' => array( $descriptor( $png ) ) ) );
+	$submit( $service, $gone_manifest );
+	$chunk( $service, $gone_manifest, $png );
+	\CaptureTasksHarness::$fail_next_task = new WP_Error( 'pandatask_create_failed', 'The task could not be created.', array( 'status' => 500 ) );
+	$check( is_wp_error( $service->commit( $gone_manifest['capture_id'], 7 ) ), 'Gone note fixture saved its note first.' );
+	\CaptureTasksHarness::delete_note( 10 );
+	$gone_receipt = $service->commit( $gone_manifest['capture_id'], 7 );
+	$assert_keys( $gone_receipt, $task_keys, 'Gone note task' );
+	$check( is_array( $gone_receipt ) && 'committed' === $gone_receipt['state'] && 10 === $gone_receipt['note_id'] && 1 === $gone_receipt['note_version'] && is_int( $gone_receipt['task_id'] ), 'Gone note task commits with recorded note ID and last known version.' );
+	$gone_task = \CaptureTasksHarness::$tasks[ $gone_receipt['task_id'] ];
+	$same( null, $gone_task['capture_url'], 'Gone note task has no note page capture URL.' );
+	$same( null, $gone_task['attachment_type'], 'Gone note task adds no link attachment.' );
+	$same( 0, count( \CaptureTasksHarness::$note_references[10] ?? array() ), 'Gone note gets no task reference.' );
+	$same( 0, count( \CaptureTasksHarness::$task_actions ), 'Gone note task has no note action receipt.' );
+	$gone_again = $service->get( $gone_manifest['capture_id'], 7 );
+	$check( is_array( $gone_again ) && 'committed' === $gone_again['state'] && 10 === $gone_again['note_id'] && 1 === $gone_again['note_version'] && $gone_receipt['task_id'] === $gone_again['task_id'], 'Gone note task receipt stays committed while its task exists.' );
+	$gone_row = \CaptureTasksHarness::$ledger[1];
+	$same( 10, $gone_row['note_id'], 'Ledger keeps gone note ID.' );
+	$same( 1, $gone_row['note_version'], 'Ledger keeps last known gone note version.' );
+	$same( $gone_receipt['task_id'], $gone_row['task_id'], 'Ledger keeps unlinked task ID.' );
 
 	// Expiry of a half-finished row keeps the note and resumes the task on resubmission.
 	CaptureTasksHarness::reset();
@@ -935,6 +1112,18 @@ namespace {
 	$is_error( $annotation_result, 'pandatask_capture_parent_conflict', 409, 'Annotation on a text-only task answers parent_conflict.' );
 	$same( 0, count( \CaptureTasksHarness::$notes ), 'Annotation on a text-only task creates no note.' );
 
+	// A parent erased before it was committed keeps the old 410 answer.
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$erased_parent = $manifest( array( 'kind' => 'screenshot', 'text' => 'Parent erased before commit', 'assets' => array( $descriptor( $png ) ) ) );
+	$submit( $service, $erased_parent );
+	$same( 'uploading', \CaptureTasksHarness::$ledger[1]['state'], 'Erased parent starts pending.' );
+	$erased_parent_batch = $service->erase_actor_batch( 7, 20 );
+	$check( is_array( $erased_parent_batch ) && true === $erased_parent_batch['done'] && 'purged' === \CaptureTasksHarness::$ledger[1]['state'], 'Pending parent erased before commit.' );
+	$erased_annotation = $manifest( array( 'kind' => 'annotation', 'text' => 'Append after erase.', 'parent_capture_id' => $erased_parent['capture_id'], 'parent_note_version' => 1 ) );
+	[$erased_annotation_result] = $submit( $service, $erased_annotation );
+	$is_error( $erased_annotation_result, 'pandatask_capture_purged', 410, 'Parent erased before commit keeps the 410 answer.' );
+
 	// Note title and client name: stored source locator and Capture context input.
 	CaptureTasksHarness::reset();
 	$service = $make();
@@ -969,6 +1158,48 @@ namespace {
 	[$drop_receipt] = $submit( $service, $drop_manifest );
 	$same( 0, count( \CaptureTasksHarness::$notes ), 'Text-only task has nowhere to keep client name.' );
 	$same( 200, $drop_receipt['task_id'], 'Text-only task with client name still accepted.' );
+
+	// Ordinary captures avoid task columns on a ledger that rejects them.
+	CaptureTasksHarness::reset();
+	$service = $make();
+	\CaptureTasksHarness::$reject_task_columns = true;
+	$ordinary_manifest = $manifest( array( 'kind' => 'screenshot', 'text' => 'Ordinary capture', 'assets' => array( $descriptor( $png ) ) ) );
+	[$ordinary_pending] = $submit( $service, $ordinary_manifest );
+	$assert_keys( $ordinary_pending, $legacy_keys, 'Ordinary capture without task columns pending' );
+	$chunk( $service, $ordinary_manifest, $png );
+	$ordinary_committed = $service->commit( $ordinary_manifest['capture_id'], 7 );
+	$assert_keys( $ordinary_committed, $legacy_keys, 'Ordinary capture without task columns committed' );
+	$same( 'committed', $ordinary_committed['state'], 'Ordinary capture commits against ledger without task columns.' );
+	$check( ! array_key_exists( 'destination', \CaptureTasksHarness::$ledger[1] ) && ! array_key_exists( 'task_id', \CaptureTasksHarness::$ledger[1] ), 'Ordinary reserve and transitions do not touch task columns.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$reused_manifest = $manifest( array( 'text' => 'Reused expired ordinary capture' ) );
+	$reused_raw = $encode( $reused_manifest );
+	$reused_digest = hash( 'sha256', $reused_raw );
+	$ledger = new \Pandatask\Infrastructure\Persistence\CaptureIngestRepository();
+	$reserved = $ledger->reserve( 7, $reused_manifest, $reused_raw, $reused_digest );
+	\CaptureTasksHarness::$ledger[ $reserved['id'] ] = array_merge( $reserved, array( 'state' => 'expired', 'manifest_json' => null, 'generation' => 'old-generation', 'journal_json' => '{}', 'reserved_bytes' => 0, 'task_id' => 77, 'destination' => 'task' ) );
+	[$reused_receipt] = $submit( $service, $reused_manifest, 7, $reused_raw );
+	$assert_keys( $reused_receipt, $legacy_keys, 'Expired ordinary reuse clears stale task columns' );
+	$same( 'committed', $reused_receipt['state'], 'Expired ordinary reuse commits as a note.' );
+	$reused_row = \CaptureTasksHarness::$ledger[ $reserved['id'] ];
+	$same( null, $reused_row['destination'], 'Expired ordinary reuse clears old destination.' );
+	$same( null, $reused_row['task_id'], 'Expired ordinary reuse clears old task ID.' );
+
+	CaptureTasksHarness::reset();
+	$service = $make();
+	\CaptureTasksHarness::$reject_task_columns = true;
+	$legacy_reuse = $manifest( array( 'text' => 'Expired legacy capture without task columns' ) );
+	$legacy_raw = $encode( $legacy_reuse );
+	$legacy_digest = hash( 'sha256', $legacy_raw );
+	$ledger = new \Pandatask\Infrastructure\Persistence\CaptureIngestRepository();
+	$reserved = $ledger->reserve( 7, $legacy_reuse, $legacy_raw, $legacy_digest );
+	\CaptureTasksHarness::$ledger[ $reserved['id'] ] = array_merge( $reserved, array( 'state' => 'expired', 'manifest_json' => null, 'generation' => 'old-generation', 'journal_json' => '{}', 'reserved_bytes' => 0 ) );
+	[$legacy_reuse_receipt] = $submit( $service, $legacy_reuse, 7, $legacy_raw );
+	$assert_keys( $legacy_reuse_receipt, $legacy_keys, 'Expired ordinary reuse without task columns' );
+	$same( 'committed', $legacy_reuse_receipt['state'], 'Expired ordinary row commits without touching missing task columns.' );
+	$check( ! array_key_exists( 'destination', \CaptureTasksHarness::$ledger[ $reserved['id'] ] ) && ! array_key_exists( 'task_id', \CaptureTasksHarness::$ledger[ $reserved['id'] ] ), 'Expired ordinary reuse leaves absent task columns untouched.' );
 
 	// Erasure purges task rows without deleting the task itself.
 	CaptureTasksHarness::reset();

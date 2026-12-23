@@ -13,6 +13,15 @@ destinations; clients that do not send them see no change. A task capture goes
 to the actor's Inbox as an untriaged task, and a capture with a computer name
 shows it as "Computer" in the Note's Capture context.
 
+Before rolling back to the previous plugin version, expire every pending capture
+that uses `title`, `destination` or `client_name`: in the `capture_ingest` table
+its `state` must be `expired` and its `manifest_json` null, because the previous
+manifest parser rejects those stored fields and cannot read the row. The desktop
+client keeps the original capture and submits it again after a rollback or
+upgrade. The previous version ignores the new nullable `task_id` and
+`destination` columns, and it will mark accepted text-task rows as `purged`
+during reconciliation, which removes no Note, task or media.
+
 ## Capture and connection
 
 The compact **cog** opens Settings directly without reading selected text. Drag

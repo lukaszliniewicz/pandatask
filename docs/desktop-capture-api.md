@@ -40,7 +40,7 @@ Three optional top-level fields may also be present. A client leaves a field out
 | `destination` | Exactly `"task"`. A Note is the default and is never named. Refused on `audio`. |
 | `client_name` | Same rules as `title`, at most 64 characters. |
 
-All three are refused (`manifest`, 400) on `annotation`. A `screenshot` with `destination: "task"` requires a `title` or non-blank `text`, because a task needs a name. Task captures go to the authenticated actor's own Inbox (`user_<actor>`, state `untriaged`), never to a board. Their `capture_source` is `desktop` (shown as "Desktop app"). `capture_url` is the observation's `document_uri` when it is HTTP(S); for a screenshot it is the Note's own page, as creating a task from a Note does, and the task carries the same link attachment as an Inbox capture. The task name is the title, otherwise the first non-blank line of the text cut to the task name limit at a word boundary where possible. The description is the whole text, sanitised as an Inbox capture keeps paragraphs, and left empty when the text is only the name. `client_name` is stored next to `created_at_ms` in the manual source locator and shown as "Computer" in the Note's Capture context. A text-only task creates no source row, so its `client_name` is dropped.
+All three are refused (`manifest`, 400) on `annotation`. A `screenshot` with `destination: "task"` requires a `title` or non-blank `text`, because a task needs a name. Task captures go to the authenticated actor's own Inbox (`user_<actor>`, state `untriaged`), never to a board. Their `capture_source` is `desktop` (shown as "Desktop app"). `capture_url` is the observation's `document_uri` when it is HTTP(S); for a screenshot it is the Note's own page, as creating a task from a Note does, and the task carries the same link attachment as an Inbox capture. The task name is the title, otherwise the first line of the text that survives plain-text sanitisation, cut to the task name limit at a word boundary where possible, and "Desktop capture" if no candidate survives. The description is the whole text escaped as plain text, sanitised as an Inbox capture keeps paragraphs, with any title text lost during sanitisation at the top as its own paragraph; it is left empty when the text is only the name and nothing was lost. `client_name` is stored next to `created_at_ms` in the manual source locator and shown as "Computer" in the Note's Capture context. A text-only task creates no source row, so its `client_name` is dropped. If a screenshot Note is in the bin or gone when its task is linked, the task is still created, without the Note link or the Note's page as `capture_url`, and the receipt keeps the recorded `note_id` and `note_version`.
 
 Text/selection captures require nonblank text and no assets. Audio and screenshot
 captures require exactly one corresponding asset. An annotation contains text,
@@ -148,8 +148,10 @@ manifest is removed. Task receipts have these states:
 A text or selection task accepts together with the ledger receipt in one
 transaction. A screenshot Note commits first in its own transaction, then the
 task links to it in another; retrying after a lost response or a crash between
-the steps leaves one Note and one task. An accepted row stays accepted while the
-Note or the task it made still exists, and becomes `purged` when neither does.
+the steps leaves one Note and one task. A Note version conflict is retried once
+before returning the `uploading` receipt so the client calls commit again. An
+accepted row stays accepted while the Note or the task it made still exists, and
+becomes `purged` when neither does.
 
 `state` is `uploading`, `committed`, `expired` or `purged`. Note fields are null
 until committed. Missing chunks are an ordered array of objects containing

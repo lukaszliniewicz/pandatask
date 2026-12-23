@@ -71,13 +71,15 @@ final class CaptureIngestRepository {
 			'generation'     => bin2hex( random_bytes( 24 ) ),
 			'note_id'        => null,
 			'note_version'   => null,
-			'task_id'        => null,
-			'destination'    => $manifest['destination'] ?? null,
 			'journal_json'   => '{}',
 			'reserved_bytes' => array_sum( array_column( $manifest['assets'], 'byte_length' ) ),
 			'created_at'     => $now,
 			'updated_at'     => $now,
 		);
+		if ( isset( $manifest['destination'] ) ) {
+			$row['task_id']     = null;
+			$row['destination'] = $manifest['destination'];
+		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Fixed table and explicit checked insert under actor lock.
 		if ( 1 !== $wpdb->insert( $this->table(), $row ) ) {
 			throw new RuntimeException( 'Capture storage unavailable.' );
