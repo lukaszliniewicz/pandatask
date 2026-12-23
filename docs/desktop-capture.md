@@ -199,8 +199,8 @@ or unauthenticated tail is not invented as audio. Recovered/finalized recordings
 remain available for explicit Save or Discard. Several recovered recordings are
 presented in turn. Keep a backup of material you need before clearing local data.
 
-The camera button toggles a compact icon palette: **Screenshot**, **+ Text** and
-**+ Audio**. It does not open the editor until a saved screenshot needs an
+The camera button shows its choices in the toolbar's row: **Save**, **Mark up**,
+**+ Text** and **+ Audio**. It does not open the editor until a saved screenshot needs an
 annotation. Use Left/Right, Home/End and Enter to choose; Escape closes the
 palette and returns focus to the camera. Clicking elsewhere or leaving Capture
 dismisses it. The expanded editor has camera and microphone controls next to
@@ -313,6 +313,25 @@ The local spool schema is now 12 (a semantic compatibility guard for independent
 A return to 0.1.8 requires the retained pre-upgrade profile snapshot as well as
 its executable; preserve the newer profile first. Installing an old executable
 alone does not downgrade data. Keyring credentials are unchanged.
+
+## Marking up a screenshot
+
+**Mark up** on the camera's row takes a screenshot into the current draft and
+opens it for marking. **Mark up** beside an attached image does the same for one
+that is already there. The panel grows for as long as the picture is open, as far
+as the screen allows, and then returns to its own size.
+
+There are five marks: an arrow, a box, words, a highlight and a blur. Undo, or
+Ctrl+Z, takes back the last one. Closing the panel keeps the marks; any toolbar
+button brings them back. They exist only in the open editor, so quitting Capture
+loses them and leaves the draft with its plain screenshot.
+
+**Done** draws the marks into the picture and puts it in the place of the plain
+one, which is deleted from the device. A blur replaces what it covers with a few
+mean colours, each taken from an area larger than ordinary letters. It is part of
+the picture from then on, and neither Capture nor Pandatask holds what was there.
+The marked picture is encrypted and sent like any other screenshot. It is never
+written to disk unencrypted.
 
 ## Linux installation and removal
 

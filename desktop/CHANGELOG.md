@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Screenshots can be marked up before they are saved: arrows, boxes, words,
+  highlights and blurs. Choose Mark up after the camera button, or beside an
+  attached image. The marks become part of the picture, and the plain one is
+  deleted, so what is blurred cannot be brought back.
 - Notes can have a title.
 - Capture can add a task to your Pandatask Inbox. Choose Note or Task in the
   panel, or use the new task button on the toolbar, which also takes selected
