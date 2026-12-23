@@ -97,9 +97,9 @@ const api: CaptureApi = {
     if (selectionExample === 'unavailable') { pendingShortcut = null; return { status: 'unavailable' }; }
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
     const text = 'Make the next step small enough to start.\nSelected in a synthetic reader.';
-    if (draft.text === text || draft.text.endsWith(`\n\n${text}`)) { pendingShortcut = null; return { status: 'imported', draft: draftSnapshot(), primary: selectionExample === 'primary', sourceUnknown: false }; }
+    if (draft.text === text || draft.text.endsWith(`\n\n${text}`)) { pendingShortcut = null; return { status: 'imported', draft: draftSnapshot(), primary: selectionExample === 'primary', sourceUnknown: selectionExample === 'unknown' }; }
     const source = { action: 'save' as const, source: { method: 'desktop_accessibility_selection' as const, observedAtMs: Date.now(), availability: 'available' as const, confidence: 'exact' as const, producer: { kind: 'desktop' as const, identity: 'pandatask-capture' as const, version: '0.1.6' }, application: 'Firefox', title: 'Reading notes' } };
-    draft = { ...draft, text: draft.text ? `${draft.text}\n\n${text}` : text, revision: revision + 1, pasteHint: null, selectionSource: !draft.text && selectionExample !== 'primary' ? source : null };
+    draft = { ...draft, text: draft.text ? `${draft.text}\n\n${text}` : text, revision: revision + 1, pasteHint: null, selectionSource: !draft.text && !['primary', 'unknown'].includes(selectionExample) ? source : null };
     pendingShortcut = null;
     report('Selected text staged in review draft (simulated); no Note saved.');
     return { status: 'imported', draft: draftSnapshot(), primary: selectionExample === 'primary', sourceUnknown: selectionExample === 'unknown' };

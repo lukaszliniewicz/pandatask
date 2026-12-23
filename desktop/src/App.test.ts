@@ -535,7 +535,7 @@ describe('Capture capture surface', () => {
         expect(panelWindow().hidden).toBe(false);
         await fireEvent.click(panel().getByRole('button', { name: 'Keep it here' }));
       } else await panelClosed();
-      expect(panel().queryByRole('group', { name: 'Screenshot too large to send' })).toBeNull();
+      expect(panel().queryByRole('group', { name: 'Screenshot too large to send', hidden: true })).toBeNull();
       cleanup();
       document.querySelectorAll('[data-window]').forEach((element) => element.remove());
     }
@@ -857,12 +857,52 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(captureStatus().textContent).toContain('Finish or discard the voice note before quitting Capture.'));
   });
 
+  it('still reaches Settings, closes and hides when the protected draft would not open', async () => {
+    const api = apiWith({ loadOrdinaryDraft: vi.fn().mockRejectedValue(new Error('unreadable')) });
+    await renderCapture(api);
+    const problem = await toolbar().findByRole('button', { name: /Couldn’t open the protected draft/ });
+    expect((toolbar().getByRole('button', { name: 'Choose screenshot action' }) as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(problem);
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    await fireEvent.click(panel().getByRole('button', { name: 'Settings' }));
+    expect(await panel().findByRole('heading', { name: 'Capture settings' })).toBeDefined();
+    await fireEvent.click(panel().getByRole('button', { name: 'Close panel' }));
+    await panelClosed();
+    await clickToolbar('Open Capture settings');
+    await waitFor(() => expect(panelWindow().hidden).toBe(false));
+    await clickToolbar('Hide Capture');
+    await waitFor(() => expect(api.hideCaptureWindow).toHaveBeenCalledOnce());
+    expect(api.updateOrdinaryDraft).not.toHaveBeenCalled();
+  });
+
+  it('drops the question about replacing an image once that image is gone', async () => {
+    const image = { attachment: { attachmentId: '01993a2c-0d40-7000-9000-0000000000a1', dimensions: { width: 10, height: 10 }, expectedSize: 100 } };
+    const other = { attachment: { ...image.attachment, attachmentId: '01993a2c-0d40-7000-9000-0000000000a2' } };
+    const base = { draftId: receipt.captureId, text: 'Look', pasteHint: null };
+    const api = apiWith({
+      loadOrdinaryDraft: vi.fn().mockResolvedValue({ ...base, revision: 1, screenshot: image }),
+      pasteImageIntoDraft: vi.fn().mockResolvedValue({ status: 'occupied' }),
+      removeDraftScreenshot: vi.fn().mockResolvedValue({ ...base, revision: 2, screenshot: null }),
+      attachScreenshotToDraft: vi.fn().mockResolvedValue({ status: 'attached', draft: { ...base, revision: 3, screenshot: other } }),
+    });
+    await renderCapture(api);
+    await openPanel();
+    const data = { getData: () => '', types: ['Files'], files: [], items: [] };
+    await fireEvent.paste(panel().getByLabelText('What do you want to remember?'), { clipboardData: data });
+    await panel().findByRole('group', { name: 'Replace the attached image?' });
+    await fireEvent.click(panel().getByRole('button', { name: 'Remove attached image' }));
+    await waitFor(() => expect(panel().queryByLabelText('Attached image')).toBeNull());
+    await fireEvent.click(panel().getByRole('button', { name: 'Attach screenshot to note' }));
+    await waitFor(() => expect(panel().getByLabelText('Attached image')).toBeDefined());
+    expect(panel().queryByRole('group', { name: 'Replace the attached image?' })).toBeNull();
+  });
+
   it('uses ordinary editor paste as the fallback and saves the pasted draft durably', async () => {
     const api = apiWith();
     await renderCapture(api);
 
-    expect(panel().queryByRole('button', { name: /paste copied text/i })).toBeNull();
-    expect(panel().queryByRole('button', { name: /save copy/i })).toBeNull();
+    expect(panel().queryByRole('button', { name: /paste copied text/i, hidden: true })).toBeNull();
+    expect(panel().queryByRole('button', { name: /save copy/i, hidden: true })).toBeNull();
     await openPanel();
     const textarea = panel().getByLabelText('What do you want to remember?');
     await fireEvent.input(textarea, { target: { value: 'Text pasted from another application' } });

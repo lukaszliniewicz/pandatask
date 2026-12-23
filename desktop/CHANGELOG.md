@@ -31,6 +31,8 @@
   longer loses the selected text you were about to add.
 - One slow answer from a busy KDE desktop no longer stops Capture from
   placing its windows and staying on top until it is restarted.
+- When the protected draft cannot be opened, Settings and recovery can still
+  be reached, and the panel can be closed and Capture hidden or quit.
 - Starting a voice note brings back a hidden toolbar, so that a live
   microphone is always visible.
 - Relicensed from MIT to GPL-3.0-or-later, so the desktop client shares

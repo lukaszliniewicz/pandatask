@@ -40,7 +40,7 @@
   // A voice note started elsewhere needs the row back for its own controls.
   $effect(() => { if (menu && !idle) void setMenu(false); });
   const writeBlocked = $derived(!connected || !status.ready || status.busy || status.selecting || status.screenshotBusy);
-  const screenshotBlocked = $derived(!connected || status.screenshotBusy || status.audioBusy || !idle);
+  const screenshotBlocked = $derived(!connected || !status.ready || status.screenshotBusy || status.audioBusy || !idle);
 
   onMount(() => {
     let disposed = false;

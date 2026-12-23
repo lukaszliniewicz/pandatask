@@ -158,7 +158,11 @@ fn accessibility_result(
                 Some(
                     fill_reason
                         .or(lookup_reason)
-                        .unwrap_or(SourceUnavailableReason::NoWindow),
+                        .unwrap_or(if context.is_some() {
+                            SourceUnavailableReason::NoNames
+                        } else {
+                            SourceUnavailableReason::NoWindow
+                        }),
                 )
             };
             NoteSelection::Text {

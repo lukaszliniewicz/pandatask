@@ -263,7 +263,7 @@
 
   async function changeView(next: 'write' | 'recent' | 'settings') {
     if (audioDecisionPending() || lifecycleBusy || connectionBusy || recoveryBusy) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     view = next;
     typingFocusUntil = 0;
     if (next === 'recent') await refreshReceipts();
@@ -437,6 +437,12 @@
     }
   }
 
+  /** Nothing typed may be lost on the way out. An editor that never opened holds
+   * nothing, and must not lock anyone in or away from the recovery settings. */
+  async function typingIsSafe(): Promise<boolean> {
+    return (!draftReady || await flushOrdinaryDraft()) && await flushAnnotationDraftBeforeCollapse();
+  }
+
   async function finishLifecycle(kind: 'hide' | 'quit' | 'close') {
     if (kind === 'close') {
       await setPanelOpen(false);
@@ -445,7 +451,7 @@
     if (audioDecisionPending() || lifecycleBusy || connectionBusy || recoveryBusy) return;
     lifecycleBusy = true;
     try {
-      if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+      if (!(await typingIsSafe())) return;
         if (kind === 'quit') await api.completeExit();
       else {
         await api.hideCaptureWindow();
@@ -531,7 +537,7 @@
 
   async function applyReleaseUpdate() {
     if (releaseConfirmation !== 'apply' || !releaseUpdate?.available || releaseBusy || audioDecisionPending()) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     releaseBusy = 'apply';
     releaseFeedbackKind = 'idle';
     releaseFeedback = 'Applying the verified release — Capture will restart…';
@@ -555,7 +561,7 @@
 
   async function rollbackRelease() {
     if (releaseConfirmation !== 'rollback' || !releaseStatus?.rollbackAvailable || releaseBusy || audioDecisionPending()) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     releaseBusy = 'rollback';
     releaseFeedbackKind = 'idle';
     releaseFeedback = 'Restoring the previous release — Capture will restart…';
@@ -592,6 +598,7 @@
   });
 
   function rememberDraftSource(record: OrdinaryDraft) {
+    if (record.screenshot?.attachment.attachmentId !== draftScreenshot?.attachment.attachmentId) pasteWouldReplace = false;
     draftScreenshot = record.screenshot ?? null;
     const source = record.selectionSource?.source;
     const label = source ? [...new Set([source.application, source.window, source.title].filter(Boolean))].join(' · ') : '';
@@ -633,7 +640,7 @@
       audioLabel: audioLabel(),
       hideLabel: hideLabel(),
       canHide: !audioDecisionPending(),
-      canOpenSettings: draftReady && !saving && !movingPanel && !lifecycleBusy && !selectionBusy && !audioDecisionPending(),
+      canOpenSettings: !saving && !movingPanel && !lifecycleBusy && !selectionBusy && !audioDecisionPending(),
       problem: feedbackKind === 'error' ? feedback : null,
     };
     const next = JSON.stringify(toolbar);
@@ -705,7 +712,7 @@
     // Do not let a close race the debounced encrypted write-draft save. The
     // screenshot intent is already durable; this protects the newest typed
     // annotation as well before the widget goes away.
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     // Hiding is convenience-only, so a compositor/window-manager failure must
     // not rewrite a successful receipt as a failed save or resurrect a draft.
     try {
@@ -736,8 +743,8 @@
   }
 
   async function openSettingsFromToolbar() {
-    if (saving || movingPanel || screenshotBusy || selectionBusy || audioDecisionPending() || lifecycleBusy || !draftReady) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (saving || movingPanel || screenshotBusy || selectionBusy || audioDecisionPending() || lifecycleBusy) return;
+    if (!(await typingIsSafe())) return;
     if (await setPanelOpen(true, 'Couldn’t open Settings; your draft is kept.', 'settings')) {
       await changeView('settings');
     }
@@ -755,7 +762,7 @@
       const previousOpen = open;
       const previousView = view;
       try {
-        if (!nextOpen && (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse()))) return false;
+        if (!nextOpen && !(await typingIsSafe())) return false;
         if (nextOpen) {
           open = true;
           view = targetView;
@@ -1493,7 +1500,7 @@
       return;
     }
 
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     recoveryBusy = 'export';
     setRecoveryFeedback('idle', 'Waiting for a save location…');
     try {
@@ -1521,7 +1528,7 @@
   async function importRecovery() {
     if (recoveryBusy) return;
 
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     recoveryBusy = 'import';
     setRecoveryFeedback('idle', 'Waiting for a recovery export…');
     try {
@@ -1539,6 +1546,7 @@
         else if (receipt.draftConflict) setRecoveryFeedback('saved', `Imported ${receipt.importedCount} captures. Your existing draft was kept; the backup draft remains in the backup.`);
         else if (receipt.draftRestored) {
           const restored = await protectedDraft.reload(); draft = restored.text; pendingPasteHint = restored.pasteHint;
+          draftReady = true;
           setRecoveryFeedback('saved', `Imported ${receipt.importedCount} captures and restored the protected draft.`);
         }
         await refreshDeliveryStatus(); await refreshReceipts();
@@ -1661,7 +1669,7 @@
         </div>
         {#if pasteWouldReplace}
           <div class="capture-question" role="group" aria-label="Replace the attached image?">
-            <span>A draft holds one image. Replace the attached one with the image you pasted?</span>
+            <span>A draft holds one image. Replace the attached one with the image on the clipboard?</span>
             <button type="button" onclick={() => void pasteImage(true)}>Replace</button>
             <button type="button" onclick={() => { pasteWouldReplace = false; void focusDraftInput(); }}>Keep</button>
           </div>
