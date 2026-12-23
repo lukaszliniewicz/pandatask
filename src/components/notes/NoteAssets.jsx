@@ -9,6 +9,7 @@ import TextInput from '../ui/TextInput';
 import Field from '../ui/Field';
 import FileInput from '../ui/FileInput';
 import { __, sprintf } from '@wordpress/i18n';
+import {noteName} from '../../notes/noteName.mjs';
 const store=createPendingCaptureStore();
 
 const AssetAlternativeText=({asset,disabled,onSave})=>{
@@ -48,7 +49,7 @@ const NoteAssets=({note,onChanged,initialCapture=null,disabled=false,onBusyChang
     working(true);setError('');
     try{
       const asset=await readNoteImage(file);
-      const record=pending || {account:captureAccount,captureId:createRandomId(),payload:{kind:'assets',phase:'draft',savedNoteId:note.id,noteTitle:note.title,assets:[]}};
+      const record=pending || {account:captureAccount,captureId:createRandomId(),payload:{kind:'assets',phase:'draft',savedNoteId:note.id,noteTitle:noteName(note),assets:[]}};
       const next={...record,payload:{...record.payload,assets:[...record.payload.assets,asset]}};
       await store.put(next);setPending(next);
     }catch(err){setError(err.message);}finally{working(false);}

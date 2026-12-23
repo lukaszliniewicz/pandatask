@@ -9,6 +9,7 @@ import { Checkbox } from '../ui';
 import Select from '../ui/Select';
 import Field from '../ui/Field';
 import { __, sprintf } from '@wordpress/i18n';
+import {noteName} from '../../notes/noteName.mjs';
 const store = createPendingCaptureStore();
 
 const NotePublication = ({note,initialCapture,onPublished,onChanged,onBusyChange,onLockChange,disabled}) => {
@@ -28,7 +29,7 @@ const NotePublication = ({note,initialCapture,onPublished,onChanged,onBusyChange
     const intent = record || {account:captureAccount,captureId:body.capture_id,payload:{kind:'publish',phase:'pending',sourceNoteId:note.id,noteTitle:sprintf(
         /* translators: %s: note title. */
         __( 'Board snapshot · %s', 'pandatask' ),
-        note.title
+        noteName(note)
       ),publicationRequest:body}};
     working(true);setMessage('');onLockChange(true);
     try {

@@ -47,6 +47,7 @@ interface NoteSummary {
 	board_name: string;
 	owner_user_id: number | null;
 	title: string;
+	display_title: string;
 	category_id: number | null;
 	version: number;
 	created_at: string;

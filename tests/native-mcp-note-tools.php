@@ -130,6 +130,11 @@ foreach ( $catalog->tools( 'full' ) as $definition ) {
 	$schemas[ $definition['name'] ]     = $definition['inputSchema'];
 	$definitions[ $definition['name'] ] = $definition;
 }
+foreach ( array( 'note_capture', 'note_list', 'note_get' ) as $note_description_name ) {
+	$description = (string) ( $definitions[ $note_description_name ]['description'] ?? '' );
+	$assert_true( str_contains( $description, 'display_title' ), $note_description_name . ' must describe display_title.' );
+	$assert_true( str_contains( $description, 'empty' ), $note_description_name . ' must say that the stored title can be empty.' );
+}
 
 	$tool_names = array(
 		'note_capture',

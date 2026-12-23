@@ -8,7 +8,9 @@
 namespace Pandatask\Application\Security;
 
 use Pandatask\Application\Task\TaskAuthorizationReadService;
+use Pandatask\Domain\Note\NoteDisplayTitle;
 use Pandatask\Infrastructure\Persistence\CategoryRepository;
+use Pandatask\Infrastructure\Persistence\NoteAssetRepository;
 use Pandatask\Infrastructure\Persistence\NoteRepository;
 use Pandatask\Infrastructure\Persistence\ProjectRepository;
 use Pandatask\Infrastructure\Notifications\TaskBoardUrlResolver;
@@ -118,10 +120,35 @@ final class NoteAccessPolicy {
 				return null;
 			}
 			$frontend_url = TaskBoardUrlResolver::resolve_note( $note['board_name'], $id );
+			$name         = (string) $note['title'];
+			if ( '' === trim( $name ) ) {
+				$sources = array();
+				$assets  = array();
+				if ( '' === trim( (string) ( $note['content_text'] ?? '' ) ) ) {
+					$sources = $this->notes->sources( $id );
+					if ( NoteRepository::query_failed() ) {
+						return null;
+					}
+					$has_source_title = false;
+					foreach ( $sources as $source ) {
+						if ( '' !== trim( (string) ( $source['title'] ?? '' ) ) ) {
+							$has_source_title = true;
+							break;
+						}
+					}
+					if ( ! $has_source_title ) {
+						$assets = ( new NoteAssetRepository() )->list_for_note( $id );
+						if ( NoteRepository::query_failed() ) {
+							return null;
+						}
+					}
+				}
+				$name = NoteDisplayTitle::for_note( $note, $sources, $assets );
+			}
 			return array(
 				'target_type'  => 'note',
 				'target_id'    => $id,
-				'name'         => $note['title'],
+				'name'         => $name,
 				'url'          => rest_url( 'pandatask/v1/notes/' . $id ),
 				'frontend_url' => $frontend_url ? $frontend_url : null,
 			);

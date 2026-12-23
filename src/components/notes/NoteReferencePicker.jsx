@@ -9,6 +9,7 @@ import Select from '../ui/Select';
 import TextInput from '../ui/TextInput';
 import Field from '../ui/Field';
 import { __, sprintf } from '@wordpress/i18n';
+import { noteName } from "../../notes/noteName.mjs";
 
 const NoteReferencePicker = ({
   onChoose,
@@ -139,11 +140,11 @@ const NoteReferencePicker = ({
                 onChoose({
                   target_type: type,
                   target_id: Number(row.id),
-                  title: row.name || row.title,
+                  title: row.name || noteName(row),
                 })
               }
             >
-              {row.name || row.title}
+              {row.name || noteName(row)}
             </button>
           </li>
         ))}

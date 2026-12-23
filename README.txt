@@ -124,6 +124,7 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 * Inbox items leave the open inbox list when completed, filed with a project or category, or discarded, and items can still be marked reviewed. Completing an item keeps its inbox state, so reopening returns it to the inbox and inbox delegates keep triage access. Completed inbox items stay findable in My tasks.
 * MCP `inbox_list` now defaults to open items; pass `status: "all"` for all of them. The REST inbox list default is unchanged. The new `inbox_discard` tool archives an inbox item or restores it, `inbox_set_state` joins the core profile, and MCP clients now see 38 tools in `core`, 107 in `full` and 111 in `admin`.
 * The web task form, REST `task_update` and MCP `task_update` file an inbox item when they really change its project to a project or its category to a category; unchanged project and category values from the web form leave it in the inbox.
+* Notes with no title keep an empty title in storage and show a separate derived display title from their text, first source or first asset. The upgrade clears titles that were filled with the note text, or with Untitled note for an empty note, without changing versions or edit dates.
 
 = 1.9.11 =
 * Closing a dialog moves focus straight back to the control that opened it, or the nearest one left. On a slow device focus no longer rests on the page in between, where a screen reader would announce it.

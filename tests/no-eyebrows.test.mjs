@@ -59,7 +59,7 @@ test('the project workspace eyebrow is a breadcrumb', () => {
 
 test('the note metadata line sits under the title', () => {
 	const dialog = read('src/components/notes/NoteDialog.jsx');
-	const titleAt = dialog.indexOf('<h2>{note.title}</h2>');
+	const titleAt = dialog.indexOf('<NoteHeading note={note} as="h2"/>');
 	const versionAt = dialog.indexOf("'%1$s · version %2$s'");
 	assert.ok(dialog.slice(versionAt).includes('note.version'), 'NoteDialog metadata should render note.version');
 	assert.ok(titleAt >= 0, 'NoteDialog should render the note title');

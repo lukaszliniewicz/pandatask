@@ -174,31 +174,15 @@ final class NoteWriter {
 		if ( array_key_exists( 'category_id', $normalized ) && ! $this->policy->category_valid( $normalized['category_id'], $existing['board_name'] ) ) {
 			return NoteInput::invalid( 'category_id' );
 		}
-		$update = function () use ( $id, $version, $actor, $normalized, $input ): array|WP_Error {
+		$update = function () use ( $id, $version, $actor, $normalized ): array|WP_Error {
 			return $this->change(
 				$id,
 				$version,
 				$actor,
 				$normalized['origin'],
 				'updated',
-				function ( NoteRepository $repo, array $locked ) use ( $normalized, $id, $input ): array|WP_Error {
+				function ( NoteRepository $repo, array $locked ) use ( $normalized, $id ): array|WP_Error {
 					$fields = array_intersect_key( $normalized, array_flip( array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id' ) ) );
-					if ( array_key_exists( 'title', $input ) && '' === trim( $input['title'] ) && ! array_key_exists( 'content', $input ) ) {
-						$excerpt = trim( $locked['content_text'] );
-						if ( '' === $excerpt ) {
-							if ( isset( $normalized['sources'][0] ) ) {
-								$first_source = $normalized['sources'][0];
-							} else {
-								$current_sources = $repo->sources( $id );
-								if ( NoteRepository::query_failed() ) {
-									return NoteRepository::storage_error();
-								}
-								$first_source = $current_sources[0] ?? null;
-							}
-							$excerpt = $first_source['title'] ?? '';
-						}
-						$fields['title'] = '' === $excerpt ? __( 'Untitled note', 'pandatask' ) : ( function_exists( 'mb_substr' ) ? mb_substr( $excerpt, 0, 255, 'UTF-8' ) : implode( '', array_slice( preg_split( '//u', $excerpt, -1, PREG_SPLIT_NO_EMPTY ), 0, 255 ) ) );
-					}
 					if ( array_key_exists( 'category_id', $fields ) && ! $this->policy->category_valid( $fields['category_id'], $locked['board_name'] ) ) {
 						return NoteInput::invalid( 'category_id' );
 					}
@@ -426,11 +410,17 @@ final class NoteWriter {
 						}
 						$refs = array();
 						foreach ( $snapshot['references'] as $ref ) {
-							if ( 'related' === $ref['relation_type'] && null !== $this->policy->target_summary( $ref['target_type'], (int) $ref['target_id'], $actor ) ) {
+							if ( 'related' !== $ref['relation_type'] ) {
+								continue;
+							}
+							if ( null !== $this->policy->target_summary( $ref['target_type'], (int) $ref['target_id'], $actor ) ) {
 								$refs[] = array(
 									'target_type' => $ref['target_type'],
 									'target_id'   => (int) $ref['target_id'],
 								);
+							} elseif ( NoteRepository::query_failed() ) {
+								// An unread target is not an inaccessible one: leaving it out would drop the link for good.
+								return NoteRepository::storage_error();
 							}
 						}
 						$refs = NoteInput::references( $refs );
@@ -442,7 +432,7 @@ final class NoteWriter {
 						}
 						return array(
 							'fields'  => array(
-								'title'          => $old['title'],
+								'title'          => NoteTitleCleanup::is_fallback( (string) $old['title'], (string) $old['content_text'] ) ? '' : $old['title'],
 								'content'        => $old['content'],
 								'content_text'   => $old['content_text'],
 								'instructions'   => $old['instructions'],

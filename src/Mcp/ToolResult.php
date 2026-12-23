@@ -22,6 +22,7 @@ final class ToolResult {
 		'category_id' => true, 'comment_id' => true, 'owner_user_id' => true, 'user_id' => true,
 		'board_name' => true, 'frontend_url' => true, 'source_board' => true, 'destination_board' => true,
 		'key' => true, 'name' => true, 'title' => true, 'label' => true, 'role' => true, 'status' => true,
+		'display_title'                                    => true,
 		'state' => true, 'task_type' => true, 'archived' => true, 'deleted' => true, 'created' => true,
 		'skipped' => true, 'updated' => true, 'complete' => true, 'success' => true, 'is_active' => true,
 		'resumable' => true, 'rolled_back' => true, 'idempotent' => true, 'replayed' => true, 'index' => true,

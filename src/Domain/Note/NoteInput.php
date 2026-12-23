@@ -111,15 +111,7 @@ final class NoteInput {
 			if ( ! is_string( $title ) || ! self::utf8( $title ) || self::length( $title ) > 255 ) {
 				return self::invalid( 'title' );
 			}
-			$title = trim( $title );
-			if ( '' === $title ) {
-				$excerpt = $result['content_text'] ?? '';
-				if ( '' === $excerpt ) {
-					$excerpt = $result['sources'][0]['title'] ?? '';
-				}
-				$title = '' === $excerpt ? __( 'Untitled note', 'pandatask' ) : self::slice( $excerpt, 255 );
-			}
-			$result['title'] = $title;
+			$result['title'] = trim( $title );
 		}
 		if ( $capture || array_key_exists( 'category_id', $input ) ) {
 			$category = $input['category_id'] ?? null;
@@ -294,6 +286,15 @@ final class NoteInput {
 				unset( $source['id'] );
 			}
 			unset( $source );
+		}
+		// Captures saved before empty titles became canonical used the old
+		// fallback title in their digest; keep recognising those retries.
+		if ( isset( $copy['title'] ) && '' === $copy['title'] ) {
+			$excerpt = $copy['content_text'] ?? '';
+			if ( '' === $excerpt ) {
+				$excerpt = $copy['sources'][0]['title'] ?? '';
+			}
+			$copy['title'] = '' === $excerpt ? __( 'Untitled note', 'pandatask' ) : self::slice( $excerpt, 255 );
 		}
 		return hash( 'sha256', (string) wp_json_encode( $copy, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
 	}

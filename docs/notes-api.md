@@ -34,11 +34,21 @@ media and external images are excluded. Protected note images are added through
 the asset contract. Empty text is allowed so a newly captured note can receive
 sources or assets.
 
-`title` is optional, at most 255 characters. Its fallback is a bounded excerpt
-from the body or first source title, then `Untitled note`. `instructions` is
-optional plain text, at most 10,000 characters, stored apart from captured
-content. It records user intent for an agent; the server does not execute it.
-`origin` is `user`, `agent`, or `import`, defaulting to `user`.
+`title` is optional, at most 255 characters. A blank or omitted title is stored
+as an empty string, and `title` is always returned as stored. Every returned
+note, summary and revision note also includes a read-only, non-empty
+`display_title` derived on read: the stored title when present; otherwise the
+start of the text with whitespace collapsed and clipped at a word boundary to
+80 characters with `…`; otherwise the first non-empty source title with the
+same limit; otherwise the first asset as `Screenshot, <date>`, `Image, <date>`
+or `Voice note, <date>` using the site date format and time zone and the note's
+creation date; otherwise `Untitled note`. Retry digests for an empty title keep
+the old fallback title so earlier captures still replay. A bounded one-off
+upgrade pass clears stored titles that exactly match the old fallback rule,
+without changing versions, edit dates, revisions or capture digests.
+`instructions` is optional plain text, at most 10,000 characters, stored apart
+from captured content. It records user intent for an agent; the server does not
+execute it. `origin` is `user`, `agent`, or `import`, defaulting to `user`.
 
 `category_id` is nullable and must belong to the note's own `board_name`.
 Sources are a complete replacement list on update, at most 20 entries. Each
@@ -81,16 +91,18 @@ The notes and asset registrars define 20 endpoint records across 15 registered
 route patterns, representing 21 method/path pairs because the binary content
 endpoint accepts both `GET` and `HEAD`.
 
-A full note includes ID, scope, board, owner, creator/editor, title, sanitized
-`content`, `format_version`, instructions, category, version, UTC timestamps,
+A full note includes ID, scope, board, owner, creator/editor, the stored `title`
+which can be empty, the read-only `display_title`, sanitized `content`,
+`format_version`, instructions, category, version, UTC timestamps,
 `trashed_at`, sources, visible references, asset metadata, `can_edit`, and
 `can_purge`. `can_purge` reflects current deletion permission: private-note owner,
 or a board-note writer who can also manage that board. A true value does not skip
 the required trash state, current-version check or explicit delete confirmation.
-Lists return summaries with a bounded text excerpt, audience and version,
-without full bodies/instructions. A summary excerpt uses body plain text when it
-exists; otherwise it falls back to the first nonempty source excerpt in source
-order.
+Lists return summaries with the stored `title`, `display_title`, a bounded text
+excerpt, audience and version, without full bodies/instructions. Note names in
+reference summaries use `display_title`. A summary excerpt uses body plain text
+when it exists; otherwise it falls back to the first nonempty source excerpt in
+source order.
 Capture digests and raw revision JSON are never returned. `unfiled` means no
 category and no currently visible project/task reference; hidden references
 cannot affect this filter. Page size is 1–100, default 30. Search is literal,
@@ -108,7 +120,9 @@ a new revision. Deleted categories are cleared without changing audience.
 
 Publication reads the locked current private snapshot, checks its expected
 version and destination write access, and creates a new board note in one
-transaction. The private original and version history are retained. Sources get
+transaction. The private original and version history are retained. The
+published note copies the stored `title` as it is, empty or not, and derives
+its own `display_title` on read. Sources get
 new IDs. The new note's initial history contains only its published snapshot.
 Its `published_from` reference is visible only to readers of both notes. Ordinary
 references are copied only when explicitly requested and currently authorized.
