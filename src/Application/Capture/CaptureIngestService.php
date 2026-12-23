@@ -66,6 +66,7 @@ final class CaptureIngestService {
 			'primary_context'             => true,
 			'capture_titles'              => true,
 			'capture_client_names'        => true,
+			'capture_markdown'            => true,
 			'capture_task_kinds'          => array( 'text', 'selection', 'screenshot' ),
 			'max_quoted_manifest_bytes'   => 393216,
 			'max_text_bytes'              => 65536,
@@ -599,6 +600,11 @@ final class CaptureIngestService {
 			'content'    => $manifest['text'],
 			'sources'    => array( CaptureManifest::source( $manifest ) ),
 		);
+		$html  = CaptureMarkdown::html( $manifest );
+		if ( null !== $html ) {
+			$input['content']        = $html;
+			$input['content_format'] = 'html';
+		}
 		if ( array_key_exists( 'title', $manifest ) ) {
 			$input['title'] = $manifest['title'];
 		}
@@ -889,12 +895,13 @@ final class CaptureIngestService {
 	 * @return array Task data.
 	 */
 	private function task_data( array $manifest, int $actor, ?string $url ): array {
-		$identity    = self::task_identity( $manifest );
+		$html        = CaptureMarkdown::html( $manifest );
+		$identity    = self::task_identity( $manifest, $html );
 		$capture_url = is_string( $url ) && '' !== $url ? esc_url_raw( $url ) : '';
 		$data        = array(
 			'board_name'     => 'user_' . $actor,
 			'name'           => $identity['name'],
-			'description'    => TaskDescriptionService::sanitize( self::task_description( $manifest, $identity ) ),
+			'description'    => TaskDescriptionService::sanitize( self::task_description( $manifest, $identity, $html ) ),
 			'status'         => 'pending',
 			'priority'       => 5,
 			'task_type'      => 'task',
@@ -914,10 +921,11 @@ final class CaptureIngestService {
 	/**
 	 * Derive the task name and any label text lost to sanitisation.
 	 *
-	 * @param array $manifest Manifest.
+	 * @param array       $manifest Manifest.
+	 * @param string|null $html Converted text of a formatted capture.
 	 * @return array{name:string,title_lost:?string,name_lost:bool} Task identity.
 	 */
-	private static function task_identity( array $manifest ): array {
+	private static function task_identity( array $manifest, ?string $html ): array {
 		$name       = '';
 		$title_lost = null;
 		$name_lost  = false;
@@ -934,7 +942,8 @@ final class CaptureIngestService {
 			}
 		}
 		if ( '' === $name ) {
-			foreach ( (array) preg_split( '/\R/u', (string) $manifest['text'] ) as $candidate ) {
+			$lines = null === $html ? (array) preg_split( '/\R/u', (string) $manifest['text'] ) : CaptureMarkdown::lines( $html );
+			foreach ( $lines as $candidate ) {
 				$sanitized = sanitize_text_field( $candidate );
 				if ( '' === $sanitized ) {
 					continue;
@@ -956,13 +965,14 @@ final class CaptureIngestService {
 	}
 
 	/**
-	 * Build an escaped plain-text description, keeping paragraphs and line breaks.
+	 * Build the description: converted text, or escaped plain text with its paragraphs and line breaks.
 	 *
-	 * @param array $manifest Manifest.
-	 * @param array $identity Task identity.
+	 * @param array       $manifest Manifest.
+	 * @param array       $identity Task identity.
+	 * @param string|null $html Converted text of a formatted capture.
 	 * @return string Description HTML.
 	 */
-	private static function task_description( array $manifest, array $identity ): string {
+	private static function task_description( array $manifest, array $identity, ?string $html ): string {
 		$paragraphs = array();
 		if ( null !== $identity['title_lost'] ) {
 			$paragraphs[] = self::paragraph_html( (string) $identity['title_lost'] );
@@ -970,8 +980,12 @@ final class CaptureIngestService {
 		$text      = (string) $manifest['text'];
 		$collapsed = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
 		if ( '' !== $collapsed && ( true === $identity['name_lost'] || $collapsed !== $identity['name'] ) ) {
-			foreach ( (array) preg_split( '/\R{2,}/u', $text ) as $part ) {
-				$paragraphs[] = self::paragraph_html( (string) $part );
+			if ( null !== $html ) {
+				$paragraphs[] = $html;
+			} else {
+				foreach ( (array) preg_split( '/\R{2,}/u', $text ) as $part ) {
+					$paragraphs[] = self::paragraph_html( (string) $part );
+				}
 			}
 		}
 		return implode( '', $paragraphs );

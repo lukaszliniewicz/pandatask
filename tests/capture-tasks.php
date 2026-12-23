@@ -541,6 +541,7 @@ namespace Pandatask\Infrastructure\Notifications {
 }
 
 namespace {
+	require dirname( __DIR__ ) . '/vendor/autoload.php';
 	require dirname( __DIR__ ) . '/src/Domain/Capture/CaptureManifest.php';
 	require dirname( __DIR__ ) . '/src/Domain/Note/NoteInput.php';
 	require dirname( __DIR__ ) . '/src/Application/Task/TaskDescriptionService.php';
@@ -644,6 +645,7 @@ namespace {
 	$check( is_array( $caps ) && 1 === $caps['protocol_version'] && array( 'text', 'selection', 'audio', 'screenshot', 'annotation' ) === $caps['kinds'], 'Capabilities keep protocol version and existing kinds.' );
 	$same( true, $caps['capture_titles'], 'Capabilities advertise capture titles.' );
 	$same( true, $caps['capture_client_names'], 'Capabilities advertise client names.' );
+	$same( true, $caps['capture_markdown'], 'Capabilities advertise Markdown.' );
 	$same( array( 'text', 'selection', 'screenshot' ), $caps['capture_task_kinds'], 'Capabilities advertise task kinds.' );
 
 	// Pinned legacy manifest: exact note, source, locator and digest.
@@ -679,6 +681,39 @@ namespace {
 	$check( is_array( $legacy_parsed ) && ! array_key_exists( 'title', $legacy_parsed ) && ! array_key_exists( 'destination', $legacy_parsed ) && ! array_key_exists( 'client_name', $legacy_parsed ), 'Absent optional fields stay absent from parsed manifests.' );
 	$legacy_source_input = CaptureManifest::source( $legacy_parsed );
 	$same( array( 'created_at_ms', 'observation', 'excerpt_truncated' ), array_keys( (array) $legacy_source_input['locator'] ), 'Pinned legacy locator field order.' );
+
+	// A formatted note is stored converted; its receipt and source are those of any other note.
+	CaptureTasksHarness::reset();
+	$service = $make();
+	$formatted_raw = (string) file_get_contents( dirname( __DIR__ ) . '/desktop/contracts/markdown-note-v1.json' );
+	$formatted = json_decode( $formatted_raw, true );
+	[$formatted_receipt] = $submit( $service, $formatted, 7, $formatted_raw );
+	$assert_keys( $formatted_receipt, $legacy_keys, 'Formatted note' );
+	$formatted_note = \CaptureTasksHarness::$notes[ $formatted_receipt['note_id'] ];
+	$same( "<p><strong>Order</strong> the chairs</p>\n<ul>\n<li>twelve folding</li>\n<li><a href=\"https://example.test/benches\">two benches</a></li>\n</ul>\n", $formatted_note['content'], 'Formatted note content.' );
+	$same( 'Order the chairs twelve folding two benches', $formatted_note['content_text'], 'Formatted note search text has no signs.' );
+	$same( $formatted['text'], \CaptureTasksHarness::$note_sources[ $formatted_receipt['note_id'] ][0]['excerpt'], 'Formatted note source keeps the typed text.' );
+	[$formatted_replay] = $submit( $service, $formatted, 7, $formatted_raw );
+	$same( array( true, $formatted_receipt['note_id'] ), array( $formatted_replay['replayed'], $formatted_replay['note_id'] ), 'Formatted note replays.' );
+
+	// Without the mark, the same signs are only text.
+	[$unmarked_receipt] = $submit( $service, $manifest( array( 'text' => '**Order** the chairs' ) ) );
+	$same( '<p>**Order** the chairs</p>', \CaptureTasksHarness::$notes[ $unmarked_receipt['note_id'] ]['content'], 'Unmarked text is not converted.' );
+
+	// Text that cannot be converted whole is kept as it was typed.
+	[$kept_receipt] = $submit( $service, $manifest( array( 'text' => "[todo]: call\n\n**now**", 'content_format' => 'markdown' ) ) );
+	$same( '<p>[todo]: call</p><p>**now**</p>', \CaptureTasksHarness::$notes[ $kept_receipt['note_id'] ]['content'], 'A link definition is not lost.' );
+
+	// A formatted task is named after its words, and keeps the formatting in its description.
+	[$formatted_task] = $submit( $service, $manifest( array( 'text' => "- **Order** the [chairs](https://example.test/chairs)\n- Book the hall", 'content_format' => 'markdown', 'destination' => 'task' ) ) );
+	$assert_keys( $formatted_task, $task_keys, 'Formatted task' );
+	$formatted_task_row = \CaptureTasksHarness::$tasks[ $formatted_task['task_id'] ];
+	$same( 'Order the chairs', $formatted_task_row['name'], 'Formatted task name has no signs.' );
+	$check( str_contains( $formatted_task_row['description'], '<li><strong>Order</strong> the <a href="https://example.test/chairs">chairs</a></li>' ), 'Formatted task keeps its link and list.' );
+	[$linked_task] = $submit( $service, $manifest( array( 'text' => '[Chairs](https://example.test/chairs)', 'content_format' => 'markdown', 'destination' => 'task' ) ) );
+	$linked_task_row = \CaptureTasksHarness::$tasks[ $linked_task['task_id'] ];
+	$same( 'Chairs', $linked_task_row['name'], 'A task of one link is named after it.' );
+	$check( str_contains( $linked_task_row['description'], 'https://example.test/chairs' ), 'The address of a one-link task stays in its description.' );
 
 	// Text-only task receipt, inbox fields, replay and atomic ledger failure.
 	CaptureTasksHarness::reset();
