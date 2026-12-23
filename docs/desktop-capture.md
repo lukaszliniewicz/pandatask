@@ -20,7 +20,7 @@ manifest parser rejects those stored fields and cannot read the row. The desktop
 client keeps the original capture and does not change its request, so such a
 capture waits on the device and is accepted once the plugin is upgraded again.
 An accepted capture whose `manifest_json` is still there has not been cleaned up
-yet. Let the current version's daily maintenance finish it before the rollback,
+yet. Let the current version's hourly maintenance finish it before the rollback,
 and leave its `state` alone.
 The previous version ignores the new nullable `task_id` and `destination`
 columns, and it will mark accepted text-task rows as `purged` during
