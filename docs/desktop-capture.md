@@ -309,10 +309,12 @@ restoring into a nonempty draft reports a conflict and keeps the incoming image
 as a visible protected-local capture. The compact screenshot palette retains its
 standalone screenshot/text/audio behavior. Voice notes remain separate captures.
 
-The local spool schema is now 12 (a semantic compatibility guard for independent quotations). Older Capture binaries fail closed against it.
-A return to 0.1.8 requires the retained pre-upgrade profile snapshot as well as
-its executable; preserve the newer profile first. Installing an old executable
-alone does not downgrade data. Keyring credentials are unchanged.
+The local database is at version 13 since Capture 0.3.0, which added tasks as a
+destination. Older versions refuse to open it, so going back to 0.2.0 or earlier
+takes the copy of the data and configuration folders made before the update as
+well as the older version: installing an old version alone does not change the
+data back. Keep the newer folders until you have what you need from them.
+Keyring credentials are unchanged.
 
 ## Marking up a screenshot
 
