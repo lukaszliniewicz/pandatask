@@ -459,6 +459,7 @@ mod tests {
         assert_eq!(parsed, defaults);
         // An older 0.2.0 Preferences document denies unknown fields; prove it
         // refuses a file carrying the new field so rollback behaviour is explicit.
+        #[allow(dead_code)]
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
         struct LegacyPreferences {

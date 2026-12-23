@@ -462,6 +462,7 @@ pub(crate) fn read_recovery_archive_bytes(
     parse_payload(&mut plaintext, header.payload_version)
 }
 
+#[cfg(test)]
 fn create_archive(captures: Vec<ArchivedCapture>, passphrase: &str) -> Result<Zeroizing<Vec<u8>>> {
     let needs_v6 = captures_need_v6(&captures)?;
     create_archive_with_version(captures, passphrase, needs_v6)
@@ -479,6 +480,7 @@ fn create_archive_with_version(
     create_archive_with_material_version(captures, passphrase, salt, nonce, needs_v6)
 }
 
+#[cfg(test)]
 fn create_archive_with_material(
     captures: Vec<ArchivedCapture>,
     passphrase: &str,
@@ -607,6 +609,7 @@ fn captures_need_v6(captures: &[ArchivedCapture]) -> Result<bool> {
     })
 }
 
+#[cfg(test)]
 fn build_payload(captures: Vec<ArchivedCapture>) -> Result<Zeroizing<Vec<u8>>> {
     let needs_v6 = captures_need_v6(&captures)?;
     build_payload_with_version(captures, needs_v6)

@@ -469,12 +469,6 @@ fn get_json(
     }
     serde_json::from_slice(&bytes).map_err(invalid)
 }
-#[derive(Clone, Default)]
-struct CaptureFeatures {
-    title: bool,
-    task_kind: Option<String>,
-}
-
 #[derive(Clone, Copy)]
 struct VerifiedActor {
     actor: u64,
@@ -489,7 +483,6 @@ fn verify_actor(
     expected: Option<u64>,
     stopped: Option<&AtomicBool>,
     required: SourceFeatures,
-    capture: CaptureFeatures,
 ) -> DeliveryResult<VerifiedActor> {
     let me = get_json(
         client,
@@ -557,7 +550,6 @@ fn verify_actor(
         return Err(DeliveryError::new("upgrade_required"));
     }
     verify_source_features(&caps, required)?;
-    verify_capture_features(&caps, capture)?;
     Ok(VerifiedActor {
         actor,
         capture_client_names: caps.get("capture_client_names").and_then(Value::as_bool)
@@ -569,6 +561,8 @@ fn verify_actor(
 struct SourceFeatures {
     excerpts: bool,
     primary: bool,
+    title: bool,
+    task_kind: Option<String>,
 }
 
 impl SourceFeatures {
@@ -576,6 +570,8 @@ impl SourceFeatures {
         Self {
             excerpts: observation.is_some_and(|o| o.excerpt.is_some()),
             primary: observation.is_some_and(|o| o.method == "primary"),
+            title: false,
+            task_kind: None,
         }
     }
 }
@@ -588,14 +584,8 @@ fn verify_source_features(caps: &Value, required: SourceFeatures) -> DeliveryRes
                 .and_then(Value::as_u64)
                 != Some(MAX_QUOTED_MANIFEST as u64)))
         || (required.primary && caps.get("primary_context").and_then(Value::as_bool) != Some(true))
+        || (required.title && caps.get("capture_titles").and_then(Value::as_bool) != Some(true))
     {
-        return Err(DeliveryError::new("upgrade_required"));
-    }
-    Ok(())
-}
-
-fn verify_capture_features(caps: &Value, required: CaptureFeatures) -> DeliveryResult<()> {
-    if required.title && caps.get("capture_titles").and_then(Value::as_bool) != Some(true) {
         return Err(DeliveryError::new("upgrade_required"));
     }
     if let Some(kind) = required.task_kind.as_deref()
@@ -1161,6 +1151,7 @@ fn pending_manifest_kind(pending: &PendingCaptureDelivery) -> DeliveryResult<&'s
 }
 
 impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
+    #[cfg(test)]
     fn build_manifest(&self, pending: &PendingCaptureDelivery) -> DeliveryResult<Manifest> {
         self.build_manifest_with_client_name(pending, true)
     }
@@ -1295,7 +1286,7 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
             validate_manifest(manifest)?;
         }
         let observed = observation(pending);
-        let required = SourceFeatures::from_observation(if let Some(manifest) = &frozen {
+        let mut required = SourceFeatures::from_observation(if let Some(manifest) = &frozen {
             manifest.observation.as_ref()
         } else {
             observed.as_ref()
@@ -1313,6 +1304,8 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
                 pending.capture.destination.is_some(),
             )
         };
+        required.title = title_required;
+        required.task_kind = task_required.then_some(kind);
         let verified = verify_actor(
             client,
             &root,
@@ -1321,10 +1314,6 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
             Some(pending.profile.actor_user_id),
             Some(stopped),
             required,
-            CaptureFeatures {
-                title: title_required,
-                task_kind: task_required.then_some(kind),
-            },
         )?;
         if stopped.load(Ordering::Acquire) {
             return Err(DeliveryError::retry("transport_unavailable", 1));
@@ -1555,7 +1544,6 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
             Some(profile.actor_user_id),
             None,
             SourceFeatures::default(),
-            CaptureFeatures::default(),
         )?;
         let mut use_task = note_id.is_none();
         loop {
@@ -1618,7 +1606,6 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
             None,
             None,
             SourceFeatures::default(),
-            CaptureFeatures::default(),
         )?;
         let actor = verified.actor;
         // Store the credential before the profile row so a vault failure
