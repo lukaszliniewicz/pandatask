@@ -5,7 +5,7 @@ use crate::{
     error::{CaptureError, Result},
     region_image::{CroppedPixels, encode_png, flatten_pixels},
 };
-use gtk::{gdk, gdk_pixbuf, prelude::*};
+use gtk::{gdk, gdk_pixbuf};
 use std::fs::File;
 use tauri::{AppHandle, Runtime};
 

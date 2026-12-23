@@ -5349,6 +5349,9 @@ mod tests {
             .join("blobs")
             .join(format!("{}.ccat", second.storage_name));
         fs::write(&blocked_final, b"collision").expect("inject second publish failure");
+        // The repair that follows a failed publication fails too, as it would
+        // if Capture stopped here, so that the restart has the work to do.
+        spool.fail_attachment_repair_for_test(true);
         let envelope = encode_attachment_capture(
             CaptureEnvelopeKind::Mixed,
             None,
