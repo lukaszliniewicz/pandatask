@@ -1037,16 +1037,11 @@ impl FinishedStaging {
         let (capture, state) = match outcome {
             AttachmentCaptureSaveOutcome::Committed(capture) => (capture, AudioSaveState::Saved),
             AttachmentCaptureSaveOutcome::RepairPending(capture) => {
-                // The row plus encrypted CCAT staging journal are durable.
-                // Repair now if possible; if it cannot run, reopening the
-                // spool will replay exactly that journal. Either way this is
-                // not a failed voice note or an invitation to re-record.
-                let state = if spool.repair_attachment_publication().is_ok() {
-                    AudioSaveState::Saved
-                } else {
-                    AudioSaveState::RepairPending
-                };
-                (capture, state)
+                // The row plus encrypted CCAT staging journal are durable, and
+                // the spool has already tried to repair them. Reopening it will
+                // replay exactly that journal. This is not a failed voice note
+                // or an invitation to re-record.
+                (capture, AudioSaveState::RepairPending)
             }
         };
         // The capture is durable before this cleanup. A failed cleanup may

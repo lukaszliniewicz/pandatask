@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
 
   import { tauriCaptureApi } from './lib/capture';
+  import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
   import { ProtectedDraft } from './lib/ordinary-draft';
   import type {
     AnnotationIntentMode,
@@ -22,6 +23,8 @@
     UpdateCheck,
     ShortcutStatus,
     OrdinaryDraft,
+    ToolbarAction,
+    ToolbarState,
   } from './lib/types';
 
   let { api = tauriCaptureApi }: { api?: CaptureApi } = $props();
@@ -41,6 +44,7 @@
     if (!saving && draft === submittedText) {
       draft = '';
       draftSelectionSource = null;
+      draftSelectionSourceUnknown = false;
       draftScreenshot = null;
       pendingPasteHint = null;
       feedbackKind = 'saved';
@@ -77,8 +81,9 @@
   let connectionBusy = $state(false);
   let connectionFeedback = $state('');
   let lifecycleBusy = $state(false);
-  let expanded = $state(false);
-  let resizingWidget = $state(true);
+  let open = $state(false);
+  let movingPanel = $state(false);
+  let toolbarConnected = $state(false);
   let preferences = $state<CapturePreferences | null>(null);
   let preferencesBusy = $state(false);
   let preferencesFeedback = $state('');
@@ -96,8 +101,8 @@
     pasteContext: PasteContext;
   } | null>(null);
   let pendingPasteHint = $state<PasteHint | null>(null);
-  let widgetResizeQueue: Promise<void> = Promise.resolve();
-  let pendingWidgetResizes = 0;
+  let panelQueue: Promise<void> = Promise.resolve();
+  let pendingPanelMoves = 0;
   // This is intentionally session-local. If acknowledgement fails, a later
   // expansion in this Svelte session must not append the same intent twice; a
   // fresh session will reload the still-pending durable intent.
@@ -111,11 +116,12 @@
   let screenshotBusy = $state(false);
   let selectionBusy = $state(false);
   let draftSelectionSource = $state<{label: string; location?: string; unverified: boolean} | null>(null);
+  let draftSelectionSourceUnknown = $state(false);
   let draftScreenshot = $state<OrdinaryDraft['screenshot']>(null);
   let screenshotState = $state<'idle' | 'error'>('idle');
-  let snapMenu = $state(false);
-  let screenshotActions = $state<HTMLDivElement>();
-  let screenshotTrigger: HTMLButtonElement | null = null;
+  /** A saved screenshot that Pandatask would refuse, until the person decides about it. */
+  let oversizedScreenshot = $state<{ captureId: string; bytes: number } | null>(null);
+  let pasteWouldReplace = $state(false);
   let annotationIntent = $state<PendingAnnotationIntent | null>(null);
   let annotationDraft = $state('');
   let annotationDraftPersisted = $state('');
@@ -143,9 +149,14 @@
     let stopFocusListening: (() => void) | undefined;
     let stopLifecycle: (() => void) | undefined;
     let stopTrayQuitBlockedListening: (() => void) | undefined;
-    const initialResize = setWidgetExpanded(false, '', true);
+    let stopToolbarActions: (() => void) | undefined;
 
     void (async () => {
+      // First, so that the toolbar works while the draft is still opening.
+      try {
+        const unlisten = await api.onToolbarAction((action) => { void runToolbarAction(action); });
+        if (disposed) unlisten(); else { stopToolbarActions = unlisten; toolbarConnected = true; }
+      } catch { /* The shortcut and the tray still open the panel. */ }
       try {
         const restored = await protectedDraft.restore();
         if (disposed) return;
@@ -163,13 +174,10 @@
         const unlisten = await api.onLifecycleRequest((kind) => { void finishLifecycle(kind); });
         if (disposed) unlisten(); else stopLifecycle = unlisten;
       } catch { /* Native close stays blocked if its flush handler is unavailable. */ }
-      // Finish the WebKit compact-size correction before accepting open
-      // requests. Native state retains any request that arrived earlier.
-      await initialResize;
       try {
         const stop = await api.onWindowFocusChanged((focused) => {
           nativeWindowFocused = focused;
-          if (focused && typingFocusUntil > Date.now() && expanded && view === 'write') {
+          if (focused && typingFocusUntil > Date.now() && open && view === 'write') {
             typingFocusUntil = 0;
             void focusDraftInput(true);
           }
@@ -187,14 +195,14 @@
         }
         stopListening = unlisten;
       } catch {
-        // Ordinary toolbar interaction remains available if this event is not.
+        // The toolbar still opens the panel if this event is not available.
       }
 
       try {
         const stopTrayQuitBlocked = await api.onTrayQuitBlocked(() => {
           feedbackKind = 'error';
           feedback = 'Finish or discard the voice note before quitting Capture.';
-          void setWidgetExpanded(true, 'Finish or discard the voice note before quitting Capture.');
+          void setPanelOpen(true, 'Finish or discard the voice note before quitting Capture.');
         });
         if (disposed) {
           stopTrayQuitBlocked();
@@ -249,13 +257,13 @@
       stopListening?.();
       stopFocusListening?.();
       stopTrayQuitBlockedListening?.();
+      stopToolbarActions?.();
     };
   });
 
   async function changeView(next: 'write' | 'recent' | 'settings') {
     if (audioDecisionPending() || lifecycleBusy || connectionBusy || recoveryBusy) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
-    if (snapMenu && !(await setSnapMenu(false, false))) return;
+    if (!(await typingIsSafe())) return;
     view = next;
     typingFocusUntil = 0;
     if (next === 'recent') await refreshReceipts();
@@ -338,10 +346,6 @@
     try { await api.assignCaptureProfile(captureId, profile.profileId); assignReview = null; await refreshReceipts(); await refreshDeliveryStatus(); }
     catch { recentFeedback = 'Could not assign this capture. An existing destination is kept.'; }
     finally { recentBusy = false; }
-  }
-
-  function screenshotNeedsCopy(capture: DecryptedCapture) {
-    return capture.attachmentCapture?.kind === 'screenshot' && capture.attachmentCapture.attachments.some((asset) => asset.role === 'screenshot' && asset.mediaType === 'image/png' && (asset.expectedSize > 5242880 || (asset.dimensions && (asset.dimensions.width > 8192 || asset.dimensions.height > 8192 || asset.dimensions.width * asset.dimensions.height > 32000000))));
   }
 
   async function createUploadCopy(captureId: string) {
@@ -433,14 +437,26 @@
     }
   }
 
-  async function finishLifecycle(kind: 'hide' | 'quit') {
+  /** Nothing typed may be lost on the way out. An editor that never opened holds
+   * nothing, and must not lock anyone in or away from the recovery settings. */
+  async function typingIsSafe(): Promise<boolean> {
+    return (!draftReady || await flushOrdinaryDraft()) && await flushAnnotationDraftBeforeCollapse();
+  }
+
+  async function finishLifecycle(kind: 'hide' | 'quit' | 'close') {
+    if (kind === 'close') {
+      await setPanelOpen(false);
+      return;
+    }
     if (audioDecisionPending() || lifecycleBusy || connectionBusy || recoveryBusy) return;
     lifecycleBusy = true;
     try {
-      if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
-      if (snapMenu && !(await setSnapMenu(false, false))) return;
-      if (kind === 'quit') await api.completeExit();
-      else await api.hideCaptureWindow();
+      if (!(await typingIsSafe())) return;
+        if (kind === 'quit') await api.completeExit();
+      else {
+        await api.hideCaptureWindow();
+        open = false;
+      }
     } catch {
       feedbackKind = 'error';
       feedback = 'Couldn’t close safely. Your draft remains here.';
@@ -521,7 +537,7 @@
 
   async function applyReleaseUpdate() {
     if (releaseConfirmation !== 'apply' || !releaseUpdate?.available || releaseBusy || audioDecisionPending()) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     releaseBusy = 'apply';
     releaseFeedbackKind = 'idle';
     releaseFeedback = 'Applying the verified release — Capture will restart…';
@@ -545,7 +561,7 @@
 
   async function rollbackRelease() {
     if (releaseConfirmation !== 'rollback' || !releaseStatus?.rollbackAvailable || releaseBusy || audioDecisionPending()) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     releaseBusy = 'rollback';
     releaseFeedbackKind = 'idle';
     releaseFeedback = 'Restoring the previous release — Capture will restart…';
@@ -564,7 +580,7 @@
       if (request?.kind === 'selection') {
         selectionReviewRequest = request.requestId;
       } else if (request?.kind === 'open') {
-        await setWidgetExpanded(true, 'Couldn’t open quick capture.');
+        await setPanelOpen(true, 'Couldn’t open quick capture.');
       }
     } catch {
       // The visible toolbar remains a complete fallback entry point.
@@ -575,28 +591,79 @@
   // finishes. Its native snapshot stays immutable; never read the editor again.
   $effect(() => {
     const requestId = selectionReviewRequest;
-    if (requestId && draftReady && !saving && !selectionBusy && !resizingWidget && !screenshotBusy && !lifecycleBusy) {
+    if (requestId && draftReady && !saving && !selectionBusy && !movingPanel && !screenshotBusy && !lifecycleBusy) {
       selectionReviewRequest = null;
       void openNoteForReview(requestId);
     }
   });
 
   function rememberDraftSource(record: OrdinaryDraft) {
+    if (record.screenshot?.attachment.attachmentId !== draftScreenshot?.attachment.attachmentId) pasteWouldReplace = false;
     draftScreenshot = record.screenshot ?? null;
     const source = record.selectionSource?.source;
     const label = source ? [...new Set([source.application, source.window, source.title].filter(Boolean))].join(' · ') : '';
     draftSelectionSource = source ? { label: label || 'application selection', location: source.url ?? source.fileLocator, unverified: source.confidence === 'low' } : null;
   }
 
+  /** A click that reads nothing must not leave the pointed-at window remembered. */
+  function forgetSelectionSource() {
+    void api.forgetSelectionSource().catch(() => undefined);
+  }
+
+  async function runToolbarAction(action: ToolbarAction) {
+    switch (action) {
+      case 'write': return openNoteForReview();
+      case 'settings': return openSettingsFromToolbar();
+      case 'problem': await setPanelOpen(true); return;
+      case 'screenshot': return takeScreenshot();
+      case 'screenshot-write': return takeScreenshot('write');
+      case 'screenshot-speak': return takeScreenshot('speak');
+      case 'audio': return toggleAudio();
+      case 'discard-audio': return cancelAudio();
+      case 'hide': return requestWindowHide();
+    }
+  }
+
+  // The toolbar shows what this window knows. Only labels and status leave it.
+  let publishedToolbar = '';
+  $effect(() => {
+    if (!toolbarConnected) return;
+    const toolbar: ToolbarState = {
+      ready: draftReady,
+      busy: saving || movingPanel || lifecycleBusy,
+      selecting: selectionBusy,
+      screenshotBusy,
+      screenshotFailed: screenshotState === 'error',
+      audioBusy,
+      audioState: audioStatus.state,
+      audioElapsed: audioElapsed(),
+      audioLabel: audioLabel(),
+      hideLabel: hideLabel(),
+      canHide: !audioDecisionPending(),
+      canOpenSettings: !saving && !movingPanel && !lifecycleBusy && !selectionBusy && !audioDecisionPending(),
+      problem: feedbackKind === 'error' ? feedback : null,
+    };
+    const next = JSON.stringify(toolbar);
+    if (next === publishedToolbar) return;
+    publishedToolbar = next;
+    void api.publishToolbarState(toolbar).catch(() => { publishedToolbar = ''; });
+  });
+
   async function openNoteForReview(requestId?: string) {
-    if (selectionBusy || saving || resizingWidget || screenshotBusy || lifecycleBusy || !draftReady) return;
+    if (selectionBusy || saving || movingPanel || screenshotBusy || lifecycleBusy || !draftReady) {
+      if (!requestId) forgetSelectionSource();
+      return;
+    }
     selectionBusy = true;
+    let selectionCommandStarted = false;
     try {
       if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
-      if (snapMenu && !(await setSnapMenu(false, false))) return;
-      const result = await protectedDraft.importSelection((id, revision) => requestId
-        ? api.captureSelectionForNote(id, revision, requestId)
-        : api.captureSelectionForNote(id, revision));
+      const result = await protectedDraft.importSelection((id, revision) => {
+        selectionCommandStarted = true;
+        return requestId
+          ? api.captureSelectionForNote(id, revision, requestId)
+          : api.captureSelectionForNote(id, revision);
+      });
       if (result.status === 'imported') {
         const alreadyPresent = result.draft.text === draft;
         draft = result.draft.text;
@@ -604,6 +671,7 @@
         pendingPasteHint = result.draft.pasteHint;
         draftProtection = 'saved';
         rememberDraftSource(result.draft);
+        draftSelectionSourceUnknown = result.sourceUnknown;
         feedbackKind = 'idle';
         feedback = alreadyPresent ? 'This selection is already in your draft. Review it, then save.' : result.primary
           ? 'Linux primary selection added. Review it before saving; its source cannot be verified.'
@@ -625,7 +693,8 @@
       feedback = 'Couldn’t add selected text safely. Your draft is kept; retry or paste into the editor.';
     } finally {
       selectionBusy = false;
-      await setWidgetExpanded(true, 'Couldn’t open the note; your draft is kept.');
+      if (!requestId && !selectionCommandStarted) forgetSelectionSource();
+      await setPanelOpen(true, 'Couldn’t open the note; your draft is kept.');
     }
   }
 
@@ -643,11 +712,13 @@
     // Do not let a close race the debounced encrypted write-draft save. The
     // screenshot intent is already durable; this protects the newest typed
     // annotation as well before the widget goes away.
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     // Hiding is convenience-only, so a compositor/window-manager failure must
     // not rewrite a successful receipt as a failed save or resurrect a draft.
-    if (snapMenu && !(await setSnapMenu(false, false))) return;
-    await api.hideCaptureWindow().catch(() => undefined);
+    try {
+      await api.hideCaptureWindow();
+      open = false;
+    } catch { /* Capture stays visible and usable. */ }
   }
 
   function startWidgetDrag(event: PointerEvent) {
@@ -657,7 +728,7 @@
   }
 
   function startWidgetResize(event: PointerEvent) {
-    if ((event.button !== undefined && event.button !== 0) || resizingWidget) return;
+    if ((event.button !== undefined && event.button !== 0) || movingPanel) return;
     void api.startWidgetResize().catch(() => {
       feedbackKind = 'error';
       feedback = 'Couldn’t start resizing; draft kept.';
@@ -666,68 +737,62 @@
 
   async function focusDraftInput(requireNativeFocus = false) {
     await tick();
-    if (!expanded || view !== 'write' || (requireNativeFocus && !nativeWindowFocused)) return;
+    if (!open || view !== 'write' || (requireNativeFocus && !nativeWindowFocused)) return;
     textarea?.focus();
     textarea?.setSelectionRange(draft.length, draft.length);
   }
 
   async function openSettingsFromToolbar() {
-    if (saving || resizingWidget || screenshotBusy || selectionBusy || audioDecisionPending() || lifecycleBusy || !draftReady) return;
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
-    if (await setWidgetExpanded(true, 'Couldn’t open Settings; your draft is kept.', false, 'settings')) {
+    if (saving || movingPanel || screenshotBusy || selectionBusy || audioDecisionPending() || lifecycleBusy) return;
+    if (!(await typingIsSafe())) return;
+    if (await setPanelOpen(true, 'Couldn’t open Settings; your draft is kept.', 'settings')) {
       await changeView('settings');
     }
   }
 
-  function setWidgetExpanded(
-    nextExpanded: boolean,
-    failureFeedback = 'Couldn’t resize; draft kept.',
-    initializing = false,
+  function setPanelOpen(
+    nextOpen: boolean,
+    failureFeedback = nextOpen ? 'Couldn’t open the panel; draft kept.' : 'Couldn’t close the panel; draft kept.',
     targetView: 'write' | 'settings' = 'write',
   ): Promise<boolean> {
-    pendingWidgetResizes += 1;
-    resizingWidget = true;
+    pendingPanelMoves += 1;
+    movingPanel = true;
 
-    const operation = widgetResizeQueue.then(async () => {
-      const previousExpanded = expanded;
-      const previousSnapMenu = snapMenu;
+    const operation = panelQueue.then(async () => {
+      const previousOpen = open;
+      const previousView = view;
       try {
-        if (!initializing && !nextExpanded && (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse()))) return false;
-        if (nextExpanded) {
-          expanded = true;
-          snapMenu = false;
+        if (!nextOpen && !(await typingIsSafe())) return false;
+        if (nextOpen) {
+          open = true;
           view = targetView;
         }
-        typingFocusUntil = nextExpanded && targetView === 'write' ? Date.now() + 2_000 : 0;
-        // Keep the expanded layout until native code has measured its size.
-        // Hiding it first can make GTK report the minimum as the remembered size.
-        await api.setWidgetExpanded(nextExpanded);
-        expanded = nextExpanded;
-        snapMenu = false;
-        if (nextExpanded) {
+        typingFocusUntil = nextOpen && targetView === 'write' ? Date.now() + 2_000 : 0;
+        await api.setPanelOpen(nextOpen);
+        open = nextOpen;
+        if (nextOpen) {
           await loadPendingAppendIntents();
           await loadPendingAnnotationIntents();
           void refreshDeliveryStatus();
-          view = targetView;
         }
         return true;
       } catch {
-        expanded = previousExpanded;
-        snapMenu = previousSnapMenu;
+        open = previousOpen;
+        view = previousView;
         if (failureFeedback) {
           feedbackKind = 'error';
           feedback = failureFeedback;
         }
         return false;
       } finally {
-        pendingWidgetResizes -= 1;
-        resizingWidget = pendingWidgetResizes > 0;
+        pendingPanelMoves -= 1;
+        movingPanel = pendingPanelMoves > 0;
         await tick();
-        if (nextExpanded && expanded && view === 'write') await focusDraftInput();
-        else if (nextExpanded && expanded && view === 'settings') settingsTab?.focus();
+        if (nextOpen && open && view === 'write') await focusDraftInput();
+        else if (nextOpen && open && view === 'settings') settingsTab?.focus();
       }
     });
-    widgetResizeQueue = operation.then(() => undefined);
+    panelQueue = operation.then(() => undefined);
     return operation;
   }
 
@@ -892,10 +957,14 @@
 
     try {
       if (draftTimer !== undefined) window.clearTimeout(draftTimer);
+      const image = draftScreenshot?.attachment;
       const receipt = await protectedDraft.commit(submittedDraft, submittedPasteHint ?? null);
+      const refused = image ? noteOversizedScreenshot(receipt.captureId, image.expectedSize, image.dimensions?.width, image.dimensions?.height) : false;
       draftProtection = 'saved';
       draftScreenshot = null;
+      pasteWouldReplace = false;
       draftSelectionSource = null;
+      draftSelectionSourceUnknown = false;
       void refreshDeliveryStatus();
       receipts = [receipt, ...receipts.filter((item) => item.captureId !== receipt.captureId)].slice(0, 20);
       feedbackKind = 'saved';
@@ -903,10 +972,11 @@
         draft = '';
         pendingPasteHint = null;
         feedback = 'Saved';
-        const collapsed = await setWidgetExpanded(false, '');
-        if (!collapsed) {
+        // A refused image needs a decision, so the panel stays for it.
+        const closed = refused || await setPanelOpen(false, '');
+        if (!closed) {
           feedbackKind = 'saved';
-          feedback = 'Saved locally; couldn’t return to toolbar.';
+          feedback = 'Saved locally; couldn’t close the panel.';
         }
       } else {
         await flushOrdinaryDraft();
@@ -951,7 +1021,7 @@
   function hideLabel() {
     if (screenshotBusy) return 'Wait for the screenshot picker before hiding Capture';
     if (audioBusy || audioStatus.state !== 'idle') return 'Stop or discard the voice note before hiding Capture';
-    return 'Hide Capture widget';
+    return 'Hide Capture';
   }
 
   function audioElapsed() {
@@ -968,8 +1038,7 @@
     audioBusy = true;
     const generation = ++audioGeneration;
     try {
-      if (snapMenu && !(await setSnapMenu(false, false))) return;
-      if (audioStatus.state === 'idle') {
+        if (audioStatus.state === 'idle') {
         const status = await api.startAudioCapture();
         if (generation !== audioGeneration) return;
         audioStatus = status;
@@ -1031,7 +1100,7 @@
         rememberDraftSource(result);
         draftProtection = 'saved';
         feedbackKind = 'idle';
-        feedback = remove ? 'Screenshot removed. Your text is kept.' : 'Screenshot attached to this draft. Save note when ready.';
+        feedback = remove ? 'Image removed. Your text is kept.' : 'Screenshot attached to this draft. Save note when ready.';
       } else {
         feedbackKind = 'idle';
         feedback = 'Screenshot cancelled. Your draft is kept.';
@@ -1049,6 +1118,65 @@
     }
   }
 
+  /** Attaches the clipboard's image after a paste. The native side says whether there is one. */
+  async function pasteImage(replace = false) {
+    pasteWouldReplace = false;
+    if (screenshotBusy || saving || selectionBusy || !draftReady) return;
+    if (audioStatus.state !== 'idle') {
+      feedbackKind = 'error';
+      feedback = 'Finish the voice note before pasting an image.';
+      return;
+    }
+    // Busy from the start: typing or saving during the flush would be overtaken.
+    screenshotBusy = true;
+    let occupied = false;
+    try {
+      if (!(await flushOrdinaryDraft())) return;
+      const attached = await protectedDraft.mutate(async (id, revision) => {
+        const pasted = await api.pasteImageIntoDraft(id, revision, replace);
+        occupied = pasted.status === 'occupied';
+        return pasted.status === 'attached' ? pasted.draft : null;
+      });
+      if (attached) {
+        draft = attached.text;
+        pendingPasteHint = attached.pasteHint;
+        rememberDraftSource(attached);
+        draftProtection = 'saved';
+        feedbackKind = 'idle';
+        feedback = 'Image attached to this draft. Save note when ready.';
+      } else if (occupied) pasteWouldReplace = true;
+      else if (replace) {
+        feedbackKind = 'idle';
+        feedback = 'The clipboard no longer holds an image. Nothing was replaced.';
+      }
+    } catch {
+      try {
+        const restored = await protectedDraft.reload();
+        draft = restored.text; pendingPasteHint = restored.pasteHint; rememberDraftSource(restored);
+      } catch { /* Keep the visible composing state if protection cannot be read. */ }
+      feedbackKind = 'error';
+      feedback = 'Couldn’t attach the pasted image. Your draft is kept.';
+    } finally {
+      screenshotBusy = false;
+      await focusDraftInput(true);
+    }
+  }
+
+  function noteOversizedScreenshot(captureId: string, bytes: number, width?: number, height?: number): boolean {
+    const refused = Boolean(deliveryStatus.activeProfile) && tooLargeToSend(bytes, width, height);
+    oversizedScreenshot = refused ? { captureId, bytes } : null;
+    return refused;
+  }
+
+  async function shrinkOversizedScreenshot() {
+    const captureId = oversizedScreenshot?.captureId;
+    if (!captureId) return;
+    await changeView('recent');
+    if (view !== 'recent') return;
+    oversizedScreenshot = null;
+    await createUploadCopy(captureId);
+  }
+
   async function takeScreenshot(annotationMode?: AnnotationIntentMode) {
     if (screenshotBusy || audioStatus.state !== 'idle') return;
     screenshotBusy = true;
@@ -1058,7 +1186,6 @@
     try {
       // Protect both editors before the native window is hidden for selection.
       if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
-      if (!(await setSnapMenu(false, false))) return;
       const result = annotationMode
         ? await api.takeScreenshotWithAnnotation(annotationMode)
         : await api.takeScreenshot();
@@ -1084,20 +1211,14 @@
         ? `Screenshot ${result.width}×${result.height} saved. Record your annotation when ready.`
         : `Screenshot ${result.width}×${result.height} saved locally.`;
       void refreshDeliveryStatus();
-      // Plain Snap preserves the old tiny-widget cadence: the one capture is
-      // acknowledged, then the action sheet closes back to the toolbar.
-      // Paired captures remain expanded so their already-durable intent can
-      // be completed or explicitly discarded.
+      // A plain screenshot leaves the panel as it was. A paired one opens it, so
+      // that its already durable intent can be completed or discarded.
+      const refused = noteOversizedScreenshot(result.captureId, result.bytes, result.width, result.height);
+      if (refused && !result.annotationIntent) await setPanelOpen(true, 'Screenshot saved; open the panel to make a copy small enough to send.');
       if (result.annotationIntent) {
-        await setWidgetExpanded(true, 'Screenshot saved; reopen the editor to finish its annotation.');
+        await setPanelOpen(true, 'Screenshot saved; open the panel to finish its annotation.');
         await tick();
         document.querySelector<HTMLTextAreaElement>('#annotation-text')?.focus();
-      } else {
-        const collapsed = await setWidgetExpanded(false, 'Screenshot saved locally; couldn’t return to toolbar.');
-        if (!collapsed) {
-          feedbackKind = 'saved';
-          feedback = 'Screenshot saved locally; couldn’t return to toolbar.';
-        }
       }
       try {
         receipts = await api.listCaptureReceipts(5);
@@ -1157,69 +1278,6 @@
     }
   }
 
-  function setSnapMenu(open: boolean, restoreFocus = true): Promise<boolean> {
-    pendingWidgetResizes += 1;
-    resizingWidget = true;
-    const operation = widgetResizeQueue.then(async () => {
-      const previous = snapMenu;
-      if (previous === open) return true;
-      try {
-        // A compact palette gets only the extra height it needs, never the
-        // full editor or its remembered size. Expanded palettes are overlays.
-        if (!expanded) await api.setWidgetExpanded(false, open);
-        snapMenu = open;
-        await tick();
-        if (open) screenshotActions?.querySelector<HTMLButtonElement>('button')?.focus();
-        return true;
-      } catch {
-        feedbackKind = 'error';
-        feedback = 'Couldn’t resize screenshot actions. Try again.';
-        return false;
-      }
-    }).finally(async () => {
-      pendingWidgetResizes -= 1;
-      resizingWidget = pendingWidgetResizes > 0;
-      await tick();
-      if (!snapMenu && restoreFocus) screenshotTrigger?.focus();
-    });
-    widgetResizeQueue = operation.then(() => undefined);
-    return operation;
-  }
-
-  function openSnapMenu(event: MouseEvent) {
-    if (screenshotBusy || audioBusy || resizingWidget || audioStatus.state !== 'idle') return;
-    screenshotTrigger = event.currentTarget as HTMLButtonElement;
-    void setSnapMenu(!snapMenu);
-  }
-
-  function handleSnapMenuKeydown(event: KeyboardEvent) {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const buttons = Array.from(screenshotActions?.querySelectorAll<HTMLButtonElement>('button') ?? []);
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-      : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
-    event.preventDefault();
-    buttons[next]?.focus();
-  }
-
-  function handleWindowKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && snapMenu) {
-      event.preventDefault();
-      event.stopPropagation();
-      void setSnapMenu(false);
-    }
-  }
-
-  function dismissSnapMenu(event: PointerEvent | FocusEvent) {
-    const target = event instanceof FocusEvent ? event.relatedTarget : event.target;
-    // These controls close the palette as part of their own queued action.
-    // Resizing on pointerdown/focusout would disable Open/Collapse before the
-    // following click, forcing an unnecessary second click on a slow host.
-    if (target instanceof Element && target.closest('.toolbar-actions, .window-bar, .capture-views')) return;
-    if (snapMenu && target instanceof Node && !screenshotActions?.contains(target)
-      && !screenshotTrigger?.contains(target)) void setSnapMenu(false, false);
-  }
-
   async function cancelAudio() {
     if (audioBusy || audioStatus.state === 'idle') return;
     audioBusy = true;
@@ -1245,14 +1303,13 @@
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return;
-    if (snapMenu && event.key === 'Escape') return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void save();
     }
     if (event.key === 'Escape' && draft.length === 0) {
       event.preventDefault();
-      void setWidgetExpanded(false);
+      void setPanelOpen(false);
     }
   }
 
@@ -1267,7 +1324,13 @@
     // Browser-native paste remains completely untouched; this merely snapshots
     // bounded format evidence while the browser has it synchronously exposed.
     const pastedFragment = normalizeTextareaText(data.getData('text/plain'));
-    if (!pastedFragment || utf8Bytes(pastedFragment) > MAX_CAPTURE_BYTES) return;
+    // Without text there is nothing for the editor to insert, but there may be an image.
+    if (!pastedFragment) {
+      event.preventDefault();
+      void pasteImage();
+      return;
+    }
+    if (utf8Bytes(pastedFragment) > MAX_CAPTURE_BYTES) return;
     const start = target.selectionStart;
     const end = target.selectionEnd;
     if (start === null || end === null || start > end) return;
@@ -1290,7 +1353,10 @@
     const value = event.currentTarget instanceof HTMLTextAreaElement
       ? event.currentTarget.value
       : draft;
-    if (!value) draftSelectionSource = null;
+    if (!value) {
+      draftSelectionSource = null;
+      draftSelectionSourceUnknown = false;
+    }
     const candidate = pendingPasteCandidate;
     pendingPasteCandidate = null;
     if (candidate && value === candidate.expectedDraft) {
@@ -1434,7 +1500,7 @@
       return;
     }
 
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     recoveryBusy = 'export';
     setRecoveryFeedback('idle', 'Waiting for a save location…');
     try {
@@ -1462,7 +1528,7 @@
   async function importRecovery() {
     if (recoveryBusy) return;
 
-    if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+    if (!(await typingIsSafe())) return;
     recoveryBusy = 'import';
     setRecoveryFeedback('idle', 'Waiting for a recovery export…');
     try {
@@ -1480,6 +1546,7 @@
         else if (receipt.draftConflict) setRecoveryFeedback('saved', `Imported ${receipt.importedCount} captures. Your existing draft was kept; the backup draft remains in the backup.`);
         else if (receipt.draftRestored) {
           const restored = await protectedDraft.reload(); draft = restored.text; pendingPasteHint = restored.pasteHint;
+          draftReady = true;
           setRecoveryFeedback('saved', `Imported ${receipt.importedCount} captures and restored the protected draft.`);
         }
         await refreshDeliveryStatus(); await refreshReceipts();
@@ -1493,122 +1560,19 @@
   }
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} onpointerdown={dismissSnapMenu} onblur={() => { if (snapMenu) void setSnapMenu(false, false); }} />
-
-{#snippet snapActions()}
-  <div id="screenshot-actions" class="snap-menu" role="toolbar" aria-label="Screenshot actions" tabindex="-1" bind:this={screenshotActions} onkeydown={handleSnapMenuKeydown} onfocusout={dismissSnapMenu}>
-    <button type="button" onclick={() => void takeScreenshot()} disabled={screenshotBusy} aria-label="Screenshot only" title="Choose what to capture and save the screenshot">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3v11H5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
-      <span>Screenshot</span>
-    </button>
-    <button type="button" onclick={() => void takeScreenshot('write')} disabled={screenshotBusy} aria-label="Screenshot + text" title="Choose what to capture, then add a text note">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" /></svg>
-      <span>+ Text</span>
-    </button>
-    <button type="button" onclick={() => void takeScreenshot('speak')} disabled={screenshotBusy} aria-label="Screenshot + audio" title="Choose what to capture, then record a voice note">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3Zm-6 7a6 6 0 0 0 12 0M12 17v3m-4 0h8" /></svg>
-      <span>+ Audio</span>
-    </button>
-  </div>
-{/snippet}
-
-<main class:expanded inert={lifecycleBusy || selectionBusy} aria-label="Pandatask Capture widget">
-  {#if !expanded}
-    <div class="toolbar" aria-label="Capture toolbar" role="toolbar" onpointerenter={() => void api.primeSelectionSource().catch(() => undefined)} tabindex="-1" onpointerdown={startWidgetDrag}>
-      <div class="toolbar-start">
-        <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void openSettingsFromToolbar()}
-          disabled={saving || resizingWidget || selectionBusy || screenshotBusy || audioDecisionPending() || !draftReady}
-          aria-label="Open Capture settings" title="Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.5 2.8-2.4 1.4-2.7-1-3 5.2 2.2 1.8v2.8l-2.2 1.8 3 5.2 2.7-1 2.4 1.4L9 26h6l.5-2.8 2.4-1.4 2.7 1 3-5.2-2.2-1.8V13l2.2-1.8-3-5.2-2.7 1-2.4-1.4L15 3Z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-        {#if audioStatus.state !== 'idle'}
-          <span class="compact-time" role="timer">{audioElapsed()}</span>
-        {:else if feedbackKind === 'error'}
-          <button type="button" class="compact-attention" disabled={resizingWidget} title={feedback} aria-label={`Capture problem: ${feedback}`} onclick={() => void setWidgetExpanded(true)}>!</button>
-        {/if}
-      </div>
-      <div class="toolbar-actions" aria-label="Capture actions" inert={selectionBusy}>
-        <button
-          class="toolbar-button"
-          type="button"
-          onclick={() => void openNoteForReview()}
-          disabled={saving || resizingWidget || selectionBusy || screenshotBusy || !draftReady}
-          aria-label="Open quick capture"
-          title="Add selected text to a note, or write a quick note"
-          aria-busy={selectionBusy}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" /></svg>
-        </button>
-        {#if audioStatus.state === 'idle'}
-        <button
-          class:toolbar-button--error={screenshotState === 'error'}
-          class:toolbar-button--active={snapMenu}
-          class="toolbar-button"
-          type="button"
-          onclick={openSnapMenu}
-          disabled={screenshotBusy || audioBusy || resizingWidget || audioStatus.state !== 'idle'}
-          aria-expanded={snapMenu}
-          aria-controls={snapMenu ? 'screenshot-actions' : undefined}
-          aria-busy={screenshotBusy}
-          aria-label={screenshotBusy ? 'Screenshot picker open' : 'Choose screenshot action'}
-          title={screenshotBusy ? 'Screenshot picker open' : 'Screenshot actions'}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3v11H5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
-        </button>
-        {:else}
-          <button type="button" class="toolbar-button" onclick={() => void cancelAudio()} disabled={audioBusy} aria-label="Discard current voice note" title="Discard current voice note">×</button>
-        {/if}
-        <button
-          class:toolbar-button--recording={audioStatus.state === 'recording'}
-          class:toolbar-button--attention={audioStatus.state !== 'idle' && audioStatus.state !== 'recording'}
-          class="toolbar-button"
-          type="button"
-          onclick={() => void toggleAudio()}
-          disabled={audioBusy || screenshotBusy}
-          aria-pressed={audioStatus.state !== 'idle'}
-          aria-label={audioLabel()}
-          title={audioLabel()}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3Zm-6 7a6 6 0 0 0 12 0M12 17v3m-4 0h8" /></svg>
-        </button>
-        <button
-          class="toolbar-button toolbar-button--quiet"
-          type="button"
-          onclick={requestWindowHide}
-          disabled={audioDecisionPending()}
-          aria-label={hideLabel()}
-          title={hideLabel()}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
-        </button>
-      </div>
-    </div>
-    {#if snapMenu}{@render snapActions()}{/if}
-  {:else}
+<main class="expanded" inert={lifecycleBusy || selectionBusy} aria-label="Pandatask Capture panel">
   <header class="window-bar" aria-label="Capture window controls" role="toolbar" tabindex="-1" onpointerdown={startWidgetDrag}>
     <div class="drag-region" data-tauri-drag-region>
       <span class="window-title">Quick capture</span>
     </div>
-    <div class="icon-rail" aria-label="Widget controls">
-      <button
-        class="collapse-button"
-        type="button"
-        onclick={() => void setWidgetExpanded(false)}
-        disabled={resizingWidget}
-        aria-expanded="true"
-        aria-label="Collapse Capture details"
-        title="Return to floating toolbar"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 7-5 5 5 5M4 12h14" /></svg>
-        <span>Toolbar</span>
-      </button>
+    <div class="icon-rail" aria-label="Panel controls">
       <button
         class="icon-button"
         type="button"
-        onclick={requestWindowHide}
-        disabled={audioDecisionPending()}
-        aria-label={hideLabel()}
-        title={hideLabel()}
+        onclick={() => void setPanelOpen(false)}
+        disabled={movingPanel}
+        aria-label="Close panel"
+        title="Close. Drafts are kept."
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>
@@ -1623,6 +1587,13 @@
   <div class="expanded-content">
     {#if deliveryStatus.recoveryProfile}<p class="inline-status recovery-profile">Recovery vault · {deliveryStatus.recoveryProfile.slice(0, 8)} · reopen using the recovery launcher</p>{/if}
 
+  {#if oversizedScreenshot && !annotationIntent && view === 'write'}
+    <div class="capture-question" role="group" aria-label="Screenshot too large to send">
+      <span>That screenshot is saved here, but at {formatBytes(oversizedScreenshot.bytes)} it is too large to send to Pandatask.</span>
+      <button type="button" onclick={() => void shrinkOversizedScreenshot()} disabled={recentBusy || audioDecisionPending()}>Make a smaller copy</button>
+      <button type="button" onclick={() => { oversizedScreenshot = null; }}>Keep it here</button>
+    </div>
+  {/if}
   {#if annotationIntent && view === 'write'}
     <section class="annotation-panel" aria-label="Pending screenshot annotation">
       {#if annotationIntent.mode === 'write'}
@@ -1691,15 +1662,25 @@
         rows="2"
       ></textarea>
       {#if draftScreenshot}
-        <div class="draft-attachment" aria-label="Draft screenshot attachment">
+        <div class="draft-attachment" aria-label="Attached image">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M16 9h.01" /></svg>
-          <span><strong>Screenshot attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this note</small></span>
-          <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove draft screenshot" title="Remove screenshot">×</button>
+          <span><strong>Image attached</strong><small>{draftScreenshot.attachment.dimensions?.width} × {draftScreenshot.attachment.dimensions?.height} · saves with this note</small></span>
+          <button type="button" onclick={() => void changeDraftScreenshot(true)} disabled={saving || screenshotBusy} aria-label="Remove attached image" title="Remove image">×</button>
         </div>
+        {#if pasteWouldReplace}
+          <div class="capture-question" role="group" aria-label="Replace the attached image?">
+            <span>A draft holds one image. Replace the attached one with the image on the clipboard?</span>
+            <button type="button" onclick={() => void pasteImage(true)}>Replace</button>
+            <button type="button" onclick={() => { pasteWouldReplace = false; void focusDraftInput(); }}>Keep</button>
+          </div>
+        {/if}
+        {#if tooLargeToSend(draftScreenshot.attachment.expectedSize, draftScreenshot.attachment.dimensions?.width, draftScreenshot.attachment.dimensions?.height) && deliveryStatus.activeProfile}
+          <p class="capture-question">This image is too large to send. After you save, Capture offers a smaller copy.</p>
+        {/if}
       {/if}
       <div class="composer-actions">
         <div class="composer-tools">
-          <button type="button" class="toolbar-button" onclick={() => void changeDraftScreenshot()} disabled={saving || !draftReady || screenshotBusy || audioBusy || resizingWidget || audioStatus.state !== 'idle'} aria-label={draftScreenshot ? 'Replace draft screenshot' : 'Attach screenshot to note'} title={draftScreenshot ? 'Replace attached screenshot' : 'Attach screenshot to this note'}>
+          <button type="button" class="toolbar-button" onclick={() => void changeDraftScreenshot()} disabled={saving || !draftReady || screenshotBusy || audioBusy || movingPanel || audioStatus.state !== 'idle'} aria-label={draftScreenshot ? 'Replace draft screenshot' : 'Attach screenshot to note'} title={draftScreenshot ? 'Replace attached screenshot' : 'Attach screenshot to this note'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3v11H5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
           </button>
           <button type="button" class="toolbar-button" class:toolbar-button--recording={audioStatus.state === 'recording'} onclick={() => void toggleAudio()} disabled={audioBusy || screenshotBusy} aria-label={audioLabel()} aria-pressed={audioStatus.state !== 'idle'} title={audioLabel()}>
@@ -1717,7 +1698,7 @@
       </div>
     </div>
     <div class="capture-meta">
-      <p id="capture-help" class="keyboard-hint"><kbd>Enter</kbd> saves · <kbd>Shift + Enter</kbd> new line<span class="sr-only">. Escape returns to the toolbar when the capture is empty.</span></p>
+      <p id="capture-help" class="keyboard-hint"><kbd>Enter</kbd> saves · <kbd>Shift + Enter</kbd> new line<span class="sr-only">. Escape closes the panel when the capture is empty.</span></p>
       {#if pasteHintSummary()}
         <p class="capture-paste-hint" role="note">Paste includes {pasteHintSummary()}. These unverified hints are not the source.</p>
       {/if}
@@ -1726,6 +1707,9 @@
         {#if draftSelectionSource.location}
           <p class="capture-selection-location" aria-label="Selection source URL or document">{draftSelectionSource.location}</p>
         {/if}
+      {/if}
+      {#if draftSelectionSourceUnknown}
+        <p class="capture-selection-hint" role="status">Couldn't tell which app this came from.</p>
       {/if}
       <p class="draft-status" role="status" aria-label="Draft protection">{draftProtection === 'saved' ? 'Draft protected locally' : draftProtection === 'saving' ? 'Protecting draft…' : draftProtection === 'error' ? 'Draft needs protection — keep this window open' : 'Draft changes waiting to be protected'}</p>
       {#if !feedback}
@@ -1851,7 +1835,7 @@
               onchange={(event) => void updatePreferences({ rememberExpandedSize: event.currentTarget.checked })}
               disabled={preferencesBusy}
             />
-            <span>Remember expanded window size</span>
+            <span>Remember panel size</span>
           </label>
         {:else}
           <p class="empty">Settings are unavailable.</p>
@@ -2031,13 +2015,12 @@
       class="resize-handle"
       type="button"
       onpointerdown={startWidgetResize}
-      disabled={resizingWidget}
-      aria-label="Resize expanded Capture widget"
-      title="Resize expanded Capture widget"
+      disabled={movingPanel}
+      aria-label="Resize panel"
+      title="Resize panel"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 16 8-8M12 20 20 12" /></svg>
-      <span class="sr-only">Drag to resize the expanded Capture widget</span>
+      <span class="sr-only">Drag to resize the panel</span>
     </button>
-  {/if}
 </main>
 {#if lifecycleBusy}<p class="lifecycle-progress" role="status">Protecting the draft and finishing the active request…</p>{/if}

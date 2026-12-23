@@ -83,6 +83,11 @@ export function isPlaceholderDesktopIdentity(identity) {
 // placeholder value, not only appId: a half-customised identity.json would
 // otherwise sign a release whose npm name, keyring service or D-Bus
 // interface still points at the neutral placeholder.
+// The compositor tells Capture's windows apart by title, so the panel's differs.
+function windowTitle(window, identity) {
+  return window.label === "panel" ? `${identity.productName} panel` : identity.productName;
+}
+
 export const PLACEHOLDER_IDENTITY_FIELDS = ["appId", "npmPackageName", "keyringService", "dbusSourceInterface"];
 
 export function placeholderIdentityFields(identity) {
@@ -200,7 +205,7 @@ export async function syncDesktopIdentity(root, identity, { checkOnly = false } 
       if (Array.isArray(data.app?.windows)) {
         for (const window of data.app.windows) {
           if (typeof window.title === "string") {
-            window.title = identity.productName;
+            window.title = windowTitle(window, identity);
           }
         }
       }
@@ -209,7 +214,11 @@ export async function syncDesktopIdentity(root, identity, { checkOnly = false } 
     (data) => [
       ["identifier", data.identifier, identity.appId],
       ["productName", data.productName, identity.productName],
-      ["app.windows[0].title", data.app?.windows?.[0]?.title, identity.productName],
+      ...(data.app?.windows ?? []).map((window, index) => [
+        `app.windows[${index}].title`,
+        window.title,
+        windowTitle(window, identity),
+      ]),
     ],
   );
 

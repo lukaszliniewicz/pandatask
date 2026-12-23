@@ -27,13 +27,15 @@ import type {
   OrdinaryDraft,
   ShortcutStatus,
   SelectionDraftResult,
+  ToolbarAction,
 } from './types';
 
 export const tauriCaptureApi: CaptureApi = {
-  primeSelectionSource: () => invoke<void>('prime_selection_source'),
+  forgetSelectionSource: () => invoke<void>('forget_selection_source'),
   captureSelectionForNote: (draftId, expectedRevision, requestId) => invoke<SelectionDraftResult>('capture_selection_for_note', { draftId, expectedRevision, requestId: requestId ?? null }),
   loadOrdinaryDraft: () => invoke<OrdinaryDraft>('load_ordinary_draft'),
   attachScreenshotToDraft: (draftId, expectedRevision) => invoke('attach_screenshot_to_draft', { draftId, expectedRevision }),
+  pasteImageIntoDraft: (draftId, expectedRevision, replace) => invoke('paste_image_into_draft', { draftId, expectedRevision, replace }),
   removeDraftScreenshot: (draftId, expectedRevision) => invoke<OrdinaryDraft>('remove_draft_screenshot', { draftId, expectedRevision }),
   updateOrdinaryDraft: (draftId, expectedRevision, text, pasteHint) => invoke<OrdinaryDraft>('update_ordinary_draft', { draftId, expectedRevision, text, pasteHint }),
   commitOrdinaryDraft: (draftId, expectedRevision) => invoke<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>('commit_ordinary_draft', { draftId, expectedRevision }),
@@ -41,7 +43,7 @@ export const tauriCaptureApi: CaptureApi = {
   retryShortcuts: () => invoke<void>('retry_shortcuts'),
   cancelShortcuts: () => invoke<void>('cancel_shortcuts'),
   configureShortcuts: () => invoke<void>('configure_shortcuts'),
-  onLifecycleRequest: (handler) => listen<'hide' | 'quit'>('capture-lifecycle-request', (event) => handler(event.payload)),
+  onLifecycleRequest: (handler) => listen<'hide' | 'quit' | 'close'>('capture-lifecycle-request', (event) => handler(event.payload)),
   completeExit: () => invoke<void>('complete_exit'),
   saveTextCapture: (text, pasteHint) => invoke<CaptureReceipt>('save_text_capture', { text, pasteHint }),
   listCaptureReceipts: (limit) =>
@@ -76,7 +78,9 @@ export const tauriCaptureApi: CaptureApi = {
   onWindowFocusChanged: (handler) => getCurrentWindow().onFocusChanged(({ payload }) => handler(payload)),
   startWidgetDrag: () => invoke<void>('start_widget_drag'),
   startWidgetResize: () => getCurrentWindow().startResizeDragging('SouthEast'),
-  setWidgetExpanded: (expanded, screenshotMenu = false) => invoke<void>('set_widget_expanded', { expanded, screenshotMenu }),
+  setPanelOpen: (open) => invoke<void>('set_panel_open', { open }),
+  publishToolbarState: (toolbar) => invoke<void>('publish_toolbar_state', { toolbar }),
+  onToolbarAction: (handler) => listen<ToolbarAction>('capture-toolbar-action', (event) => handler(event.payload)),
   getCapturePreferences: () => invoke<CapturePreferences>('get_capture_preferences'),
   updateCapturePreferences: (update) => invoke<CapturePreferences>('update_capture_preferences', { update }),
   getReleaseStatus: () => invoke<ReleaseStatus>('get_release_status'),

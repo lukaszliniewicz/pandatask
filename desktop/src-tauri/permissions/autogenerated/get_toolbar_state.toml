@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-toolbar-state"
+description = "Enables the get_toolbar_state command without any pre-configured scope."
+commands.allow = ["get_toolbar_state"]
+
+[[permission]]
+identifier = "deny-get-toolbar-state"
+description = "Denies the get_toolbar_state command without any pre-configured scope."
+commands.deny = ["get_toolbar_state"]

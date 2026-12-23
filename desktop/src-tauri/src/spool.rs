@@ -948,9 +948,41 @@ impl<K: KeyProvider> Spool<K> {
         }
     }
 
-    // Keep all transaction inputs explicit at this shared durability boundary.
+    /// Saves the capture and publishes its files. Once the rows are committed the
+    /// encrypted staging journal is durable, so a failed publication is retried
+    /// here at once instead of waiting for the next start of Capture.
     #[allow(clippy::too_many_arguments)]
     fn save_staged_attachment_capture(
+        &mut self,
+        capture_id: String,
+        idempotency_key: String,
+        envelope: Vec<u8>,
+        staged: &[(AttachmentDescriptor, StagedAttachment)],
+        annotation: Option<AnnotationIntentSeed>,
+        force_local: bool,
+        draft_mutation: Option<&ordinary_draft_screenshot::DraftAttachmentMutation>,
+    ) -> std::result::Result<CaptureReceipt, StagedAttachmentSaveError> {
+        match self.commit_staged_attachment_capture(
+            capture_id,
+            idempotency_key,
+            envelope,
+            staged,
+            annotation,
+            force_local,
+            draft_mutation,
+        ) {
+            Err(StagedAttachmentSaveError::AfterCommit { receipt, .. })
+                if self.repair_attachment_publication().is_ok() =>
+            {
+                Ok(receipt)
+            }
+            result => result,
+        }
+    }
+
+    // Keep all transaction inputs explicit at this shared durability boundary.
+    #[allow(clippy::too_many_arguments)]
+    fn commit_staged_attachment_capture(
         &mut self,
         capture_id: String,
         idempotency_key: String,
@@ -5317,6 +5349,9 @@ mod tests {
             .join("blobs")
             .join(format!("{}.ccat", second.storage_name));
         fs::write(&blocked_final, b"collision").expect("inject second publish failure");
+        // The repair that follows a failed publication fails too, as it would
+        // if Capture stopped here, so that the restart has the work to do.
+        spool.fail_attachment_repair_for_test(true);
         let envelope = encode_attachment_capture(
             CaptureEnvelopeKind::Mixed,
             None,

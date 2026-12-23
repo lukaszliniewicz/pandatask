@@ -177,6 +177,47 @@ pub(crate) struct CroppedPixels {
     pub rgba: Zeroizing<Vec<u8>>,
 }
 
+/// Bounded opaque pixels from a decoded RGB or RGBA image. What was see-through
+/// becomes white, as it looks in most places the image could have come from.
+pub(crate) fn flatten_pixels(
+    pixels: &[u8],
+    width: usize,
+    height: usize,
+    stride: usize,
+    channels: usize,
+) -> Result<CroppedPixels> {
+    let limit = MAX_DIMENSION as usize;
+    if width == 0
+        || height == 0
+        || width > limit
+        || height > limit
+        || width * height * 4 > MAX_FRAME_BYTES
+    {
+        return Err(CaptureError::CaptureTooLarge);
+    }
+    let row = width * channels;
+    // The last row of a decoded image may end without its padding.
+    if !(3..=4).contains(&channels) || stride < row || pixels.len() < stride * (height - 1) + row {
+        return Err(CaptureError::ScreenshotCaptureFailed);
+    }
+    let mut rgba = Zeroizing::new(Vec::with_capacity(width * height * 4));
+    for line in pixels.chunks(stride).take(height) {
+        for pixel in line[..row].chunks_exact(channels) {
+            let alpha = pixel.get(3).map_or(255, |alpha| u32::from(*alpha));
+            for colour in &pixel[..3] {
+                let mixed = (u32::from(*colour) * alpha + 255 * (255 - alpha) + 127) / 255;
+                rgba.push(mixed as u8);
+            }
+            rgba.push(255);
+        }
+    }
+    Ok(CroppedPixels {
+        width: width as u32,
+        height: height as u32,
+        rgba,
+    })
+}
+
 pub(crate) fn crop_argb(
     pixels: &[u8],
     width: u32,
@@ -393,6 +434,39 @@ mod tests {
             )
             .is_none()
         );
+    }
+    #[test]
+    fn flattens_decoded_images_onto_white_and_ignores_row_padding() {
+        let see_through = [
+            10, 20, 30, 255, 0, 0, 0, 0, 9, 9, 100, 100, 100, 128, 1, 2, 3, 255,
+        ];
+        let flat = flatten_pixels(&see_through, 2, 2, 10, 4).unwrap();
+        assert_eq!(
+            flat.rgba.as_slice(),
+            [
+                10, 20, 30, 255, 255, 255, 255, 255, 177, 177, 177, 255, 1, 2, 3, 255
+            ]
+        );
+        let plain = flatten_pixels(&[1, 2, 3, 0, 4, 5, 6], 1, 2, 4, 3).unwrap();
+        assert_eq!(plain.rgba.as_slice(), [1, 2, 3, 255, 4, 5, 6, 255]);
+        assert_eq!((plain.width, plain.height), (1, 2));
+    }
+    #[test]
+    fn refuses_decoded_images_that_are_too_large_or_shorter_than_they_claim() {
+        assert!(matches!(
+            flatten_pixels(&[], 20_000, 1, 80_000, 4),
+            Err(CaptureError::CaptureTooLarge)
+        ));
+        assert!(matches!(
+            flatten_pixels(&[], 0, 1, 0, 4),
+            Err(CaptureError::CaptureTooLarge)
+        ));
+        for (pixels, stride, channels) in [(&[0; 7][..], 4, 4), (&[0; 8], 3, 4), (&[0; 8], 4, 2)] {
+            assert!(matches!(
+                flatten_pixels(pixels, 1, 2, stride, channels),
+                Err(CaptureError::ScreenshotCaptureFailed)
+            ));
+        }
     }
     #[test]
     fn crops_only_selected_pixels_and_png_is_sealed() {

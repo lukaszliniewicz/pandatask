@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- Writing, recent captures and settings now open in a panel of their own
+  next to the toolbar. The toolbar keeps its size and place, stays usable
+  while the panel is open, and the panel opens above or beside it where
+  there is no room below. A screenshot hides both windows and brings back
+  the ones that were open.
+- The toolbar's window can only pass on clicks and show status. It has no
+  access to captures, drafts, settings or the vault.
+- The camera button shows its three choices in the toolbar's own row. The
+  toolbar no longer grows for them, so it no longer moves at the bottom of
+  the screen.
+- On KDE Plasma the toolbar returns to its place after a screenshot, or when
+  it is shown again after being hidden, instead of to the middle of the
+  screen.
+- The text box uses the whole height of the panel when it first opens.
+- Paste an image into the panel to attach it to the draft, for example one
+  you have marked up in Spectacle. A draft holds one image, so Capture asks
+  before replacing it. Only pixels are kept, without the metadata of the
+  application it came from.
+- When a screenshot is too large for Pandatask, Capture says so at once and
+  offers the smaller copy, instead of leaving it to be found in Recent.
+- A screenshot whose protected file could not be put in place is repaired
+  at once, as voice notes already were. Before, a note with such an image
+  could not be saved until Capture was started again.
+- Clicking the pencil while Capture's own panel has the keyboard opens the
+  editor without adding text that was selected earlier somewhere else.
+- Dragging the toolbar, or opening and closing its screenshot choices, no
+  longer loses the selected text you were about to add.
+- One slow answer from a busy KDE desktop no longer stops Capture from
+  placing its windows and staying on top until it is restarted.
+- When the protected draft cannot be opened, Settings and recovery can still
+  be reached, and the panel can be closed and Capture hidden or quit.
+- Starting a voice note brings back a hidden toolbar, so that a live
+  microphone is always visible.
 - Relicensed from MIT to GPL-3.0-or-later, so the desktop client shares
   the one licence of the whole public repository. Releases made before
   this change remain available under MIT. See `LICENSE` and
@@ -10,3 +43,7 @@
   (`desktop-capture-release.yml`; see `RELEASING.md`), with
   `scripts/sign-release.sh` and the local dry run
   `scripts/test-release-signing.sh`.
+- Kept the hovered window reference while the pointer rests on the
+  selection toolbar, gave each KWin source query call up to 250 ms, filled
+  missing accessibility application or window names only from the same
+  process, and told you in the draft when a selection's source is unknown.

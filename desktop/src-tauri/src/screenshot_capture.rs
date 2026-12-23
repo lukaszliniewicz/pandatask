@@ -534,6 +534,29 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_publication_is_repaired_at_once_or_reported_for_the_next_start() {
+        for (repair_fails, expected) in [
+            (false, ScreenshotSaveState::Saved),
+            (true, ScreenshotSaveState::RepairPending),
+        ] {
+            let directory = TempDir::new().expect("temp directory");
+            let screenshot = directory.path().join("screenshot.png");
+            fs::write(&screenshot, png_fixture(16, 16)).expect("screenshot fixture");
+            let spool_path = directory.path().join("spool").join("captures.sqlite3");
+            let mut spool = Spool::open(&spool_path, TestKeyProvider::new([75_u8; 32]))
+                .expect("encrypted spool");
+            spool.fail_attachment_repair_for_test(repair_fails);
+            spool.fail_next_attachment_publication_for_test();
+            let ScreenshotCaptureResult::Saved { state, .. } =
+                save_screenshot_path(&mut spool, &screenshot).expect("durable either way")
+            else {
+                panic!("screenshot must save");
+            };
+            assert_eq!(state, expected);
+        }
+    }
+
+    #[test]
     fn paired_screenshot_commits_its_pending_annotation_intent_with_the_image() {
         let directory = TempDir::new().expect("temp directory");
         let screenshot = directory.path().join("paired-screenshot.png");

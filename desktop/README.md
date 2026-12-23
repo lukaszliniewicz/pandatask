@@ -1,6 +1,6 @@
 # Pandatask Capture
 
-Pandatask Capture is a small floating capture widget for Linux. It saves
+Pandatask Capture is a small floating capture toolbar for Linux. It saves
 text, selected passages, voice recordings and screenshots as private
 Pandatask notes. Captures are encrypted on the device first and delivered
 to a paired Pandatask account when one is connected. It can also be used
@@ -13,11 +13,12 @@ Third-party software is listed in
 
 ## What it does
 
-- Type a note in the widget, or import selected text into the draft for
+- Type a note in the panel, or import selected text into the draft for
   review. Selected passages can keep their original wording and source
   details as a quotation while you add comments.
 - Record audio with the default microphone, or take a screenshot of a
-  screen area and add written or spoken annotation.
+  screen area and add written or spoken annotation. An image on the
+  clipboard can be pasted into the panel.
 - Save explicitly. Nothing is delivered before you save.
 - Deliver saved captures to Pandatask over its REST interface, in bounded
   chunks, with automatic retry for temporary failures. A response lost in
@@ -72,8 +73,11 @@ XDG profile with disposable data, never against personal storage.
 
 ## First run and pairing
 
-1. Launch Pandatask Capture. A compact widget appears. Expand it to write
-   a note, record audio, take a screenshot, or review queued captures.
+1. Launch Pandatask Capture. A small toolbar appears. Its buttons open the
+   panel to write a note, take a screenshot, record audio and hide
+   Capture; the cog opens the settings. The panel is a window of its own
+   that opens next to the toolbar, with the Write, Recent and Settings
+   views. Closing it keeps your draft.
 2. Pairing is optional. To connect an account, open Settings and use
    "Connect or renew an account". Enter:
    - the Pandatask REST address of your site, ending in
@@ -183,7 +187,17 @@ credentials, and it is off by default.
 Selection reading is explicit. Capture tries accessibility text first,
 then a reviewable primary selection fallback where the desktop supports
 it. Unsupported applications keep the ordinary paste path. Capture does
-not monitor the clipboard and does not synthesise a copy shortcut.
+not monitor the clipboard and does not synthesise a copy shortcut. It
+reads an image from the clipboard only when you paste into the panel.
+
+While the pointer rests on the toolbar, Capture remembers one
+foreground window reference (window ID and process ID only) so an explicit
+click can still ask KWin for its application and window names after the
+toolbar takes focus. Leaving or dragging the toolbar, a newer observation or the click
+discards it, and the lookup never falls back to another window. When a
+selection carries no application, window, title or address, the draft
+says that Capture could not tell which app it came from and stays
+editable.
 
 Use `PANDATASK_CAPTURE_GDK_BACKEND=x11` when launching Capture to select
 the XWayland compatibility backend. `wayland` and `auto` are also

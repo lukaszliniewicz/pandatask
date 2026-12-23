@@ -1,9 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop-capture",
-  "description": "The sole Pandatask Capture window and its typed local commands.",
+  "description": "The Capture panel: drafts, recent captures and settings, and their typed local commands.",
   "windows": [
-    "main"
+    "panel"
   ],
   "permissions": [
     "core:event:allow-listen",
@@ -12,7 +12,7 @@
     "core:window:allow-start-resize-dragging",
     "allow-save-text-capture",
     "allow-capture-selection-for-note",
-    "allow-prime-selection-source",
+    "allow-forget-selection-source",
     "allow-list-capture-receipts",
     "allow-list-pending-append-intents",
     "allow-acknowledge-append-intent",
@@ -20,11 +20,12 @@
     "allow-delete-capture",
     "allow-export-recovery",
     "allow-import-recovery",
-    "allow-show-capture-window",
     "allow-hide-capture-window",
     "allow-consume-quick-capture-request",
     "allow-start-widget-drag",
-    "allow-set-widget-expanded",
+    "allow-show-capture-window",
+    "allow-set-panel-open",
+    "allow-publish-toolbar-state",
     "allow-get-capture-preferences",
     "allow-update-capture-preferences",
     "allow-get-release-status",
@@ -39,6 +40,7 @@
     "allow-get-audio-recording-status",
     "allow-take-screenshot",
     "allow-attach-screenshot-to-draft",
+    "allow-paste-image-into-draft",
     "allow-remove-draft-screenshot",
     "allow-take-screenshot-with-annotation",
     "allow-save-annotation-text",

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-request-panel-action"
+description = "Enables the request_panel_action command without any pre-configured scope."
+commands.allow = ["request_panel_action"]
+
+[[permission]]
+identifier = "deny-request-panel-action"
+description = "Denies the request_panel_action command without any pre-configured scope."
+commands.deny = ["request_panel_action"]

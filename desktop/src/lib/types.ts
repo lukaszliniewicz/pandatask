@@ -115,7 +115,7 @@ interface SourceObservationCapture {
 export type QuickCaptureRequest = { kind: 'open' } | { kind: 'selection'; requestId: string } | null;
 
 export type SelectionDraftResult =
-  | { status: 'imported'; draft: OrdinaryDraft; primary: boolean }
+  | { status: 'imported'; draft: OrdinaryDraft; primary: boolean; sourceUnknown: boolean }
   | { status: 'unavailable' | 'empty' | 'oversize' | 'secure' | 'changed' };
 
 export interface DeleteReceipt {
@@ -227,11 +227,52 @@ export type ScreenshotCaptureResult =
       annotationIntent?: CreatedAnnotationIntent;
     };
 
-export interface CaptureApi {
+/** What the toolbar can ask the panel to do. */
+export type ToolbarAction =
+  | 'write'
+  | 'settings'
+  | 'problem'
+  | 'screenshot'
+  | 'screenshot-write'
+  | 'screenshot-speak'
+  | 'audio'
+  | 'discard-audio'
+  | 'hide';
+
+/** What the panel tells the toolbar to show: labels and status, never captured text. */
+export interface ToolbarState {
+  ready: boolean;
+  busy: boolean;
+  selecting: boolean;
+  screenshotBusy: boolean;
+  screenshotFailed: boolean;
+  audioBusy: boolean;
+  audioState: AudioRecordingStatus['state'];
+  audioElapsed: string;
+  audioLabel: string;
+  hideLabel: string;
+  canHide: boolean;
+  canOpenSettings: boolean;
+  problem: string | null;
+}
+
+/** The toolbar's window may call these commands and no others. */
+export interface ToolbarApi {
   primeSelectionSource(): Promise<void>;
+  forgetSelectionSource(): Promise<void>;
+  startWidgetDrag(): Promise<void>;
+  setToolbarMenu(open: boolean): Promise<void>;
+  requestPanelAction(action: ToolbarAction): Promise<void>;
+  getToolbarState(): Promise<ToolbarState | null>;
+  onToolbarState(handler: (state: ToolbarState) => void): Promise<() => void>;
+}
+
+export interface CaptureApi {
+  forgetSelectionSource(): Promise<void>;
   captureSelectionForNote(draftId: string, expectedRevision: number, requestId?: string): Promise<SelectionDraftResult>;
   loadOrdinaryDraft(): Promise<OrdinaryDraft>;
   attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;
+  pasteImageIntoDraft(draftId: string, expectedRevision: number, replace: boolean): Promise<{ status: 'empty' | 'occupied' } | { status: 'attached'; draft: OrdinaryDraft }>;
   removeDraftScreenshot(draftId: string, expectedRevision: number): Promise<OrdinaryDraft>;
   updateOrdinaryDraft(draftId: string, expectedRevision: number, text: string, pasteHint: PasteHint | null): Promise<OrdinaryDraft>;
   commitOrdinaryDraft(draftId: string, expectedRevision: number): Promise<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>;
@@ -239,7 +280,7 @@ export interface CaptureApi {
   retryShortcuts(): Promise<void>;
   cancelShortcuts(): Promise<void>;
   configureShortcuts(): Promise<void>;
-  onLifecycleRequest(handler: (kind: 'hide' | 'quit') => void): Promise<() => void>;
+  onLifecycleRequest(handler: (kind: 'hide' | 'quit' | 'close') => void): Promise<() => void>;
   completeExit(): Promise<void>;
   saveTextCapture(text: string, pasteHint?: PasteHint): Promise<CaptureReceipt>;
   listCaptureReceipts(limit: number): Promise<CaptureReceipt[]>;
@@ -266,7 +307,9 @@ export interface CaptureApi {
   onWindowFocusChanged(handler: (focused: boolean) => void): Promise<() => void>;
   startWidgetDrag(): Promise<void>;
   startWidgetResize(): Promise<void>;
-  setWidgetExpanded(expanded: boolean, screenshotMenu?: boolean): Promise<void>;
+  setPanelOpen(open: boolean): Promise<void>;
+  publishToolbarState(toolbar: ToolbarState): Promise<void>;
+  onToolbarAction(handler: (action: ToolbarAction) => void): Promise<() => void>;
   getCapturePreferences(): Promise<CapturePreferences>;
   updateCapturePreferences(update: CapturePreferencesUpdate): Promise<CapturePreferences>;
   getReleaseStatus(): Promise<ReleaseStatus>;
