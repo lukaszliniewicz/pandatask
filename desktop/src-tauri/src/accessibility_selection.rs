@@ -185,8 +185,8 @@ enum FocusLookupFailure {
     Unverified,
 }
 
-/// Only a check that finished may say that something changed, which stops the
-/// review fallback. One that failed or ran out of time says nothing.
+/// Only an anchor that was seen elsewhere has changed, which stops the review
+/// fallback. One that could not be looked up says nothing.
 impl From<FocusLookupFailure> for AccessibilitySelectionResult {
     fn from(failure: FocusLookupFailure) -> Self {
         match failure {
@@ -889,7 +889,7 @@ fn selection_from_context<P: AtspiSelectionProxy>(
     // selection between the first AT-SPI response and the encrypted commit.
     let rechecked = match selection_snapshot(proxy, &focus, deadline) {
         Ok(range) => range,
-        Err(result) => return second_look(result),
+        Err(result) => return second_look(result, deadline),
     };
     if initial != rechecked {
         return AccessibilitySelectionResult::Changed;
@@ -897,11 +897,11 @@ fn selection_from_context<P: AtspiSelectionProxy>(
     match resolved_node_is_password(proxy, &rechecked.node, deadline) {
         Ok(false) => {}
         Ok(true) => return AccessibilitySelectionResult::Secure,
-        Err(()) => return AccessibilitySelectionResult::Unavailable,
+        Err(()) => return second_look(AccessibilitySelectionResult::Unavailable, deadline),
     }
     let verified = match read_selected_text(proxy, &rechecked, deadline) {
         Ok(text) => text,
-        Err(result) => return second_look(result),
+        Err(result) => return second_look(result, deadline),
     };
     if verified.text != selected.text || verified.ranges != selected.ranges {
         return AccessibilitySelectionResult::Changed;
@@ -989,10 +989,15 @@ fn selection_from_context<P: AtspiSelectionProxy>(
     })
 }
 
-/// What a second reading that did not succeed says about the first one.
-fn second_look(result: AccessibilitySelectionResult) -> AccessibilitySelectionResult {
+/// What a second reading that did not succeed says about the first one: the
+/// selection is not what it was, unless there was no time left to ask.
+fn second_look(
+    result: AccessibilitySelectionResult,
+    deadline: Instant,
+) -> AccessibilitySelectionResult {
     match result {
-        AccessibilitySelectionResult::Secure | AccessibilitySelectionResult::Unavailable => result,
+        AccessibilitySelectionResult::Secure => result,
+        AccessibilitySelectionResult::Unavailable if !call_budget_remaining(deadline) => result,
         _ => AccessibilitySelectionResult::Changed,
     }
 }
@@ -2342,35 +2347,26 @@ mod tests {
     }
 
     #[test]
-    fn a_second_reading_that_fails_is_not_taken_for_a_change() {
-        // The application answers once and then no longer.
-        let mut silent = FakeProxy::one_text(&[(0, 8)], &["selected"]);
-        silent
-            .nodes
-            .get_mut(&AccessibleNode::test("focus").path)
-            .expect("focus")
-            .selections
-            .push_back(Err(()));
-        assert_eq!(
-            selection_from_proxy(&mut silent),
-            AccessibilitySelectionResult::Unavailable
-        );
-        // Nothing selected any more is an answer, and so is other text.
+    fn a_second_reading_stands_for_a_change_unless_the_time_ran_out() {
+        use AccessibilitySelectionResult::{Changed, Empty, Secure, Unavailable};
+        // Nothing selected any more, or other text of the same length.
         let mut emptied = FakeProxy::one_text(&[(0, 8), (0, 0)], &["selected"]);
-        assert_eq!(
-            selection_from_proxy(&mut emptied),
-            AccessibilitySelectionResult::Changed
-        );
+        assert_eq!(selection_from_proxy(&mut emptied), Changed);
         let mut edited = FakeProxy::one_text(&[(0, 8), (0, 8)], &["selected", "replaced"]);
-        assert_eq!(
-            selection_from_proxy(&mut edited),
-            AccessibilitySelectionResult::Changed
-        );
+        assert_eq!(selection_from_proxy(&mut edited), Changed);
+
+        let late = Instant::now();
+        let ample = late + ACCESSIBILITY_TOTAL_BUDGET;
+        assert_eq!(second_look(Unavailable, ample), Changed);
+        assert_eq!(second_look(Unavailable, late), Unavailable);
+        // An answer counts however late it came.
+        assert_eq!(second_look(Empty, late), Changed);
+        assert_eq!(second_look(Secure, late), Secure);
     }
 
     #[test]
     fn an_anchor_is_changed_only_when_it_is_seen_somewhere_else() {
-        let node = |name| AccessibleNode::test(name);
+        let node = AccessibleNode::test;
         let ample = Instant::now() + ACCESSIBILITY_TOTAL_BUDGET;
         let check = |application: &str, deadline| {
             let mut proxy = nested_selection();
