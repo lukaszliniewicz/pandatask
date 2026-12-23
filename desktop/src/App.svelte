@@ -3,7 +3,7 @@
 
   import Markup from './Markup.svelte';
   import { tauriCaptureApi } from './lib/capture';
-  import { applyFormat, continueLine, FORMATS, formatForKeys, type Format, type TextEdit } from './lib/markdown';
+  import { applyFormat, continueLine, FORMATS, formatForKeys, letterOf, type Format, type TextEdit } from './lib/markdown';
   import { markupPanelSize } from './lib/markup';
   import { screenshotNeedsCopy, tooLargeToSend } from './lib/screenshot-limits';
   import { ProtectedDraft, sameContent, type DraftEdit } from './lib/ordinary-draft';
@@ -1449,7 +1449,7 @@
   function undoTyping(event: KeyboardEvent) {
     if (!(event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)) return;
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
-    const key = event.key.toLowerCase();
+    const key = letterOf(event);
     if (key !== 'z' && (key !== 'y' || event.shiftKey)) return;
     event.preventDefault();
     document.execCommand?.(key === 'y' || event.shiftKey ? 'redo' : 'undo');

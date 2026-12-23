@@ -18,11 +18,16 @@ export const FORMATS: { format: Format; label: string; keys: string; path: strin
   { format: 'quote', label: 'Quote', keys: 'Ctrl+Shift+B', path: 'M10 7H5v6h5zM10 13c0 2.5-1.5 4-4 4.5M19 7h-5v6h5zM19 13c0 2.5-1.5 4-4 4.5' },
 ];
 
+/** The letter of a key, by its place where the keyboard writes another script. */
+export function letterOf({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): string {
+  return (/^[a-z]$/i.test(key) ? key : code.replace(/^Key/, '')).toLowerCase();
+}
+
 /** The same keys as the editor in Pandatask. Digits go by their place on the
  * keyboard, because Shift turns them into other signs. */
 export function formatForKeys(event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'key' | 'code'>): Format | null {
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
-  const key = event.key.toLowerCase();
+  const key = letterOf(event);
   if (event.shiftKey) {
     if (key === 'b') return 'quote';
     if (event.code === 'Digit7') return 'numbers';
@@ -84,7 +89,8 @@ function toggleMark(text: string, start: number, end: number, size: 1 | 2): Text
     let from = Math.max(start, lineStart + PREFIX.exec(text.slice(lineStart, lineEnd))![0].length);
     let to = Math.min(end, lineEnd);
     while (from < to && /[\s*]/.test(text[from])) from += 1;
-    while (to > from && /[\s*]/.test(text[to - 1])) to -= 1;
+    // A backslash right before the closing sign would undo it.
+    while (to > from && /[\s*\\]/.test(text[to - 1])) to -= 1;
     if (from < to) {
       const stars = Math.min(starsBefore(text, from), starsAfter(text, to));
       const words = text.slice(from, to);
@@ -141,7 +147,9 @@ function withoutMarks(words: string, size: 1 | 2, between: boolean): string {
 function addLink(text: string, start: number, end: number): TextEdit {
   const words = text.slice(start, end);
   const address = /^(?:https?:\/\/|www\.|mailto:)\S+$/i.test(words.trim());
-  const insert = address ? `[](${words.trim()})` : `[${words}]()`;
+  // A bracket without its partner would end the address early.
+  const even = words.split('(').length === words.split(')').length;
+  const insert = address ? `[](${even ? words.trim() : `<${words.trim()}>`})` : `[${words}]()`;
   // The cursor goes to the half that is still missing.
   const cursor = start + (address || !words ? 1 : insert.length - 1);
   return { from: start, to: end, insert, selectionStart: cursor, selectionEnd: cursor };
@@ -171,7 +179,7 @@ function toggleLines(format: 'bullets' | 'numbers' | 'quote', text: string, star
     if (!filled(line)) return line;
     if (format === 'quote') return remove ? line.replace(QUOTED, '$1') : `> ${line}`;
     const bare = line.replace(LIST_ITEM, '$1');
-    if (remove) return bare;
+    if (remove) return bare.trimStart();
     number += 1;
     const [indent] = /^\s*/.exec(bare)!;
     return `${indent}${format === 'numbers' ? `${number}.` : '-'} ${bare.slice(indent.length)}`;

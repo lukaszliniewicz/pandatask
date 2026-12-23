@@ -41,6 +41,7 @@ describe('bold and italic', () => {
     ['italic', '«2*3=6»', '*«2\\*3=6»*'],
     ['italic', '*«2\\*3=6»*', '«2\\*3=6»'],
     ['italic', '«a *b* c*d»', '*«a b c\\*d»*'],
+    ['bold', '«C:\\Temp\\»', '**«C:\\Temp»**\\'],
     ['italic', '«a **b** c»', '*«a **b** c»*'],
     ['bold', '«a *b* c**d»', '**«a *b* c\\*\\*d»**'],
     ['bold', '«- one\n- two»', '- «**one**\n- **two**»'],
@@ -68,6 +69,8 @@ describe('links', () => {
     expect(format('link', 'see «the plan» now')).toBe('see [the plan](|) now');
     expect(format('link', 'see «https://example.test/a»')).toBe('see [|](https://example.test/a)');
     expect(format('link', 'see |')).toBe('see [|]()');
+    expect(format('link', '«https://example.test/a_(b)»')).toBe('[|](https://example.test/a_(b))');
+    expect(format('link', '«https://example.test/a)b»')).toBe('[|](<https://example.test/a)b>)');
   });
 });
 
@@ -99,6 +102,7 @@ describe('lists and quotes', () => {
     expect(format('quote', '> milk\n> eg|gs')).toBe('> milk\n\neg|gs');
     expect(format('numbers', '1. milk\n2. eg|gs\n3. tea')).toBe('1. milk\n\neg|gs\n\n3. tea');
     expect(format('bullets', '- milk\n«- eggs\n- tea»\n- jam')).toBe('- milk\n\n«eggs\ntea»\n- jam');
+    expect(format('bullets', '- milk\n  - eg|gs')).toBe('- milk\n\neg|gs');
     expect(format('bullets', 'milk\n- eg|gs')).toBe('milk\neg|gs');
     expect(format('bullets', '- milk\n\n- eg|gs')).toBe('- milk\n\neg|gs');
   });
@@ -133,6 +137,7 @@ describe('keys', () => {
     expect(press('b', 'KeyB')).toBe('bold');
     expect(press('i', 'KeyI')).toBe('italic');
     expect(press('k', 'KeyK')).toBe('link');
+    expect(press('и', 'KeyB')).toBe('bold');
     expect(press('*', 'Digit8', { shiftKey: true })).toBe('bullets');
     expect(press('&', 'Digit7', { shiftKey: true })).toBe('numbers');
     expect(press('B', 'KeyB', { shiftKey: true })).toBe('quote');
