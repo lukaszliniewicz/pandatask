@@ -102,7 +102,9 @@ Lists return summaries with the stored `title`, `display_title`, a bounded text
 excerpt, audience and version, without full bodies/instructions. Note names in
 reference summaries use `display_title`. A summary excerpt uses body plain text
 when it exists; otherwise it falls back to the first nonempty source excerpt in
-source order.
+source order. A summary also has `image_count` and `image`: the first current image
+or screenshot (`id`, `kind`, `alt`, `bytes`, `download_url`), or null. The address
+returns the original; there are no smaller copies.
 Capture digests and raw revision JSON are never returned. `unfiled` means no
 category and no currently visible project/task reference; hidden references
 cannot affect this filter. Page size is 1–100, default 30. Search is literal,

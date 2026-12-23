@@ -10,6 +10,7 @@ import { EmptyState } from '../ui';
 import { Checkbox } from '../ui';
 import NoteDialog from './NoteDialog';
 import { htmlText, isNamedByText, noteName } from '../../notes/noteName.mjs';
+import NoteListImage from './NoteListImage';
 import Button from '../ui/Button';
 import { useConfirm } from '../ui';
 import Field from '../ui/Field';
@@ -282,7 +283,7 @@ const NoteCollection = ( {
 			) }
 			<ul className="pandat69-note-list">
 				{ rows.map( ( note ) => (
-					<li key={ note.id }>
+					<li key={ note.id } className={ note.image ? 'pandat69-note-list-with-image' : undefined }>
 						<button
 							type="button"
 							className="pandat69-note-list-button"
@@ -321,6 +322,7 @@ const NoteCollection = ( {
 										  ) }
 							</small>
 						</button>
+						{ note.image && <NoteListImage note={ note } /> }
 					</li>
 				) ) }
 			</ul>

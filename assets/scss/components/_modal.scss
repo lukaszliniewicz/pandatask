@@ -230,6 +230,8 @@ dialog.pandat69-react-modal:not([open]) {
 
 		&.pandat69-modal-size-lg { --pandatask-modal-width: min(92%, 960px); }
 
+		&.pandat69-modal-size-viewer { --pandatask-modal-width: min(96%, 1600px); }
+
 		&.pandat69-modal-fixed-height {
 			height: 90dvh;
 			max-height: 90dvh;
