@@ -7,6 +7,7 @@
  */
 
 use Pandatask\Application\Note\NoteReader;
+use Pandatask\Application\Note\NoteTitleCleanup;
 use Pandatask\Application\Security\BoardAccessPolicy;
 use Pandatask\Application\Security\TaskAccessPolicy;
 use Pandatask\Infrastructure\Persistence\DatabaseContext;
@@ -177,6 +178,22 @@ try {
 	$make_note( 'literal-100%_\\-needle' );
 	$make_note( 'literal-100AB-needle' );
 	$check( 1 === $list( array( 'search' => '100%_\\-needle' ) )['total'], 'LIKE metacharacters remain literal.' );
+	$foreign_text = str_repeat( 'Zażółć gęślą jaźń 🐈 ', 20 ) . $marker;
+	$foreign_note = $make_note( 'foreign', array( 'title' => mb_substr( $foreign_text, 0, 255 ), 'content_text' => $foreign_text ) );
+	foreach ( array( 'gęślą', '🐈 zażółć' ) as $term ) {
+		$found = $reader->list_notes( array( 'search' => $term, 'per_page' => 100 ), $actor );
+		$check( is_array( $found ) && in_array( $foreign_note, array_column( $found['notes'], 'id' ), true ), 'Notes are found by text beyond ASCII: ' . $term );
+	}
+	$cleaned = ( new NoteTitleCleanup() )->run( false, $foreign_note - 1, 1 );
+	$check( is_array( $cleaned ) && 1 === $cleaned['cleared'] && '' === $wpdb->get_var( $wpdb->prepare( "SELECT title FROM {$prefix}notes WHERE id = %d", $foreign_note ) ), 'The clean-up clears an automatic title beyond ASCII.' );
+	foreach ( array( 'notes' => 'content_text', 'note_assets' => 'alt', 'note_actions' => 'capture_hash', 'capture_ingest' => 'manifest_json' ) as $table => $column ) {
+		$count = static function ( string $value ) use ( $wpdb, $prefix, $table, $column ): string {
+			$wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$prefix}{$table} WHERE {$column} = %s", $value ) );
+			return $wpdb->last_error;
+		};
+		$check( '' === $count( 'żółw' ), 'Text beyond ASCII can be queried in ' . $table );
+		$check( '' !== $count( "\xc5" ), 'Invalid text is still refused in ' . $table );
+	}
 	$trash = $make_note( 'trash-category', array( 'trashed_at' => '2026-01-02 00:00:00', 'category_id' => 87654321 ) );
 	$check( 0 === $list( array( 'category_id' => 87654321 ) )['total'] && 1 === $list( array( 'category_id' => 87654321, 'state' => 'trash' ) )['total'], 'Category and state filters remain exact.' );
 	$check( 0 === $list( array( 'category_id' => 87654321, 'state' => 'all', 'unfiled' => true ) )['total'], 'Categorized notes are not unfiled.' );
