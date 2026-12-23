@@ -59,9 +59,15 @@ installer may also have lost its execute bit; run
 ```
 
 Add `--no-autostart` to keep the login autostart entry out. The installer
-keeps earlier versions on the device, so reinstalling an earlier version
-is the rollback path. `scripts/uninstall-linux.sh` removes the launcher
-and desktop entries and keeps release files and application data.
+keeps earlier versions on the device. Before updating from a release that
+uses schema 13, close Capture and copy both the data folder and the
+configuration folder named by `identity.json`. Going back to an earlier
+version is not enough by reinstalling it: restore that copy first, because
+a newer profile is refused by an older build. Captures made between the
+update and the rollback exist only in the newer profile, so export a
+recovery file before restoring the copy if you need them elsewhere.
+`scripts/uninstall-linux.sh` removes the launcher and desktop entries and
+keeps release files and application data.
 
 The installer fails closed when the pinned release public key is missing
 or does not match its embedded fingerprint. A self-built AppImage is

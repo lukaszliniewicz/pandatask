@@ -65,6 +65,12 @@ pub enum CaptureError {
     CaptureHasRelatedAnnotation,
     #[error("The browser selection request is invalid.")]
     InvalidBrowserCapture,
+    #[error("Enter a title of up to 255 characters on one line.")]
+    InvalidCaptureTitle,
+    #[error("Enter a computer name of up to 64 characters on one line.")]
+    InvalidClientName,
+    #[error("Add a title or some text to save this as a task.")]
+    TaskNameRequired,
     #[error("The captured source observation is invalid.")]
     InvalidSourceObservation,
     #[error("Capture could not read copied text. Nothing was saved.")]

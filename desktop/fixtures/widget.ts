@@ -60,7 +60,7 @@ function accepted(id: string = crypto.randomUUID(), text = ''): CaptureReceipt {
   const receipt: CaptureReceipt = { captureId: id, createdAtMs: Date.now(), deliveryState: 'pending', idempotencyKey: `fixture:${id}` };
   receipts.unshift(receipt);
   texts.set(id, text);
-  destinations.set(id, { captureId: id, profileId: activeProfile?.profileId ?? null, state: activeProfile ? 'queued' : 'protected_local', errorCode: null, noteId: null, noteVersion: null, requestDigest: null, nextRetryAtMs: null });
+  destinations.set(id, { captureId: id, profileId: activeProfile?.profileId ?? null, state: activeProfile ? 'queued' : 'protected_local', errorCode: null, noteId: null, noteVersion: null, taskId: null, requestDigest: null, nextRetryAtMs: null });
   return receipt;
 }
 function deliveryStatus(): DeliveryStatus {

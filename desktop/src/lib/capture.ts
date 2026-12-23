@@ -37,7 +37,7 @@ export const tauriCaptureApi: CaptureApi = {
   attachScreenshotToDraft: (draftId, expectedRevision) => invoke('attach_screenshot_to_draft', { draftId, expectedRevision }),
   pasteImageIntoDraft: (draftId, expectedRevision, replace) => invoke('paste_image_into_draft', { draftId, expectedRevision, replace }),
   removeDraftScreenshot: (draftId, expectedRevision) => invoke<OrdinaryDraft>('remove_draft_screenshot', { draftId, expectedRevision }),
-  updateOrdinaryDraft: (draftId, expectedRevision, text, pasteHint) => invoke<OrdinaryDraft>('update_ordinary_draft', { draftId, expectedRevision, text, pasteHint }),
+  updateOrdinaryDraft: (draftId, expectedRevision, text, pasteHint, title = null, destination = null) => invoke<OrdinaryDraft>('update_ordinary_draft', { draftId, expectedRevision, text, pasteHint, title, destination }),
   commitOrdinaryDraft: (draftId, expectedRevision) => invoke<{ receipt: CaptureReceipt; draft: OrdinaryDraft }>('commit_ordinary_draft', { draftId, expectedRevision }),
   getShortcutStatus: () => invoke<ShortcutStatus>('get_shortcut_status'),
   retryShortcuts: () => invoke<void>('retry_shortcuts'),

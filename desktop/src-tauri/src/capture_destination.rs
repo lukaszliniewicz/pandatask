@@ -16,6 +16,7 @@ const RETRYABLE_ERRORS: &[&str] = &[
     "parent_pending",
     "storage_unavailable",
     "transport_unavailable",
+    "upgrade_required",
     // Terminal for the automatic loop (no retry deadline is persisted);
     // a manual retry requeues it once in case the server was at fault.
     "request_rejected",
@@ -45,6 +46,7 @@ pub struct CaptureDestination {
     pub error_code: Option<String>,
     pub note_id: Option<u64>,
     pub note_version: Option<u64>,
+    pub task_id: Option<u64>,
     pub request_digest: Option<String>,
     pub next_retry_at_ms: Option<i64>,
 }
@@ -227,7 +229,7 @@ impl<K: KeyProvider> Spool<K> {
             .connection
             .prepare(
                 "SELECT d.capture_id, d.profile_id, d.state, d.error_code, d.note_id,
-                    d.note_version, d.request_digest, d.next_retry_at_ms
+                    d.note_version, d.task_id, d.request_digest, d.next_retry_at_ms
              FROM capture_destinations AS d JOIN captures AS c USING (capture_id)
              WHERE c.device_id = ?1 AND c.deleted_at_ms IS NULL
                AND NOT EXISTS (SELECT 1 FROM ordinary_draft_screenshots AS b WHERE b.capture_id = c.capture_id)
@@ -340,6 +342,9 @@ impl<K: KeyProvider> Spool<K> {
                 capture: DecryptedCapture {
                     receipt: stored.receipt,
                     text: payload.text,
+                    title: payload.title,
+                    destination: payload.destination,
+                    client_name: payload.client_name,
                     browser_selection: payload.browser_selection,
                     source_observation: payload.source_observation,
                     attachment_capture: payload.attachment_capture,
@@ -406,9 +411,34 @@ impl<K: KeyProvider> Spool<K> {
         note_id: u64,
         note_version: u64,
     ) -> Result<()> {
+        self.complete_capture_delivery_with_task(
+            capture_id,
+            profile_id,
+            digest,
+            Some(note_id),
+            Some(note_version),
+            None,
+        )
+    }
+
+    pub fn complete_capture_delivery_with_task(
+        &mut self,
+        capture_id: &str,
+        profile_id: &str,
+        digest: &str,
+        note_id: Option<u64>,
+        note_version: Option<u64>,
+        task_id: Option<u64>,
+    ) -> Result<()> {
         validate_capture_id(capture_id)?;
         validate_capture_id(profile_id)?;
-        if note_id == 0 || note_version == 0 || !valid_digest(digest) {
+        if !valid_digest(digest)
+            || note_id.is_some_and(|id| id == 0)
+            || note_version.is_some_and(|version| version == 0)
+            || task_id == Some(0)
+            || note_id.is_some() != note_version.is_some()
+            || (note_id.is_none() && task_id.is_none())
+        {
             return Err(CaptureError::StorageUnavailable);
         }
         let transaction = self
@@ -425,17 +455,26 @@ impl<K: KeyProvider> Spool<K> {
         read_manifest(&transaction, &self.key, &destination)?
             .ok_or(CaptureError::UnreadableCapture)?;
         if destination.state == "accepted" {
-            if destination.note_id != Some(note_id)
-                || destination.note_version != Some(note_version)
+            if destination.note_id != note_id
+                || destination.note_version != note_version
+                || destination.task_id != task_id
             {
                 return Err(CaptureError::StorageUnavailable);
             }
         } else {
-            transaction.execute(
-                "UPDATE capture_destinations SET state = 'accepted', note_id = ?1,
-                    note_version = ?2, error_code = NULL, next_retry_at_ms = NULL WHERE capture_id = ?3",
-                params![note_id.to_string(), note_version.to_string(), capture_id],
-            ).map_err(storage_error)?;
+            transaction
+                .execute(
+                    "UPDATE capture_destinations SET state = 'accepted', note_id = ?1,
+                    note_version = ?2, task_id = ?3, error_code = NULL,
+                    next_retry_at_ms = NULL WHERE capture_id = ?4",
+                    params![
+                        note_id.map(|value| value.to_string()),
+                        note_version.map(|value| value.to_string()),
+                        task_id.map(|value| value.to_string()),
+                        capture_id,
+                    ],
+                )
+                .map_err(storage_error)?;
             transaction
                 .execute(
                     "UPDATE captures SET delivery_state = 'sent', updated_at_ms = ?1
@@ -622,16 +661,24 @@ fn destination_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CaptureDest
         error_code: row.get(3)?,
         note_id: unsigned(4)?,
         note_version: unsigned(5)?,
-        request_digest: row.get(6)?,
-        next_retry_at_ms: row.get(7)?,
+        task_id: unsigned(6)?,
+        request_digest: row.get(7)?,
+        next_retry_at_ms: row.get(8)?,
     })
 }
 
 fn read_destination(connection: &Connection, capture_id: &str) -> Result<CaptureDestination> {
-    connection.query_row(
-        "SELECT capture_id, profile_id, state, error_code, note_id, note_version, request_digest, next_retry_at_ms
-         FROM capture_destinations WHERE capture_id = ?1", [capture_id], destination_from_row,
-    ).optional().map_err(storage_error)?.ok_or(CaptureError::CaptureNotFound)
+    connection
+        .query_row(
+            "SELECT capture_id, profile_id, state, error_code, note_id, note_version, task_id,
+                request_digest, next_retry_at_ms
+         FROM capture_destinations WHERE capture_id = ?1",
+            [capture_id],
+            destination_from_row,
+        )
+        .optional()
+        .map_err(storage_error)?
+        .ok_or(CaptureError::CaptureNotFound)
 }
 
 fn require_capture(connection: &Connection, capture_id: &str, device_id: &str) -> Result<()> {
@@ -722,6 +769,9 @@ fn is_record_corruption(error: &CaptureError) -> bool {
             | CaptureError::InvalidCaptureId
             | CaptureError::InvalidBrowserCapture
             | CaptureError::InvalidSourceObservation
+            | CaptureError::InvalidCaptureTitle
+            | CaptureError::InvalidClientName
+            | CaptureError::TaskNameRequired
     )
 }
 
@@ -830,7 +880,7 @@ mod tests {
     }
 
     #[test]
-    fn version_eleven_spool_migrates_semantic_guard_to_twelve_without_shape_change() {
+    fn version_twelve_spool_migrates_semantic_guard_to_thirteen_without_shape_change() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("spool.sqlite3");
         let provider = TestKeyProvider::new([83; 32]);
@@ -839,13 +889,13 @@ mod tests {
             spool
                 .connection
                 .execute(
-                    "UPDATE spool_metadata SET value = '11' WHERE key = 'schema_version'",
+                    "UPDATE spool_metadata SET value = '12' WHERE key = 'schema_version'",
                     [],
                 )
                 .unwrap();
         }
         let spool = Spool::open(&path, provider).unwrap();
-        assert_eq!(super::read_schema_version(&spool.connection).unwrap(), "12");
+        assert_eq!(super::read_schema_version(&spool.connection).unwrap(), "13");
     }
 
     fn screenshot_with_intent(spool: &mut Spool<TestKeyProvider>) -> CaptureReceipt {
@@ -1444,13 +1494,20 @@ mod tests {
             MIGRATION_V7,
             MIGRATION_V8,
             MIGRATION_V9,
+            MIGRATION_V10,
+            MIGRATION_V11,
         ];
-        for version in 1..=9 {
+        for version in 1..=12 {
             let directory = tempfile::tempdir().expect("temporary directory");
             let spool_path = path(&directory);
             fs::create_dir_all(spool_path.parent().expect("parent")).expect("fixture directory");
             let connection = Connection::open(&spool_path).expect("legacy fixture");
-            for migration in &migrations[..version] {
+            let applied = if version == 12 {
+                &migrations[..]
+            } else {
+                &migrations[..version]
+            };
+            for migration in applied {
                 connection
                     .execute_batch(migration)
                     .expect("legacy migration");
@@ -1494,12 +1551,329 @@ mod tests {
                 unchanged,
                 (encrypted.version, encrypted.nonce, encrypted.ciphertext)
             );
-            assert_eq!(
-                read_destination(&spool.connection, &capture_id)
-                    .expect("unassigned legacy")
-                    .state,
-                "protected_local"
+            let destination =
+                read_destination(&spool.connection, &capture_id).expect("unassigned legacy");
+            assert_eq!(destination.state, "protected_local");
+            assert!(destination.profile_id.is_none());
+            assert!(destination.task_id.is_none());
+            assert!(
+                table_has_column(&spool.connection, "capture_destinations", "task_id").unwrap()
             );
+            for schema_object in [
+                "capture_destinations_due",
+                "captures_assign_active_destination",
+            ] {
+                let exists: bool = spool
+                    .connection
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = ?1)",
+                        [schema_object],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert!(exists, "missing migrated schema object {schema_object}");
+            }
         }
+    }
+
+    const LEGACY_DESTINATIONS_TABLE: &str = "
+        CREATE TABLE capture_destinations_v12 (
+            capture_id TEXT PRIMARY KEY NOT NULL REFERENCES captures(capture_id),
+            profile_id TEXT REFERENCES capture_connection_profiles(profile_id),
+            state TEXT NOT NULL CHECK (state IN (
+                'protected_local', 'queued', 'uploading', 'accepted', 'needs_attention'
+            )),
+            error_code TEXT,
+            note_id TEXT,
+            note_version TEXT,
+            request_digest TEXT,
+            manifest_version INTEGER,
+            manifest_nonce BLOB,
+            manifest_ciphertext BLOB,
+            next_retry_at_ms INTEGER,
+            CHECK ((profile_id IS NULL AND state = 'protected_local')
+                   OR (profile_id IS NOT NULL AND state != 'protected_local')),
+            CHECK ((request_digest IS NULL AND manifest_version IS NULL
+                    AND manifest_nonce IS NULL AND manifest_ciphertext IS NULL)
+                   OR (length(request_digest) = 64 AND manifest_version = 1
+                       AND manifest_nonce IS NOT NULL AND manifest_ciphertext IS NOT NULL)),
+            CHECK ((note_id IS NULL AND note_version IS NULL AND state != 'accepted')
+                   OR (note_id IS NOT NULL AND note_version IS NOT NULL AND state = 'accepted'
+                       AND request_digest IS NOT NULL))
+        );
+        INSERT INTO capture_destinations_v12 (
+            capture_id, profile_id, state, error_code, note_id, note_version,
+            request_digest, manifest_version, manifest_nonce, manifest_ciphertext,
+            next_retry_at_ms
+        )
+        SELECT capture_id, profile_id, state, error_code, note_id, note_version,
+               request_digest, manifest_version, manifest_nonce, manifest_ciphertext,
+               next_retry_at_ms
+        FROM capture_destinations;
+        DROP TABLE capture_destinations;
+        ALTER TABLE capture_destinations_v12 RENAME TO capture_destinations;
+        CREATE INDEX IF NOT EXISTS capture_destinations_due
+            ON capture_destinations(state, next_retry_at_ms);
+        DROP TRIGGER IF EXISTS captures_assign_active_destination;
+        CREATE TRIGGER captures_assign_active_destination
+        AFTER INSERT ON captures
+        BEGIN
+            INSERT INTO capture_destinations (capture_id, profile_id, state)
+            SELECT NEW.capture_id, active.profile_id,
+                   CASE WHEN active.profile_id IS NULL THEN 'protected_local' ELSE 'queued' END
+            FROM (SELECT (SELECT profile_id FROM capture_active_profile WHERE singleton = 1) AS profile_id) AS active;
+        END;
+        UPDATE spool_metadata SET value = '12' WHERE key = 'schema_version';
+    ";
+
+    fn rows_for_migration_test(
+        spool: &mut Spool<TestKeyProvider>,
+    ) -> (String, String, String, String) {
+        let local = spool
+            .save_text_capture("Synthetic local migration row")
+            .unwrap()
+            .capture_id;
+        let profile = spool
+            .save_connection_profile(
+                "https://example.invalid/wp-json/pandatask/v1/",
+                7,
+                "synthetic-user",
+            )
+            .unwrap();
+        spool
+            .select_connection_profile(Some(&profile.profile_id))
+            .unwrap();
+        let queued = spool
+            .save_text_capture("Synthetic queued migration row")
+            .unwrap()
+            .capture_id;
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "protocol_version": 1,
+            "capture_id": queued,
+            "text": "Synthetic frozen manifest",
+        }))
+        .unwrap();
+        spool
+            .freeze_capture_request(&queued, &profile.profile_id, &manifest)
+            .unwrap();
+        let attention = spool
+            .save_text_capture("Synthetic attention migration row")
+            .unwrap()
+            .capture_id;
+        spool
+            .defer_capture_delivery(&attention, "network_unavailable", None)
+            .unwrap();
+        let accepted = spool
+            .save_text_capture("Synthetic accepted migration row")
+            .unwrap()
+            .capture_id;
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "protocol_version": 1,
+            "capture_id": accepted,
+            "text": "Synthetic accepted manifest",
+        }))
+        .unwrap();
+        let digest = spool
+            .freeze_capture_request(&accepted, &profile.profile_id, &manifest)
+            .unwrap();
+        spool
+            .complete_capture_delivery(&accepted, &profile.profile_id, &digest, 41, 3)
+            .unwrap();
+        (local, queued, attention, accepted)
+    }
+
+    #[derive(Debug, PartialEq)]
+    struct DestinationColumns {
+        capture_id: String,
+        profile_id: Option<String>,
+        state: String,
+        error_code: Option<String>,
+        note_id: Option<String>,
+        note_version: Option<String>,
+        request_digest: Option<String>,
+        manifest_version: Option<i64>,
+        manifest_nonce: Option<Vec<u8>>,
+        manifest_ciphertext: Option<Vec<u8>>,
+        next_retry_at_ms: Option<i64>,
+    }
+
+    fn destination_columns(connection: &Connection) -> Vec<DestinationColumns> {
+        let mut statement = connection
+            .prepare(
+                "SELECT capture_id, profile_id, state, error_code, note_id, note_version,
+                        request_digest, manifest_version, manifest_nonce, manifest_ciphertext,
+                        next_retry_at_ms
+                 FROM capture_destinations ORDER BY capture_id",
+            )
+            .unwrap();
+        let rows = statement
+            .query_map([], |row| {
+                Ok(DestinationColumns {
+                    capture_id: row.get(0)?,
+                    profile_id: row.get(1)?,
+                    state: row.get(2)?,
+                    error_code: row.get(3)?,
+                    note_id: row.get(4)?,
+                    note_version: row.get(5)?,
+                    request_digest: row.get(6)?,
+                    manifest_version: row.get(7)?,
+                    manifest_nonce: row.get(8)?,
+                    manifest_ciphertext: row.get(9)?,
+                    next_retry_at_ms: row.get(10)?,
+                })
+            })
+            .unwrap();
+        rows.collect::<std::result::Result<Vec<_>, _>>().unwrap()
+    }
+
+    #[test]
+    fn schema_twelve_migration_preserves_every_row_state_manifest_and_schema_objects() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = path(&directory);
+        let provider = TestKeyProvider::new([84; 32]);
+        let (local, queued, attention, accepted) = {
+            let mut spool = Spool::open(&path, provider.clone()).unwrap();
+            let ids = rows_for_migration_test(&mut spool);
+            spool
+                .connection
+                .execute_batch(LEGACY_DESTINATIONS_TABLE)
+                .unwrap();
+            ids
+        };
+        let connection = Connection::open(&path).unwrap();
+        let before = destination_columns(&connection);
+        assert_eq!(before.len(), 4);
+        assert!(
+            before
+                .iter()
+                .any(|row| row.capture_id == local && row.state == "protected_local")
+        );
+        assert!(before.iter().any(|row| row.capture_id == queued
+            && row.state == "queued"
+            && row.request_digest.is_some()
+            && row.manifest_ciphertext.is_some()));
+        assert!(before.iter().any(|row| row.capture_id == attention
+            && row.state == "needs_attention"
+            && row.error_code.as_deref() == Some("network_unavailable")));
+        assert!(before.iter().any(|row| row.capture_id == accepted
+            && row.state == "accepted"
+            && row.note_id.as_deref() == Some("41")
+            && row.note_version.as_deref() == Some("3")));
+        drop(connection);
+        let mut spool = Spool::open(&path, provider).unwrap();
+        assert_eq!(read_schema_version(&spool.connection).unwrap(), "13");
+        assert_eq!(destination_columns(&spool.connection), before);
+        for row in read_all_destinations(&spool.connection) {
+            assert!(row.task_id.is_none());
+        }
+        let new_capture = spool
+            .save_text_capture("Synthetic capture after migration")
+            .unwrap()
+            .capture_id;
+        assert_eq!(
+            read_destination(&spool.connection, &new_capture)
+                .unwrap()
+                .state,
+            "queued",
+            "the destination trigger still assigns new captures"
+        );
+    }
+
+    fn read_all_destinations(connection: &Connection) -> Vec<CaptureDestination> {
+        let mut statement = connection
+            .prepare(
+                "SELECT capture_id, profile_id, state, error_code, note_id, note_version,
+                        task_id, request_digest, next_retry_at_ms
+                 FROM capture_destinations ORDER BY capture_id",
+            )
+            .unwrap();
+        statement
+            .query_map([], destination_from_row)
+            .unwrap()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn interrupted_schema_twelve_migration_fails_closed_without_data_loss() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = path(&directory);
+        let provider = TestKeyProvider::new([85; 32]);
+        let id = {
+            let mut spool = Spool::open(&path, provider.clone()).unwrap();
+            let id = spool
+                .save_text_capture("Synthetic interrupted migration row")
+                .unwrap()
+                .capture_id;
+            spool
+                .connection
+                .execute_batch(LEGACY_DESTINATIONS_TABLE)
+                .unwrap();
+            id
+        };
+        let connection = Connection::open(&path).unwrap();
+        let before = destination_columns(&connection);
+        let partial = MIGRATION_V12
+            .split("DROP TABLE capture_destinations;")
+            .next()
+            .unwrap();
+        connection.execute_batch(partial).unwrap();
+        let scratch_exists: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'capture_destinations_v13')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(scratch_exists);
+        drop(connection);
+        assert!(matches!(
+            Spool::open(&path, provider.clone()),
+            Err(CaptureError::StorageUnavailable)
+        ));
+        let connection = Connection::open(&path).unwrap();
+        assert_eq!(read_schema_version(&connection).unwrap(), "12");
+        assert_eq!(destination_columns(&connection), before);
+        assert_eq!(read_destination(&connection, &id).unwrap().task_id, None);
+        connection
+            .execute_batch("DROP TABLE capture_destinations_v13;")
+            .unwrap();
+        drop(connection);
+        let spool = Spool::open(&path, provider).unwrap();
+        assert_eq!(read_schema_version(&spool.connection).unwrap(), "13");
+        assert_eq!(destination_columns(&spool.connection), before);
+        assert_eq!(
+            read_destination(&spool.connection, &id).unwrap().state,
+            "protected_local"
+        );
+    }
+
+    #[test]
+    fn previous_schema_check_refuses_schema_thirteen_without_writing() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = path(&directory);
+        let provider = TestKeyProvider::new([86; 32]);
+        {
+            let mut spool = Spool::open(&path, provider.clone()).unwrap();
+            spool
+                .save_text_capture("Synthetic schema thirteen row")
+                .unwrap();
+        }
+        let before = sqlite_durable_artifact_snapshot(&path);
+        let connection = readonly_connection(&path);
+        assert_eq!(read_schema_version(&connection).unwrap(), "13");
+        // This is the complete whitelist the previous build accepted.
+        let previous_build_reads = |version: &str| {
+            matches!(
+                version,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12"
+            )
+        };
+        assert!(previous_build_reads("12"));
+        assert!(!previous_build_reads(
+            &read_schema_version(&connection).unwrap()
+        ));
+        drop(connection);
+        assert_eq!(sqlite_durable_artifact_snapshot(&path), before);
     }
 }

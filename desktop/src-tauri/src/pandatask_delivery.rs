@@ -1,6 +1,9 @@
 //! Pandatask's immutable capture protocol. This module has no legacy pairing authority.
 use crate::{
-    capture::{AttachmentDescriptor, AttachmentRole, SourceObservationMethod},
+    capture::{
+        AttachmentDescriptor, AttachmentRole, CaptureDestinationKind, MAX_CAPTURE_TITLE_CHARS,
+        MAX_CLIENT_NAME_CHARS, SourceObservationMethod,
+    },
     key_store::KeyProvider,
     spool::{ConnectionProfile, PendingCaptureDelivery, Spool},
 };
@@ -466,6 +469,18 @@ fn get_json(
     }
     serde_json::from_slice(&bytes).map_err(invalid)
 }
+#[derive(Clone, Default)]
+struct CaptureFeatures {
+    title: bool,
+    task_kind: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct VerifiedActor {
+    actor: u64,
+    capture_client_names: bool,
+}
+
 fn verify_actor(
     client: &Client,
     root: &Url,
@@ -474,7 +489,8 @@ fn verify_actor(
     expected: Option<u64>,
     stopped: Option<&AtomicBool>,
     required: SourceFeatures,
-) -> DeliveryResult<u64> {
+    capture: CaptureFeatures,
+) -> DeliveryResult<VerifiedActor> {
     let me = get_json(
         client,
         root.join("../../wp/v2/users/me").map_err(invalid)?,
@@ -541,7 +557,12 @@ fn verify_actor(
         return Err(DeliveryError::new("upgrade_required"));
     }
     verify_source_features(&caps, required)?;
-    Ok(actor)
+    verify_capture_features(&caps, capture)?;
+    Ok(VerifiedActor {
+        actor,
+        capture_client_names: caps.get("capture_client_names").and_then(Value::as_bool)
+            == Some(true),
+    })
 }
 
 #[derive(Default)]
@@ -573,6 +594,21 @@ fn verify_source_features(caps: &Value, required: SourceFeatures) -> DeliveryRes
     Ok(())
 }
 
+fn verify_capture_features(caps: &Value, required: CaptureFeatures) -> DeliveryResult<()> {
+    if required.title && caps.get("capture_titles").and_then(Value::as_bool) != Some(true) {
+        return Err(DeliveryError::new("upgrade_required"));
+    }
+    if let Some(kind) = required.task_kind.as_deref()
+        && !caps
+            .get("capture_task_kinds")
+            .and_then(Value::as_array)
+            .is_some_and(|kinds| kinds.iter().any(|value| value.as_str() == Some(kind)))
+    {
+        return Err(DeliveryError::new("upgrade_required"));
+    }
+    Ok(())
+}
+
 /// The spool permits the larger byte bound only after validating the typed wire shape.
 pub(crate) fn is_quoted_manifest(bytes: &[u8]) -> bool {
     serde_json::from_slice::<Manifest>(bytes).is_ok_and(|manifest| {
@@ -582,6 +618,16 @@ pub(crate) fn is_quoted_manifest(bytes: &[u8]) -> bool {
                 .as_ref()
                 .is_some_and(|o| o.excerpt.is_some())
     })
+}
+
+fn verified_item_link(root: &Url, response: &Value, object: &str) -> DeliveryResult<Url> {
+    verified_note_link(
+        root,
+        response
+            .get(object)
+            .and_then(|item| item.get("frontend_url"))
+            .and_then(Value::as_str),
+    )
 }
 
 fn verified_note_link(root: &Url, value: Option<&str>) -> DeliveryResult<Url> {
@@ -610,7 +656,7 @@ fn verified_note_link(root: &Url, value: Option<&str>) -> DeliveryResult<Url> {
     Ok(link)
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
     protocol_version: u8,
@@ -618,6 +664,12 @@ struct Manifest {
     kind: String,
     created_at_ms: i64,
     text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    destination: Option<CaptureDestinationKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_name: Option<String>,
     observation: Option<Observation>,
     parent_capture_id: Option<String>,
     parent_note_version: Option<u64>,
@@ -654,6 +706,26 @@ struct Asset {
     sample_rate: Option<u32>,
     channels: Option<u16>,
 }
+#[derive(Clone, Copy, Default)]
+enum ReceiptTaskId {
+    #[default]
+    Absent,
+    Null,
+    Id(u64),
+}
+
+impl<'de> Deserialize<'de> for ReceiptTaskId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        Ok(match Option::<u64>::deserialize(deserializer)? {
+            Some(id) => Self::Id(id),
+            None => Self::Null,
+        })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Receipt {
@@ -663,6 +735,8 @@ struct Receipt {
     state: String,
     note_id: Option<u64>,
     note_version: Option<u64>,
+    #[serde(default)]
+    task_id: ReceiptTaskId,
     missing_chunks: Vec<MissingChunks>,
     replayed: bool,
 }
@@ -681,13 +755,53 @@ impl Receipt {
         {
             return Err(invalid(()));
         }
+        let is_task = manifest.destination.is_some();
+        if is_task == matches!(self.task_id, ReceiptTaskId::Absent) {
+            return Err(invalid(()));
+        }
+        let task_id = match self.task_id {
+            ReceiptTaskId::Absent | ReceiptTaskId::Null => None,
+            ReceiptTaskId::Id(id) if id > 0 => Some(id),
+            ReceiptTaskId::Id(_) => return Err(invalid(())),
+        };
         match self.state.as_str() {
-            "committed"
-                if self.note_id.is_some_and(|id| id > 0)
-                    && self.note_version.is_some_and(|v| v > 0)
-                    && self.missing_chunks.is_empty() => {}
-            "uploading" | "expired" if self.note_id.is_none() && self.note_version.is_none() => {}
-            "purged" => {}
+            "committed" => {
+                if !self.missing_chunks.is_empty() {
+                    return Err(invalid(()));
+                }
+                if is_task && manifest.kind == "screenshot" {
+                    if !self.note_id.is_some_and(|id| id > 0)
+                        || !self.note_version.is_some_and(|version| version > 0)
+                        || task_id.is_none()
+                    {
+                        return Err(invalid(()));
+                    }
+                } else if is_task {
+                    if self.note_id.is_some() || self.note_version.is_some() || task_id.is_none() {
+                        return Err(invalid(()));
+                    }
+                } else if !self.note_id.is_some_and(|id| id > 0)
+                    || !self.note_version.is_some_and(|version| version > 0)
+                {
+                    return Err(invalid(()));
+                }
+            }
+            "uploading" | "expired" => {
+                if self.note_id.is_some()
+                    || self.note_version.is_some()
+                    || (is_task && !matches!(self.task_id, ReceiptTaskId::Null))
+                {
+                    return Err(invalid(()));
+                }
+            }
+            "purged" => {
+                if self.note_id.is_some() != self.note_version.is_some()
+                    || self.note_id == Some(0)
+                    || self.note_version == Some(0)
+                {
+                    return Err(invalid(()));
+                }
+            }
             _ => return Err(invalid(())),
         }
         if self.state != "uploading" && !self.missing_chunks.is_empty() {
@@ -714,6 +828,7 @@ impl Receipt {
         Ok(())
     }
 }
+
 struct CaptureSession<'a> {
     client: &'a Client,
     profile: &'a ConnectionProfile,
@@ -830,11 +945,40 @@ fn observation(pending: &PendingCaptureDelivery) -> Option<Observation> {
 fn valid_plain(value: &str, limit: usize) -> bool {
     value.len() <= limit && !value.contains('\0')
 }
+fn valid_label(value: &str, max_chars: usize) -> bool {
+    !value.trim().is_empty()
+        && value.chars().count() <= max_chars
+        && !value
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '\u{2028}' | '\u{2029}'))
+}
 fn validate_manifest(manifest: &Manifest) -> DeliveryResult<()> {
     if manifest.protocol_version != 1
         || !canonical_uuid(&manifest.capture_id)
         || !(0..=MAX_TIME).contains(&manifest.created_at_ms)
         || !valid_plain(&manifest.text, 65536)
+        || manifest
+            .title
+            .as_deref()
+            .is_some_and(|title| !valid_label(title, MAX_CAPTURE_TITLE_CHARS))
+        || manifest
+            .client_name
+            .as_deref()
+            .is_some_and(|name| !valid_label(name, MAX_CLIENT_NAME_CHARS))
+    {
+        return Err(DeliveryError::new("unsupported_capture"));
+    }
+    if manifest.kind == "annotation"
+        && (manifest.title.is_some()
+            || manifest.destination.is_some()
+            || manifest.client_name.is_some())
+    {
+        return Err(DeliveryError::new("unsupported_capture"));
+    }
+    if manifest.destination.is_some()
+        && (manifest.kind == "annotation"
+            || manifest.kind == "audio"
+            || (manifest.title.is_none() && manifest.text.trim().is_empty()))
     {
         return Err(DeliveryError::new("unsupported_capture"));
     }
@@ -990,8 +1134,42 @@ fn wav_metadata(header: &[u8; 44], size: u64) -> DeliveryResult<(u32, u64)> {
     }
     Ok((rate, data / 2 * 1000 / u64::from(rate)))
 }
+fn pending_manifest_kind(pending: &PendingCaptureDelivery) -> DeliveryResult<&'static str> {
+    if pending.parent_capture_id.is_some() {
+        return Ok("annotation");
+    }
+    if let Some(attachment) = &pending.capture.attachment_capture {
+        if attachment.attachments.len() > 1 {
+            return Err(DeliveryError::new("unsupported_media"));
+        }
+        if let Some(descriptor) = attachment.attachments.first() {
+            return match descriptor.role {
+                AttachmentRole::Audio => Ok("audio"),
+                AttachmentRole::Screenshot => Ok("screenshot"),
+                _ => Err(DeliveryError::new("unsupported_media")),
+            };
+        }
+    }
+    let observation = observation(pending);
+    Ok(
+        if observation.as_ref().is_some_and(|o| o.method != "paste") {
+            "selection"
+        } else {
+            "text"
+        },
+    )
+}
+
 impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
     fn build_manifest(&self, pending: &PendingCaptureDelivery) -> DeliveryResult<Manifest> {
+        self.build_manifest_with_client_name(pending, true)
+    }
+
+    fn build_manifest_with_client_name(
+        &self,
+        pending: &PendingCaptureDelivery,
+        include_client_name: bool,
+    ) -> DeliveryResult<Manifest> {
         let descriptors = pending
             .capture
             .attachment_capture
@@ -1079,6 +1257,13 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
             kind,
             created_at_ms: pending.capture.receipt.created_at_ms,
             text,
+            title: pending.capture.title.clone(),
+            destination: pending.capture.destination,
+            client_name: if include_client_name {
+                pending.capture.client_name.clone()
+            } else {
+                None
+            },
             observation,
             parent_capture_id: pending.parent_capture_id.clone(),
             parent_note_version: pending.parent_receipt.map(|(_, version)| version),
@@ -1115,7 +1300,20 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
         } else {
             observed.as_ref()
         });
-        verify_actor(
+        let (kind, title_required, task_required) = if let Some(manifest) = &frozen {
+            (
+                manifest.kind.clone(),
+                manifest.title.is_some(),
+                manifest.destination.is_some(),
+            )
+        } else {
+            (
+                pending_manifest_kind(pending)?.to_owned(),
+                pending.capture.title.is_some(),
+                pending.capture.destination.is_some(),
+            )
+        };
+        let verified = verify_actor(
             client,
             &root,
             &pending.profile.username,
@@ -1123,6 +1321,10 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
             Some(pending.profile.actor_user_id),
             Some(stopped),
             required,
+            CaptureFeatures {
+                title: title_required,
+                task_kind: task_required.then_some(kind),
+            },
         )?;
         if stopped.load(Ordering::Acquire) {
             return Err(DeliveryError::retry("transport_unavailable", 1));
@@ -1130,7 +1332,8 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
         let bytes = if let Some(bytes) = &pending.manifest {
             Zeroizing::new(bytes.to_vec())
         } else {
-            let manifest = self.build_manifest(pending)?;
+            let manifest =
+                self.build_manifest_with_client_name(pending, verified.capture_client_names)?;
             Zeroizing::new(serde_json::to_vec(&manifest).map_err(unreadable)?)
         };
         if bytes.len() > MAX_QUOTED_MANIFEST
@@ -1264,15 +1467,20 @@ impl<K: KeyProvider, P: AppPasswordProvider> Driver<K, P> {
         if receipt.state != "committed" {
             return Err(DeliveryError::retry("upload_incomplete", 30));
         }
+        let task_id = match receipt.task_id {
+            ReceiptTaskId::Id(id) => Some(id),
+            ReceiptTaskId::Absent | ReceiptTaskId::Null => None,
+        };
         self.spool
             .lock()
             .map_err(storage)?
-            .complete_capture_delivery(
+            .complete_capture_delivery_with_task(
                 &manifest.capture_id,
                 &pending.profile.profile_id,
                 &digest,
-                receipt.note_id.ok_or_else(|| invalid(()))?,
-                receipt.note_version.ok_or_else(|| invalid(()))?,
+                receipt.note_id,
+                receipt.note_version,
+                task_id,
             )
             .map_err(storage)
     }
@@ -1298,7 +1506,7 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
         if !canonical_uuid(capture_id) {
             return Err(unavailable());
         }
-        let (profile, note_id) = {
+        let (profile, note_id, task_id) = {
             let spool = self.spool.lock().map_err(storage)?;
             let destination = spool
                 .destination_for_capture(capture_id)
@@ -1315,10 +1523,11 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
             {
                 return Err(unavailable());
             }
-            let note_id = destination
-                .note_id
-                .filter(|id| *id > 0)
-                .ok_or_else(unavailable)?;
+            let note_id = destination.note_id.filter(|id| *id > 0);
+            let task_id = destination.task_id.filter(|id| *id > 0);
+            if note_id.is_none() && task_id.is_none() {
+                return Err(unavailable());
+            }
             let profile_id = destination
                 .profile_id
                 .as_deref()
@@ -1330,7 +1539,7 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
                 .into_iter()
                 .find(|profile| profile.profile_id == profile_id)
                 .ok_or_else(unavailable)?;
-            (profile, note_id)
+            (profile, note_id, task_id)
         };
         let root = canonical_root(&profile.rest_root)?;
         let client = self.client.as_ref().map_err(|error| *error)?;
@@ -1346,36 +1555,44 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
             Some(profile.actor_user_id),
             None,
             SourceFeatures::default(),
+            CaptureFeatures::default(),
         )?;
-        let mut endpoint = root
-            .join(&format!("notes/{note_id}"))
-            .map_err(|_| unavailable())?;
-        endpoint
-            .query_pairs_mut()
-            .append_pair("_fields", "note.frontend_url");
-        let (status, bytes, retry) = read_response(request(
-            client,
-            Method::GET,
-            endpoint,
-            (&profile.username, &password),
-            None,
-            None,
-            "application/json",
-        )?)?;
-        if status == 404 {
-            return Err(unavailable());
+        let mut use_task = note_id.is_none();
+        loop {
+            let endpoint = if use_task {
+                root.join(&format!("tasks/{}", task_id.ok_or_else(unavailable)?))
+                    .map_err(|_| unavailable())?
+            } else {
+                let mut endpoint = root
+                    .join(&format!("notes/{}", note_id.ok_or_else(unavailable)?))
+                    .map_err(|_| unavailable())?;
+                endpoint
+                    .query_pairs_mut()
+                    .append_pair("_fields", "note.frontend_url");
+                endpoint
+            };
+            let (status, bytes, retry) = read_response(request(
+                client,
+                Method::GET,
+                endpoint,
+                (&profile.username, &password),
+                None,
+                None,
+                "application/json",
+            )?)?;
+            if status == 404 {
+                if !use_task && task_id.is_some() {
+                    use_task = true;
+                    continue;
+                }
+                return Err(unavailable());
+            }
+            if !(200..300).contains(&status) {
+                return Err(http_error(status, &bytes, retry));
+            }
+            let response: serde_json::Value = serde_json::from_slice(&bytes).map_err(invalid)?;
+            return verified_item_link(&root, &response, if use_task { "task" } else { "note" });
         }
-        if !(200..300).contains(&status) {
-            return Err(http_error(status, &bytes, retry));
-        }
-        let response: serde_json::Value = serde_json::from_slice(&bytes).map_err(invalid)?;
-        verified_note_link(
-            &root,
-            response
-                .get("note")
-                .and_then(|note| note.get("frontend_url"))
-                .and_then(|value| value.as_str()),
-        )
     }
     fn connect(
         &self,
@@ -1393,7 +1610,7 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
             return Err(DeliveryError::new("authentication_required"));
         }
         let client = self.client.as_ref().map_err(|error| *error)?;
-        let actor = verify_actor(
+        let verified = verify_actor(
             client,
             &root,
             username,
@@ -1401,7 +1618,9 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
             None,
             None,
             SourceFeatures::default(),
+            CaptureFeatures::default(),
         )?;
+        let actor = verified.actor;
         // Store the credential before the profile row so a vault failure
         // cannot leave a profile that has no password to deliver with.
         let existing = self
@@ -1452,7 +1671,10 @@ impl<K: KeyProvider, P: AppPasswordProvider> DeliveryDriver for Driver<K, P> {
             Ok(()) => {
                 attempts.remove(&id);
             }
-            Err(error) => {
+            Err(mut error) => {
+                if error.code == "upgrade_required" {
+                    error = DeliveryError::retry("upgrade_required", 3600);
+                }
                 let previous = attempts.record_failure(&id);
                 let delay = error.retry_seconds.map(|delay| {
                     if matches!(error.code, "server_unavailable" | "network_unavailable") {

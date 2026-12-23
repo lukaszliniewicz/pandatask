@@ -41,11 +41,11 @@ use crate::capture::encode_text_capture;
 const ARCHIVE_MAGIC: &[u8; 4] = b"CCRA";
 const ARCHIVE_FORMAT_VERSION: u8 = 1;
 /// v5 retains the v4 attachment record and adds an explicitly framed pending
-/// annotation intent. The draft remains plaintext only inside the outer
-/// password-protected archive payload; import encrypts it again with the
-/// receiving spool key. This is a logical export, never a SQLite/WAL/key
-/// export. v1--v4 remain parseable for backwards compatibility.
-const ARCHIVE_PAYLOAD_VERSION: u8 = 5;
+/// annotation intent. v6 marks archives that carry capture envelopes with the
+/// optional title, task destination or client name fields (or a draft with those
+/// fields). Older payload versions remain parseable for backwards compatibility.
+pub(crate) const ARCHIVE_PAYLOAD_VERSION: u8 = 6;
+const ANNOTATION_ARCHIVE_PAYLOAD_VERSION: u8 = 5;
 const PREVIOUS_ATTACHMENT_ARCHIVE_PAYLOAD_VERSION: u8 = 4;
 const PREVIOUS_ARCHIVE_PAYLOAD_VERSION: u8 = 3;
 const PREVIOUS_LEGACY_ARCHIVE_PAYLOAD_VERSION: u8 = 2;
@@ -326,6 +326,7 @@ impl ArchiveHeader {
                     | PREVIOUS_LEGACY_ARCHIVE_PAYLOAD_VERSION
                     | PREVIOUS_ARCHIVE_PAYLOAD_VERSION
                     | PREVIOUS_ATTACHMENT_ARCHIVE_PAYLOAD_VERSION
+                    | ANNOTATION_ARCHIVE_PAYLOAD_VERSION
                     | ARCHIVE_PAYLOAD_VERSION
             )
             || header[6] != ARCHIVE_AEAD_XCHACHA20POLY1305
@@ -383,11 +384,42 @@ pub(crate) fn write_recovery_archive(
     captures: Vec<ArchivedCapture>,
     passphrase: &str,
 ) -> Result<u32> {
+    write_recovery_archive_with_version_flag(destination, captures, passphrase, false)
+}
+
+pub(crate) fn write_recovery_archive_for_set(
+    destination: &Path,
+    captures: Vec<ArchivedCapture>,
+    passphrase: &str,
+    force_v6: bool,
+) -> Result<u32> {
+    write_recovery_archive_with_version_flag(destination, captures, passphrase, force_v6)
+}
+
+fn write_recovery_archive_with_version_flag(
+    destination: &Path,
+    captures: Vec<ArchivedCapture>,
+    passphrase: &str,
+    force_v6: bool,
+) -> Result<u32> {
     let capture_count =
         u32::try_from(captures.len()).map_err(|_| CaptureError::RecoveryUnavailable)?;
-    let archive = create_archive(captures, passphrase)?;
+    let needs_v6 = force_v6 || captures_need_v6(&captures)?;
+    let archive = create_archive_with_version(captures, passphrase, needs_v6)?;
     publish_archive(destination, &archive)?;
     Ok(capture_count)
+}
+
+pub(crate) fn supported_archive_payload_version(version: u8) -> bool {
+    matches!(
+        version,
+        LEGACY_ARCHIVE_PAYLOAD_VERSION
+            | PREVIOUS_LEGACY_ARCHIVE_PAYLOAD_VERSION
+            | PREVIOUS_ARCHIVE_PAYLOAD_VERSION
+            | PREVIOUS_ATTACHMENT_ARCHIVE_PAYLOAD_VERSION
+            | ANNOTATION_ARCHIVE_PAYLOAD_VERSION
+            | ARCHIVE_PAYLOAD_VERSION
+    )
 }
 
 pub(crate) fn read_recovery_archive(
@@ -431,11 +463,20 @@ pub(crate) fn read_recovery_archive_bytes(
 }
 
 fn create_archive(captures: Vec<ArchivedCapture>, passphrase: &str) -> Result<Zeroizing<Vec<u8>>> {
+    let needs_v6 = captures_need_v6(&captures)?;
+    create_archive_with_version(captures, passphrase, needs_v6)
+}
+
+fn create_archive_with_version(
+    captures: Vec<ArchivedCapture>,
+    passphrase: &str,
+    needs_v6: bool,
+) -> Result<Zeroizing<Vec<u8>>> {
     let mut salt = [0_u8; ARCHIVE_SALT_LENGTH];
     let mut nonce = [0_u8; ARCHIVE_NONCE_LENGTH];
     getrandom::fill(&mut salt).map_err(|_| CaptureError::RecoveryUnavailable)?;
     getrandom::fill(&mut nonce).map_err(|_| CaptureError::RecoveryUnavailable)?;
-    create_archive_with_material(captures, passphrase, salt, nonce)
+    create_archive_with_material_version(captures, passphrase, salt, nonce, needs_v6)
 }
 
 fn create_archive_with_material(
@@ -444,8 +485,24 @@ fn create_archive_with_material(
     salt: [u8; ARCHIVE_SALT_LENGTH],
     nonce: [u8; ARCHIVE_NONCE_LENGTH],
 ) -> Result<Zeroizing<Vec<u8>>> {
-    let payload = build_payload(captures)?;
-    let header = ArchiveHeader::new(salt, nonce, payload.len())?;
+    let needs_v6 = captures_need_v6(&captures)?;
+    create_archive_with_material_version(captures, passphrase, salt, nonce, needs_v6)
+}
+
+fn create_archive_with_material_version(
+    captures: Vec<ArchivedCapture>,
+    passphrase: &str,
+    salt: [u8; ARCHIVE_SALT_LENGTH],
+    nonce: [u8; ARCHIVE_NONCE_LENGTH],
+    needs_v6: bool,
+) -> Result<Zeroizing<Vec<u8>>> {
+    let payload = build_payload_with_version(captures, needs_v6)?;
+    let mut header = ArchiveHeader::new(salt, nonce, payload.len())?;
+    header.payload_version = if needs_v6 {
+        ARCHIVE_PAYLOAD_VERSION
+    } else {
+        ANNOTATION_ARCHIVE_PAYLOAD_VERSION
+    };
     let header_bytes = header.serialize();
     let key = derive_archive_key(passphrase, &header.salt)?;
     let cipher = XChaCha20Poly1305::new((&*key).into());
@@ -532,7 +589,33 @@ pub(crate) fn derive_archive_key(
     Ok(key)
 }
 
+fn capture_needs_v6(capture: &ArchivedCapture) -> Result<bool> {
+    if capture.legacy_archive_v1 {
+        return Ok(false);
+    }
+    let decoded = decode_capture_payload_details(capture.payload_format, &capture.payload)
+        .map_err(|_| CaptureError::RecoveryUnavailable)?;
+    Ok(decoded.envelope_version == 5
+        || decoded.title.is_some()
+        || decoded.destination.is_some()
+        || decoded.client_name.is_some())
+}
+
+fn captures_need_v6(captures: &[ArchivedCapture]) -> Result<bool> {
+    captures.iter().try_fold(false, |needs, capture| {
+        Ok(needs || capture_needs_v6(capture)?)
+    })
+}
+
 fn build_payload(captures: Vec<ArchivedCapture>) -> Result<Zeroizing<Vec<u8>>> {
+    let needs_v6 = captures_need_v6(&captures)?;
+    build_payload_with_version(captures, needs_v6)
+}
+
+fn build_payload_with_version(
+    captures: Vec<ArchivedCapture>,
+    needs_v6: bool,
+) -> Result<Zeroizing<Vec<u8>>> {
     let logical_records = captures
         .iter()
         .map(|capture| ArchiveV4LogicalRecord {
@@ -557,7 +640,11 @@ fn build_payload(captures: Vec<ArchivedCapture>) -> Result<Zeroizing<Vec<u8>>> {
         .try_reserve_exact(total)
         .map_err(|_| CaptureError::RecoveryUnavailable)?;
     payload.extend_from_slice(PAYLOAD_MAGIC);
-    payload.push(ARCHIVE_PAYLOAD_VERSION);
+    payload.push(if needs_v6 {
+        ARCHIVE_PAYLOAD_VERSION
+    } else {
+        ANNOTATION_ARCHIVE_PAYLOAD_VERSION
+    });
     payload.extend_from_slice(&count.to_be_bytes());
     for capture in captures {
         let capture_uuid = validated_capture_uuid(&capture.capture_id)?;
@@ -648,9 +735,9 @@ fn parse_payload(
             PREVIOUS_ARCHIVE_PAYLOAD_VERSION => {
                 MAX_CAPTURE_ENVELOPE_BYTES + 2 + 2 + MAX_ARCHIVE_IDEMPOTENCY_KEY_BYTES
             }
-            PREVIOUS_ATTACHMENT_ARCHIVE_PAYLOAD_VERSION | ARCHIVE_PAYLOAD_VERSION => {
-                MAX_ARCHIVE_PLAINTEXT_BYTES
-            }
+            PREVIOUS_ATTACHMENT_ARCHIVE_PAYLOAD_VERSION
+            | ANNOTATION_ARCHIVE_PAYLOAD_VERSION
+            | ARCHIVE_PAYLOAD_VERSION => MAX_ARCHIVE_PLAINTEXT_BYTES,
             _ => return Err(CaptureError::InvalidRecoveryArchive),
         };
         if record_length > max_record_length {
@@ -763,11 +850,7 @@ fn parse_payload(
                 None,
             )
         } else {
-            let parsed = parse_v4_record(
-                record,
-                &capture_id,
-                payload_version == ARCHIVE_PAYLOAD_VERSION,
-            )?;
+            let parsed = parse_v4_record(record, &capture_id, payload_version)?;
             (
                 parsed.text,
                 parsed.capture_payload,
@@ -941,11 +1024,8 @@ fn archive_v4_record_payload(capture: &ArchivedCapture) -> Result<Zeroizing<Vec<
     Ok(record)
 }
 
-fn parse_v4_record(
-    record: &[u8],
-    capture_id: &str,
-    has_annotation_intent: bool,
-) -> Result<ParsedV4Record> {
+fn parse_v4_record(record: &[u8], capture_id: &str, payload_version: u8) -> Result<ParsedV4Record> {
+    let has_annotation_intent = payload_version >= ANNOTATION_ARCHIVE_PAYLOAD_VERSION;
     let mut cursor = 0_usize;
     let format_tag = *take(record, &mut cursor, 1)?
         .first()
@@ -1027,6 +1107,14 @@ fn parse_v4_record(
     }
     let decoded = decode_capture_payload_details(payload_format, &capture_payload)
         .map_err(|_| CaptureError::InvalidRecoveryArchive)?;
+    if payload_version < ARCHIVE_PAYLOAD_VERSION
+        && (decoded.envelope_version == 5
+            || decoded.title.is_some()
+            || decoded.destination.is_some()
+            || decoded.client_name.is_some())
+    {
+        return Err(CaptureError::InvalidRecoveryArchive);
+    }
     validate_archive_append_intent(
         append_intent,
         decoded.browser_selection.as_ref(),
@@ -1260,7 +1348,12 @@ fn decode_recovery_capture_payload(
 )> {
     let decoded = decode_capture_payload_details(payload_format, capture_payload)
         .map_err(|_| CaptureError::InvalidRecoveryArchive)?;
-    if decoded.attachment_capture.is_some() {
+    if decoded.attachment_capture.is_some()
+        || decoded.envelope_version == 5
+        || decoded.title.is_some()
+        || decoded.destination.is_some()
+        || decoded.client_name.is_some()
+    {
         return Err(CaptureError::InvalidRecoveryArchive);
     }
     Ok((
@@ -2040,7 +2133,8 @@ mod tests {
         let trailer = payload.last_mut().expect("v5 intent trailer");
         assert_eq!(*trailer, 0);
         *trailer = 3;
-        let error = match parse_payload(&mut payload, ARCHIVE_PAYLOAD_VERSION) {
+        let payload_version = payload[4];
+        let error = match parse_payload(&mut payload, payload_version) {
             Err(error) => error,
             Ok(_) => panic!("unknown annotation mode"),
         };
@@ -2102,5 +2196,201 @@ mod tests {
         publish_archive_windows(b"archive", directory.path(), destination_name)
             .expect("Windows can publish from a parent path");
         assert_eq!(fs::read(&destination).expect("published bytes"), b"archive");
+    }
+
+    fn metadata_capture(
+        id: &str,
+        text: &str,
+        title: Option<&str>,
+        destination: Option<crate::capture::CaptureDestinationKind>,
+        client_name: Option<&str>,
+    ) -> ArchivedCapture {
+        let base = encode_text_capture(text).expect("envelope");
+        let payload = crate::capture::add_capture_metadata(&base, title, destination, client_name)
+            .expect("metadata envelope");
+        ArchivedCapture {
+            capture_id: id.to_owned(),
+            created_at_ms: 1_792_000_000_000,
+            updated_at_ms: 1_792_000_000_000,
+            idempotency_key: Zeroizing::new(legacy_archive_idempotency_key(id)),
+            text: Zeroizing::new(text.to_owned()),
+            payload: Zeroizing::new(payload),
+            payload_format: PayloadFormat::EnvelopeV1,
+            append_intent: ArchivedAppendIntent::None,
+            legacy_archive_v1: false,
+            attachments: Vec::new(),
+            annotation_intent: None,
+        }
+    }
+
+    #[test]
+    fn current_archives_choose_version_five_or_six_and_round_trip_all_fields() {
+        let old = capture(ID_ONE, 1, "Synthetic old archive");
+        let old_archive = create_archive_with_material(
+            vec![old],
+            "password",
+            [7_u8; ARCHIVE_SALT_LENGTH],
+            [8_u8; ARCHIVE_NONCE_LENGTH],
+        )
+        .expect("old archive");
+        assert_eq!(old_archive[5], ANNOTATION_ARCHIVE_PAYLOAD_VERSION);
+        let recovered = read_recovery_archive_bytes(old_archive.clone(), "password").unwrap();
+        assert_eq!(recovered[0].title, None);
+        assert_eq!(recovered[0].destination, None);
+        assert_eq!(recovered[0].client_name, None);
+
+        let new = metadata_capture(
+            ID_ONE,
+            "Synthetic new archive",
+            Some("Reading notes"),
+            Some(crate::capture::CaptureDestinationKind::Task),
+            Some("Synthetic laptop"),
+        );
+        let new_archive = create_archive_with_material(
+            vec![new],
+            "password",
+            [7_u8; ARCHIVE_SALT_LENGTH],
+            [8_u8; ARCHIVE_NONCE_LENGTH],
+        )
+        .expect("new archive");
+        assert_eq!(new_archive[5], ARCHIVE_PAYLOAD_VERSION);
+        let recovered = read_recovery_archive_bytes(new_archive, "password").unwrap();
+        assert_eq!(recovered[0].text.as_str(), "Synthetic new archive");
+        let decoded = crate::capture::decode_capture_payload_details(
+            recovered[0].payload_format,
+            &recovered[0].payload,
+        )
+        .unwrap();
+        assert_eq!(decoded.title.as_deref(), Some("Reading notes"));
+        assert_eq!(
+            decoded.destination,
+            Some(crate::capture::CaptureDestinationKind::Task)
+        );
+        assert_eq!(decoded.client_name.as_deref(), Some("Synthetic laptop"));
+
+        let forced = build_payload_with_version(
+            vec![metadata_capture(
+                ID_ONE,
+                "Synthetic invalid",
+                Some("Title"),
+                None,
+                None,
+            )],
+            false,
+        );
+        // A version-five payload carrying a version-five envelope is refused.
+        let mut connection_payload = forced.expect("builder produces bytes for the reader");
+        let error = match parse_payload(&mut connection_payload, ANNOTATION_ARCHIVE_PAYLOAD_VERSION)
+        {
+            Err(error) => error,
+            Ok(_) => panic!("version five must not carry metadata envelopes"),
+        };
+        assert_eq!(error, CaptureError::InvalidRecoveryArchive);
+    }
+
+    #[test]
+    fn payload_versions_one_to_six_remain_readable() {
+        use crate::capture::decode_capture_payload_details;
+        let dir = tempfile::tempdir().unwrap();
+        let write_and_read = |payload: Vec<u8>| {
+            let archive = archive_from_payload_for_test(payload, "password").unwrap();
+            let path = dir.path().join(format!("archive-{}.ccra", Uuid::now_v7()));
+            fs::write(&path, archive).unwrap();
+            read_recovery_archive(&path, "password").unwrap()
+        };
+
+        let mut v1 = Vec::from(&PAYLOAD_MAGIC[..]);
+        v1.push(LEGACY_ARCHIVE_PAYLOAD_VERSION);
+        v1.extend_from_slice(&1_u32.to_be_bytes());
+        v1.extend_from_slice(Uuid::parse_str(ID_ONE).unwrap().as_bytes());
+        v1.extend_from_slice(&1_i64.to_be_bytes());
+        v1.extend_from_slice(&1_i64.to_be_bytes());
+        v1.extend_from_slice(&11_u32.to_be_bytes());
+        v1.extend_from_slice(b"v1 payload");
+        let recovered_v1 = write_and_read(v1);
+        assert_eq!(recovered_v1[0].text.as_str(), "v1 payload");
+
+        let read_v2_capture = read_recovery_archive_bytes(
+            Zeroizing::new(
+                archive_from_payload_for_test(
+                    {
+                        let envelope = encode_text_capture("v2 payload").unwrap();
+                        let mut record = vec![
+                            PayloadFormat::EnvelopeV1.archive_tag(),
+                            ArchivedAppendIntent::None.archive_tag(),
+                        ];
+                        record.extend_from_slice(&envelope);
+                        let mut payload = Vec::from(&PAYLOAD_MAGIC[..]);
+                        payload.push(PREVIOUS_LEGACY_ARCHIVE_PAYLOAD_VERSION);
+                        payload.extend_from_slice(&1_u32.to_be_bytes());
+                        payload.extend_from_slice(Uuid::parse_str(ID_ONE).unwrap().as_bytes());
+                        payload.extend_from_slice(&1_i64.to_be_bytes());
+                        payload.extend_from_slice(&1_i64.to_be_bytes());
+                        payload.extend_from_slice(&(record.len() as u32).to_be_bytes());
+                        payload.extend_from_slice(&record);
+                        payload
+                    },
+                    "password",
+                )
+                .unwrap(),
+            ),
+            "password",
+        )
+        .unwrap();
+        assert_eq!(read_v2_capture[0].text.as_str(), "v2 payload");
+
+        let key = legacy_archive_idempotency_key(ID_ONE);
+        let mut record = vec![
+            PayloadFormat::EnvelopeV1.archive_tag(),
+            ArchivedAppendIntent::None.archive_tag(),
+        ];
+        record.extend_from_slice(&(key.len() as u16).to_be_bytes());
+        record.extend_from_slice(key.as_bytes());
+        record.extend_from_slice(&encode_text_capture("v3 payload").unwrap());
+        let mut v3 = Vec::from(&PAYLOAD_MAGIC[..]);
+        v3.push(PREVIOUS_ARCHIVE_PAYLOAD_VERSION);
+        v3.extend_from_slice(&1_u32.to_be_bytes());
+        v3.extend_from_slice(Uuid::parse_str(ID_ONE).unwrap().as_bytes());
+        v3.extend_from_slice(&1_i64.to_be_bytes());
+        v3.extend_from_slice(&1_i64.to_be_bytes());
+        v3.extend_from_slice(&(record.len() as u32).to_be_bytes());
+        v3.extend_from_slice(&record);
+        let recovered_v3 = write_and_read(v3);
+        assert_eq!(recovered_v3[0].text.as_str(), "v3 payload");
+
+        let inner_descriptor = attachment_descriptor_for_test(
+            "01993a2c-0d40-7000-9000-000000000009",
+            b"valid inner attachment",
+        );
+        let v4 = v4_payload_with_outer_attachment(&inner_descriptor, b"valid inner attachment");
+        assert_eq!(
+            write_and_read(v4)[0].text.as_str(),
+            "attachment recovery record"
+        );
+
+        let old_capture = capture(ID_TWO, 2, "v5 payload");
+        let mut v5 = build_payload_with_version(vec![old_capture], false).unwrap();
+        assert_eq!(v5[4], ANNOTATION_ARCHIVE_PAYLOAD_VERSION);
+        let parsed_v5 = parse_payload(&mut v5, ANNOTATION_ARCHIVE_PAYLOAD_VERSION).unwrap();
+        assert_eq!(parsed_v5[0].text.as_str(), "v5 payload");
+
+        let mut v6 = build_payload_with_version(
+            vec![metadata_capture(
+                ID_ONE,
+                "v6 payload",
+                Some("Synthetic v6 title"),
+                None,
+                Some("Synthetic v6 laptop"),
+            )],
+            true,
+        )
+        .unwrap();
+        assert_eq!(v6[4], ARCHIVE_PAYLOAD_VERSION);
+        let parsed = parse_payload(&mut v6, ARCHIVE_PAYLOAD_VERSION).unwrap();
+        assert_eq!(parsed[0].text.as_str(), "v6 payload");
+        let decoded =
+            decode_capture_payload_details(parsed[0].payload_format, &parsed[0].payload).unwrap();
+        assert_eq!(decoded.title.as_deref(), Some("Synthetic v6 title"));
+        assert_eq!(decoded.client_name.as_deref(), Some("Synthetic v6 laptop"));
     }
 }

@@ -110,6 +110,8 @@ pub async fn update_ordinary_draft<R: Runtime>(
     expected_revision: u64,
     text: String,
     mut paste_hint: Option<PasteHint>,
+    title: Option<String>,
+    destination: Option<crate::capture::CaptureDestinationKind>,
 ) -> std::result::Result<crate::spool::OrdinaryDraft, String> {
     let spool = app.state::<AppState>().spool.clone();
     let text = Zeroizing::new(text);
@@ -118,7 +120,14 @@ pub async fn update_ordinary_draft<R: Runtime>(
             .lock()
             .map_err(|_| CaptureError::StorageUnavailable)
             .and_then(|mut s| {
-                s.update_ordinary_draft(&draft_id, expected_revision, &text, paste_hint.take())
+                s.update_ordinary_draft(
+                    &draft_id,
+                    expected_revision,
+                    &text,
+                    paste_hint.take(),
+                    title,
+                    destination,
+                )
             });
         paste_hint.zeroize();
         result
@@ -1445,7 +1454,7 @@ pub fn update_capture_preferences<R: Runtime>(
         .map(|preferences| preferences.get())
         .map_err(command_error)?;
     let mut next = current.clone();
-    next.apply_update(update.clone());
+    next.apply_update(update.clone()).map_err(command_error)?;
     next.validate().map_err(command_error)?;
 
     let saved = state
@@ -1453,6 +1462,12 @@ pub fn update_capture_preferences<R: Runtime>(
         .lock()
         .map_err(|_| CaptureError::StorageUnavailable)
         .and_then(|mut preferences| preferences.update(update))
+        .map_err(command_error)?;
+    state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| spool.set_client_name(saved.client_name.clone()))
         .map_err(command_error)?;
 
     if next.always_on_top != current.always_on_top {
@@ -2052,6 +2067,8 @@ mod tests {
                     draft_id: "draft".to_owned(),
                     revision: 4,
                     text: text.to_owned(),
+                    title: None,
+                    destination: None,
                     paste_hint: None,
                     selection_source: None,
                     screenshot: None,
@@ -2093,6 +2110,8 @@ mod tests {
                     draft_id: "draft".to_owned(),
                     revision: 1,
                     text: text.to_owned(),
+                    title: None,
+                    destination: None,
                     paste_hint: None,
                     selection_source: source,
                     screenshot: None,
@@ -2126,6 +2145,8 @@ mod tests {
                     draft_id: "draft".to_owned(),
                     revision: 1,
                     text: text.to_owned(),
+                    title: None,
+                    destination: None,
                     paste_hint: None,
                     selection_source: source,
                     screenshot: None,

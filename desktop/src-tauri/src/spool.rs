@@ -77,7 +77,8 @@ const MIGRATION_V8: &str = include_str!("../migrations/0008_capture_relations.sq
 const MIGRATION_V9: &str = include_str!("../migrations/0009_ordinary_draft.sql");
 const MIGRATION_V10: &str = include_str!("../migrations/0010_capture_destination.sql");
 const MIGRATION_V11: &str = include_str!("../migrations/0011_ordinary_draft_screenshot.sql");
-const SCHEMA_VERSION: &str = "12";
+const MIGRATION_V12: &str = include_str!("../migrations/0012_capture_tasks.sql");
+const SCHEMA_VERSION: &str = "13";
 const UNSUPPORTED_ATTACHMENT_ERROR: &str = "attachment_bytes_unavailable";
 const LOCAL_CAPTURE_UNREADABLE_ERROR: &str = "local_capture_unreadable";
 const MAX_DELIVERY_METADATA_BYTES: usize = 512;
@@ -330,6 +331,7 @@ pub struct Spool<K: KeyProvider> {
     #[allow(dead_code)]
     path: PathBuf,
     attachment_root: PathBuf,
+    client_name: Option<String>,
     #[cfg(test)]
     test_fail_attachment_precommit_once: bool,
     #[cfg(test)]
@@ -403,6 +405,7 @@ impl<K: KeyProvider> Spool<K> {
             device_id,
             path,
             attachment_root,
+            client_name: None,
             #[cfg(test)]
             test_fail_attachment_precommit_once: false,
             #[cfg(test)]
@@ -410,6 +413,26 @@ impl<K: KeyProvider> Spool<K> {
             #[cfg(test)]
             test_fail_attachment_repair: false,
         })
+    }
+
+    pub fn set_client_name(&mut self, client_name: Option<String>) -> Result<()> {
+        if let Some(name) = client_name.as_deref() {
+            crate::capture::validate_client_name(name)?;
+        }
+        if let Some(old) = self.client_name.as_mut() {
+            old.zeroize();
+        }
+        self.client_name = client_name;
+        Ok(())
+    }
+
+    pub(super) fn add_client_name_to_capture(&self, envelope: &[u8]) -> Result<Vec<u8>> {
+        match self.client_name.as_deref() {
+            Some(client_name) => {
+                crate::capture::add_capture_metadata(envelope, None, None, Some(client_name))
+            }
+            None => Ok(envelope.to_vec()),
+        }
     }
 
     /// Provides the native recorder a fresh in-memory copy of the spool key
@@ -896,6 +919,15 @@ impl<K: KeyProvider> Spool<K> {
             Some(relation) => encode_related_attachment_capture(kind, text, descriptors, relation)?,
             None => encode_attachment_capture(kind, text, descriptors)?,
         };
+        let envelope = if annotation
+            .as_ref()
+            .and_then(AnnotationIntentSeed::relation)
+            .is_some()
+        {
+            envelope
+        } else {
+            self.add_client_name_to_capture(&envelope)?
+        };
         let mut staged = Vec::with_capacity(inputs.len());
         for input in &mut inputs {
             match stage_from_reader(
@@ -1207,6 +1239,7 @@ impl<K: KeyProvider> Spool<K> {
         envelope: Vec<u8>,
         enqueue_append: bool,
     ) -> Result<CaptureReceipt> {
+        let envelope = self.add_client_name_to_capture(&envelope)?;
         let timestamp = now_ms()?;
 
         let transaction = self
@@ -1216,7 +1249,11 @@ impl<K: KeyProvider> Spool<K> {
         if let Some(existing) = read_capture_by_idempotency(&transaction, &idempotency_key)? {
             let existing_payload = decrypt_capture_payload(&self.key, &existing)?;
             if existing.payload_format != PayloadFormat::EnvelopeV1
-                || existing_payload.raw_envelope.as_slice() != envelope.as_slice()
+                || (existing_payload.raw_envelope.as_slice() != envelope.as_slice()
+                    && !crate::capture::capture_envelopes_match_ignoring_metadata(
+                        &existing_payload.raw_envelope,
+                        &envelope,
+                    )?)
             {
                 return Err(CaptureError::IdempotencyCollision);
             }
@@ -1403,6 +1440,9 @@ impl<K: KeyProvider> Spool<K> {
         Ok(DecryptedCapture {
             receipt: stored.receipt,
             text: payload.text,
+            title: payload.title,
+            destination: payload.destination,
+            client_name: payload.client_name,
             browser_selection: payload.browser_selection,
             source_observation: payload.source_observation,
             attachment_capture: payload.attachment_capture,
@@ -1753,6 +1793,9 @@ impl<K: KeyProvider> Spool<K> {
                 capture: DecryptedCapture {
                     receipt: stored.receipt,
                     text: payload.text,
+                    title: payload.title,
+                    destination: payload.destination,
+                    client_name: payload.client_name,
                     browser_selection: payload.browser_selection,
                     source_observation: payload.source_observation,
                     attachment_capture: payload.attachment_capture,
@@ -3609,7 +3652,18 @@ fn read_schema_version(connection: &Connection) -> Result<String> {
         .filter(|version: &String| {
             matches!(
                 version.as_str(),
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | SCHEMA_VERSION
+                "1" | "2"
+                    | "3"
+                    | "4"
+                    | "5"
+                    | "6"
+                    | "7"
+                    | "8"
+                    | "9"
+                    | "10"
+                    | "11"
+                    | "12"
+                    | SCHEMA_VERSION
             )
         })
         .ok_or(CaptureError::StorageUnavailable)
@@ -3703,6 +3757,14 @@ fn migrate(connection: &mut Connection) -> Result<()> {
         // closed instead of silently blessing a shape we did not create.
         _ => return Err(CaptureError::StorageUnavailable),
     }
+    if table_exists(&transaction, "capture_destinations_v13")? {
+        return Err(CaptureError::StorageUnavailable);
+    }
+    if !table_has_column(&transaction, "capture_destinations", "task_id")? {
+        transaction
+            .execute_batch(MIGRATION_V12)
+            .map_err(|_| CaptureError::StorageUnavailable)?;
+    }
     match current.as_deref() {
         None => {
             transaction
@@ -3712,7 +3774,7 @@ fn migrate(connection: &mut Connection) -> Result<()> {
                 )
                 .map_err(|_| CaptureError::StorageUnavailable)?;
         }
-        Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11") => {
+        Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12") => {
             transaction
                 .execute(
                     "UPDATE spool_metadata SET value = ?1 WHERE key = 'schema_version'",
@@ -3729,11 +3791,11 @@ fn migrate(connection: &mut Connection) -> Result<()> {
 }
 
 fn table_has_column(connection: &Connection, table_name: &str, column_name: &str) -> Result<bool> {
-    if !matches!(table_name, "delivery_metadata") {
+    if !matches!(table_name, "delivery_metadata" | "capture_destinations") {
         return Err(CaptureError::StorageUnavailable);
     }
     let mut statement = connection
-        .prepare("PRAGMA table_info(delivery_metadata)")
+        .prepare(&format!("PRAGMA table_info({table_name})"))
         .map_err(|_| CaptureError::StorageUnavailable)?;
     let names = statement
         .query_map([], |row| row.get::<_, String>(1))
@@ -4342,6 +4404,9 @@ struct StoredCapture {
 
 struct DecryptedStoredCapture {
     text: String,
+    title: Option<String>,
+    destination: Option<crate::capture::CaptureDestinationKind>,
+    client_name: Option<String>,
     browser_selection: Option<BrowserSelectionCapture>,
     source_observation: Option<SourceObservationCapture>,
     attachment_capture: Option<crate::capture::DecodedAttachmentCapture>,
@@ -4365,6 +4430,9 @@ fn decrypt_capture_payload(
     plaintext.zeroize();
     Ok(DecryptedStoredCapture {
         text: decoded.text,
+        title: decoded.title,
+        destination: decoded.destination,
+        client_name: decoded.client_name,
         browser_selection: decoded.browser_selection,
         source_observation: decoded.source_observation,
         attachment_capture: decoded.attachment_capture,
@@ -8244,5 +8312,287 @@ mod tests {
                 & 0o777,
             0o600
         );
+    }
+
+    fn screenshot_test_input() -> AttachmentInput<Cursor<Vec<u8>>> {
+        let bytes = b"synthetic screenshot image bytes".to_vec();
+        let descriptor = attachment_descriptor(
+            &Uuid::now_v7().to_string(),
+            AttachmentRole::Screenshot,
+            "image/png",
+            &bytes,
+        );
+        AttachmentInput {
+            descriptor,
+            reader: Cursor::new(bytes),
+        }
+    }
+
+    fn voice_test_input() -> AttachmentInput<Cursor<Vec<u8>>> {
+        let bytes = b"synthetic voice recording bytes".to_vec();
+        let descriptor = attachment_descriptor(
+            &Uuid::now_v7().to_string(),
+            AttachmentRole::Audio,
+            "audio/wav",
+            &bytes,
+        );
+        AttachmentInput {
+            descriptor,
+            reader: Cursor::new(bytes),
+        }
+    }
+
+    #[test]
+    fn every_ordinary_capture_path_keeps_the_client_name_but_annotations_do_not() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = spool_path(&directory);
+        let mut spool = Spool::open(&path, test_key()).expect("open spool");
+        let existing = spool
+            .save_text_capture("Synthetic capture before naming")
+            .expect("old capture");
+        assert_eq!(
+            spool.get_capture(&existing.capture_id).unwrap().client_name,
+            None
+        );
+        spool
+            .set_client_name(Some("Synthetic laptop".into()))
+            .expect("set client name");
+        assert_eq!(
+            spool.get_capture(&existing.capture_id).unwrap().client_name,
+            None,
+            "an existing capture is not rewritten"
+        );
+
+        let text = spool
+            .save_text_capture("Synthetic typed capture")
+            .expect("text capture");
+        assert_eq!(
+            spool
+                .get_capture(&text.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+
+        let clipboard = spool
+            .save_desktop_clipboard_capture(
+                "Synthetic clipboard capture",
+                SourceCaptureAction::Save,
+            )
+            .expect("clipboard capture");
+        assert_eq!(
+            spool
+                .get_capture(&clipboard.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+
+        let selection = spool
+            .save_desktop_accessibility_selection(
+                "Synthetic selected passage",
+                SourceCaptureAction::Save,
+                Some("Synthetic Reader".into()),
+                None,
+            )
+            .expect("selection capture");
+        assert_eq!(
+            spool
+                .get_capture(&selection.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+
+        let request_id = Uuid::now_v7().to_string();
+        let browser_capture = browser_selection(BrowserCaptureAction::SaveSelection);
+        let browser = spool
+            .save_browser_selection_capture(&request_id, &browser_capture)
+            .expect("browser capture");
+        assert_eq!(
+            spool
+                .get_capture(&browser.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+        spool
+            .set_client_name(Some("Synthetic renamed laptop".into()))
+            .expect("rename");
+        assert_eq!(
+            spool
+                .save_browser_selection_capture(&request_id, &browser_capture)
+                .expect("retry keeps the original capture"),
+            browser
+        );
+        assert_eq!(
+            Uuid::parse_str(&browser.idempotency_key["browser:".len()..]).unwrap(),
+            Uuid::parse_str(&request_id).unwrap()
+        );
+        assert_eq!(
+            spool
+                .get_capture(&browser.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop"),
+            "a preference change never rewrites an existing capture"
+        );
+        spool
+            .set_client_name(Some("Synthetic laptop".into()))
+            .expect("restore client name");
+
+        let screenshot = accepted_attachment(
+            spool
+                .save_attachment_capture_with_outcome(
+                    CaptureEnvelopeKind::Screenshot,
+                    Some("Synthetic screenshot description"),
+                    screenshot_test_input(),
+                )
+                .expect("screenshot capture"),
+        );
+        assert_eq!(
+            spool
+                .get_capture(&screenshot.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+
+        let voice = accepted_attachment(
+            spool
+                .save_attachment_capture_with_outcome(
+                    CaptureEnvelopeKind::Voice,
+                    None,
+                    voice_test_input(),
+                )
+                .expect("voice capture"),
+        );
+        assert_eq!(
+            spool
+                .get_capture(&voice.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+
+        let draft = spool.load_ordinary_draft().expect("draft");
+        let draft = spool
+            .update_ordinary_draft(&draft.draft_id, 0, "Synthetic draft save", None, None, None)
+            .expect("write draft");
+        let committed = spool
+            .commit_ordinary_draft(&draft.draft_id, draft.revision)
+            .expect("commit draft");
+        assert_eq!(
+            spool
+                .get_capture(&committed.receipt.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+
+        let draft = spool.load_ordinary_draft().expect("draft with screenshot");
+        let staged = spool
+            .stage_screenshot_in_ordinary_draft(
+                &draft.draft_id,
+                draft.revision,
+                screenshot_test_input(),
+            )
+            .expect("stage draft screenshot");
+        let committed = spool
+            .commit_ordinary_draft(&staged.draft_id, staged.revision)
+            .expect("commit screenshot draft");
+        assert_eq!(
+            spool
+                .get_capture(&committed.receipt.capture_id)
+                .unwrap()
+                .client_name
+                .as_deref(),
+            Some("Synthetic laptop")
+        );
+
+        let parent = accepted_attachment(
+            spool
+                .save_attachment_capture_with_annotation_intent(
+                    CaptureEnvelopeKind::Screenshot,
+                    Some("Synthetic screenshot with annotation"),
+                    screenshot_test_input(),
+                    Uuid::now_v7().to_string(),
+                    AnnotationIntentMode::Write,
+                )
+                .expect("screenshot holder"),
+        );
+        let annotation = spool
+            .save_annotation_text(&parent.capture_id, "Synthetic annotation")
+            .expect("annotation");
+        let annotation_capture = spool.get_capture(&annotation.capture_id).unwrap();
+        assert_eq!(annotation_capture.client_name, None);
+        assert_eq!(annotation_capture.title, None);
+        assert_eq!(annotation_capture.destination, None);
+    }
+
+    #[test]
+    fn capture_title_destination_and_client_name_never_enter_sqlite_or_wal() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = spool_path(&directory);
+        let mut spool = Spool::open(&path, test_key()).expect("open spool");
+        spool
+            .set_client_name(Some("Synthetic-client-marker-71".into()))
+            .expect("client name");
+        let draft = spool.load_ordinary_draft().expect("draft");
+        let draft = spool
+            .update_ordinary_draft(
+                &draft.draft_id,
+                0,
+                "Synthetic-body-marker-71",
+                None,
+                Some("Synthetic-title-marker-71".into()),
+                Some(crate::capture::CaptureDestinationKind::Task),
+            )
+            .expect("write draft");
+        for suffix in ["", "-wal"] {
+            let candidate = PathBuf::from(format!("{}{suffix}", path.display()));
+            if let Ok(bytes) = fs::read(candidate) {
+                for needle in [
+                    "Synthetic-title-marker-71",
+                    "Synthetic-client-marker-71",
+                    "Synthetic-body-marker-71",
+                ] {
+                    assert!(
+                        !bytes
+                            .windows(needle.len())
+                            .any(|window| window == needle.as_bytes()),
+                        "plaintext {needle} persisted before commit"
+                    );
+                }
+            }
+        }
+        spool
+            .commit_ordinary_draft(&draft.draft_id, draft.revision)
+            .expect("commit");
+        for suffix in ["", "-wal"] {
+            let candidate = PathBuf::from(format!("{}{suffix}", path.display()));
+            if let Ok(bytes) = fs::read(candidate) {
+                for needle in [
+                    "Synthetic-title-marker-71",
+                    "Synthetic-client-marker-71",
+                    "Synthetic-body-marker-71",
+                ] {
+                    assert!(
+                        !bytes
+                            .windows(needle.len())
+                            .any(|window| window == needle.as_bytes()),
+                        "plaintext {needle} persisted after commit"
+                    );
+                }
+            }
+        }
     }
 }

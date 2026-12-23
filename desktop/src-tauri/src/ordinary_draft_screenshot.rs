@@ -1,5 +1,6 @@
 use super::*;
 use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -103,6 +104,9 @@ pub(super) fn verify_holder(
         .ok_or(CaptureError::UnreadableCapture)?;
     let payload = decrypt_capture_payload(key, &stored)?;
     if !payload.text.is_empty()
+        || payload.title.is_some()
+        || payload.destination.is_some()
+        || payload.client_name.is_some()
         || payload.source_observation.is_some()
         || payload.browser_selection.is_some()
         || crate::capture::decode_capture_payload_details(
@@ -264,7 +268,7 @@ impl<K: KeyProvider> Spool<K> {
 
     pub(super) fn commit_ordinary_draft_screenshot(
         &mut self,
-        current: OrdinaryDraft,
+        mut current: OrdinaryDraft,
     ) -> Result<OrdinaryDraftCommit> {
         require_binding(&self.connection, &current)?;
         let image = current
@@ -277,11 +281,26 @@ impl<K: KeyProvider> Spool<K> {
         let mut upload = self.attachment_upload(&image.capture_id, image.attachment.clone())?;
         let mut descriptor = image.attachment.clone();
         descriptor.attachment_id = Uuid::now_v7().to_string();
-        let envelope = crate::capture::encode_draft_screenshot_capture(
+        let title = current
+            .title
+            .as_ref()
+            .map(|title| Zeroizing::new(title.clone()));
+        let encoded = crate::capture::encode_draft_screenshot_capture(
             Some(&current.text),
             descriptor.clone(),
             current.selection_source.clone(),
         )?;
+        let encoded = crate::capture::add_capture_metadata(
+            &encoded,
+            title.as_ref().map(|title| title.as_str()),
+            current.destination,
+            None,
+        )?;
+        drop(title);
+        if let Some(title) = current.title.as_mut() {
+            title.zeroize();
+        }
+        let envelope = self.add_client_name_to_capture(&encoded)?;
         let artifact = stage_from_reader(
             &self.attachment_root,
             &self.key,
@@ -540,7 +559,14 @@ mod tests {
             Err(CaptureError::CaptureNotFound)
         ));
         let next = spool
-            .update_ordinary_draft(&committed.draft.draft_id, 0, "next composition", None)
+            .update_ordinary_draft(
+                &committed.draft.draft_id,
+                0,
+                "next composition",
+                None,
+                None,
+                None,
+            )
             .expect("next");
         drop(spool);
         let mut reopened = Spool::open(path, TestKeyProvider::new([41; 32])).expect("reopen");
@@ -577,7 +603,14 @@ mod tests {
         let draft = stage(&mut spool, &draft);
         let image = draft.screenshot.clone();
         let same = spool
-            .update_ordinary_draft(&draft.draft_id, draft.revision, &draft.text, None)
+            .update_ordinary_draft(
+                &draft.draft_id,
+                draft.revision,
+                &draft.text,
+                None,
+                None,
+                None,
+            )
             .expect("same text");
         assert_eq!(same.selection_source, Some(source.clone()));
         assert_eq!(same.screenshot, image);
@@ -586,6 +619,8 @@ mod tests {
                 &same.draft_id,
                 same.revision,
                 &format!("{}An additional comment.", same.text),
+                None,
+                None,
                 None,
             )
             .unwrap();
@@ -610,7 +645,7 @@ mod tests {
             .expect("selection onto image");
         assert!(draft.screenshot.is_some());
         let draft = spool
-            .update_ordinary_draft(&draft.draft_id, draft.revision, "edited", None)
+            .update_ordinary_draft(&draft.draft_id, draft.revision, "edited", None, None, None)
             .expect("edit");
         assert!(draft.screenshot.is_some());
         assert!(draft.selection_source.is_none());
@@ -1044,7 +1079,14 @@ mod tests {
                     let mut other = Spool::open(&self.path, TestKeyProvider::new([41; 32]))
                         .expect("concurrent spool");
                     other
-                        .update_ordinary_draft(&self.draft_id, 0, "concurrent text edit", None)
+                        .update_ordinary_draft(
+                            &self.draft_id,
+                            0,
+                            "concurrent text edit",
+                            None,
+                            None,
+                            None,
+                        )
                         .expect("concurrent edit");
                 }
                 self.reader.read(buffer)
@@ -1143,5 +1185,106 @@ mod tests {
                 assert!(result.is_err(), "fault {fault} must remain rejected");
             }
         }
+    }
+
+    #[test]
+    fn draft_screenshot_changes_keep_title_destination_and_commit_them() {
+        let (_directory, _path, mut spool) = fixture();
+        spool
+            .set_client_name(Some("Synthetic screenshot laptop".into()))
+            .expect("client name");
+        let initial = spool.load_ordinary_draft().expect("draft");
+        let updated = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                "Synthetic caption",
+                None,
+                Some("Screenshot title".into()),
+                Some(crate::capture::CaptureDestinationKind::Task),
+            )
+            .expect("metadata");
+        let staged = stage(&mut spool, &updated);
+        assert_eq!(staged.title.as_deref(), Some("Screenshot title"));
+        assert_eq!(
+            staged.destination,
+            Some(crate::capture::CaptureDestinationKind::Task)
+        );
+        let removed = spool
+            .remove_ordinary_draft_screenshot(&staged.draft_id, staged.revision)
+            .expect("remove image");
+        assert_eq!(removed.title.as_deref(), Some("Screenshot title"));
+        assert_eq!(
+            removed.destination,
+            Some(crate::capture::CaptureDestinationKind::Task)
+        );
+        let restaged = stage(&mut spool, &removed);
+        let committed = spool
+            .commit_ordinary_draft(&restaged.draft_id, restaged.revision)
+            .expect("commit titled screenshot task");
+        assert_eq!(committed.draft.title, None);
+        assert_eq!(committed.draft.destination, None);
+        let capture = spool
+            .get_capture(&restaged.draft_id)
+            .expect("committed capture");
+        assert_eq!(capture.text, "Synthetic caption");
+        assert_eq!(capture.title.as_deref(), Some("Screenshot title"));
+        assert_eq!(
+            capture.destination,
+            Some(crate::capture::CaptureDestinationKind::Task)
+        );
+        assert_eq!(
+            capture.client_name.as_deref(),
+            Some("Synthetic screenshot laptop")
+        );
+        assert!(capture.attachment_capture.is_some());
+    }
+
+    #[test]
+    fn screenshot_task_accepts_a_title_alone_and_refuses_no_name() {
+        let (_directory, _path, mut spool) = fixture();
+        let initial = spool.load_ordinary_draft().expect("draft");
+        let titled = spool
+            .update_ordinary_draft(
+                &initial.draft_id,
+                0,
+                "",
+                None,
+                Some("Broken page".into()),
+                Some(crate::capture::CaptureDestinationKind::Task),
+            )
+            .expect("title-only task draft");
+        let staged = stage(&mut spool, &titled);
+        let committed = spool
+            .commit_ordinary_draft(&staged.draft_id, staged.revision)
+            .expect("title names the screenshot task");
+        let capture = spool
+            .get_capture(&committed.receipt.capture_id)
+            .expect("capture");
+        assert!(capture.text.is_empty());
+        assert_eq!(capture.title.as_deref(), Some("Broken page"));
+        assert_eq!(
+            capture.destination,
+            Some(crate::capture::CaptureDestinationKind::Task)
+        );
+
+        let nameless = spool
+            .update_ordinary_draft(
+                &committed.draft.draft_id,
+                0,
+                "",
+                None,
+                None,
+                Some(crate::capture::CaptureDestinationKind::Task),
+            )
+            .expect("nameless task draft can be written");
+        let staged = stage(&mut spool, &nameless);
+        let before = spool.load_ordinary_draft().expect("draft");
+        assert!(matches!(
+            spool.commit_ordinary_draft(&staged.draft_id, staged.revision),
+            Err(CaptureError::TaskNameRequired)
+        ));
+        assert_eq!(spool.load_ordinary_draft().expect("retained"), before);
+        assert_eq!(counts(&spool), (2, 1));
     }
 }

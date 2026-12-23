@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
     capture::{
-        AttachmentDimensions, CaptureEnvelopeKind, CaptureReceipt, DecryptedCapture, DeliveryState,
-        SourceCaptureAction, SourceObservationCapture,
+        AttachmentDimensions, CaptureDestinationKind, CaptureEnvelopeKind, CaptureReceipt,
+        DecryptedCapture, DeliveryState, SourceCaptureAction, SourceObservationCapture,
     },
     key_store::TestKeyProvider,
     spool::{AttachmentInput, CaptureDestination},
@@ -190,6 +190,38 @@ fn setup(root: &str) -> (tempfile::TempDir, TestDriver, ConnectionProfile) {
 fn text_pending(fixture: &str) -> PendingCaptureDelivery {
     let manifest: Manifest = serde_json::from_str(fixture).unwrap();
     let id = manifest.capture_id;
+    let attachment_capture =
+        manifest
+            .assets
+            .first()
+            .map(|_| crate::capture::DecodedAttachmentCapture {
+                kind: if manifest.kind == "audio" {
+                    CaptureEnvelopeKind::Voice
+                } else {
+                    CaptureEnvelopeKind::Screenshot
+                },
+                attachments: manifest
+                    .assets
+                    .iter()
+                    .map(|asset| AttachmentDescriptor {
+                        attachment_id: asset.asset_id.clone(),
+                        role: if asset.kind == "audio" {
+                            AttachmentRole::Audio
+                        } else {
+                            AttachmentRole::Screenshot
+                        },
+                        media_type: asset.mime_type.clone(),
+                        expected_size: asset.byte_length,
+                        sha256: asset.sha256.clone(),
+                        filename: Some(asset.filename.clone()),
+                        dimensions: asset
+                            .width
+                            .zip(asset.height)
+                            .map(|(width, height)| AttachmentDimensions { width, height }),
+                        duration_ms: asset.duration_ms,
+                    })
+                    .collect(),
+            });
     PendingCaptureDelivery {
         destination: CaptureDestination {
             capture_id: id.clone(),
@@ -198,6 +230,7 @@ fn text_pending(fixture: &str) -> PendingCaptureDelivery {
             error_code: None,
             note_id: None,
             note_version: None,
+            task_id: None,
             request_digest: None,
             next_retry_at_ms: None,
         },
@@ -214,10 +247,13 @@ fn text_pending(fixture: &str) -> PendingCaptureDelivery {
                 delivery_state: DeliveryState::Pending,
                 idempotency_key: "synthetic".into(),
             },
-            text: manifest.text,
+            text: manifest.text.clone(),
+            title: manifest.title.clone(),
+            destination: manifest.destination,
+            client_name: manifest.client_name.clone(),
             browser_selection: None,
             source_observation: None,
-            attachment_capture: None,
+            attachment_capture,
         },
         manifest: None,
         parent_capture_id: None,
@@ -1691,6 +1727,8 @@ fn edited_quoted_draft_is_delivered_with_independent_excerpt_and_digest() {
                 draft.revision,
                 &(draft.text + "A comment."),
                 None,
+                None,
+                None,
             )
             .unwrap();
         spool
@@ -1879,4 +1917,676 @@ fn o11_stop_without_waiting_does_not_wait_for_inflight_request() {
     );
     drop(controller);
     server.finish();
+}
+
+fn caps_with_capture_features(actor: u64) -> serde_json::Value {
+    let mut capabilities = caps(actor);
+    capabilities["capture_titles"] = serde_json::json!(true);
+    capabilities["capture_client_names"] = serde_json::json!(true);
+    capabilities["capture_task_kinds"] = serde_json::json!(["text", "selection", "screenshot"]);
+    capabilities
+}
+
+fn save_ordinary_capture(
+    driver: &TestDriver,
+    text: &str,
+    title: Option<&str>,
+    destination: Option<CaptureDestinationKind>,
+) -> String {
+    let mut spool = driver.spool.lock().unwrap();
+    let draft = spool.load_ordinary_draft().unwrap();
+    let draft = spool
+        .update_ordinary_draft(
+            &draft.draft_id,
+            0,
+            text,
+            None,
+            title.map(str::to_owned),
+            destination,
+        )
+        .unwrap();
+    spool
+        .commit_ordinary_draft(&draft.draft_id, draft.revision)
+        .unwrap()
+        .receipt
+        .capture_id
+}
+
+#[test]
+fn capture_metadata_fixtures_preserve_exact_wire_bytes_and_hashes() {
+    let (_dir, driver, _) = setup("https://example.invalid/wp-json/pandatask/v1/");
+    for (fixture, expected_hash) in [
+        (
+            include_str!("../../contracts/titled-note-v1.json").trim_end(),
+            "78ce989e6fec715eb2d828f2dcd9d05a8c2ed5451bc44106c3e3454d5d5164ed",
+        ),
+        (
+            include_str!("../../contracts/text-task-v1.json").trim_end(),
+            "46befd9cc1e5ce556ded57c6b4724ac90d6fbd97ea4ea3c973e387d2bb3f9a00",
+        ),
+        (
+            include_str!("../../contracts/screenshot-task-v1.json").trim_end(),
+            "b3478d5ed43f9b50bc202b114be0e9b0aff6d57e381f6b57f1705a9b2852c182",
+        ),
+    ] {
+        let pending = text_pending(fixture);
+        let bytes = serde_json::to_vec(&driver.build_manifest(&pending).unwrap()).unwrap();
+        assert_eq!(String::from_utf8(bytes.clone()).unwrap(), fixture);
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&bytes)),
+            expected_hash,
+            "fixture hash drifted"
+        );
+    }
+}
+
+#[test]
+fn manifest_metadata_validation_bounds_labels_and_task_requirements() {
+    let mut manifest: Manifest =
+        serde_json::from_str(include_str!("../../contracts/text-task-v1.json")).unwrap();
+    assert!(validate_manifest(&manifest).is_ok());
+    let longest_title = "é".repeat(MAX_CAPTURE_TITLE_CHARS);
+    let longest_name = "é".repeat(MAX_CLIENT_NAME_CHARS);
+    manifest.title = Some(longest_title.clone());
+    manifest.client_name = Some(longest_name.clone());
+    assert!(validate_manifest(&manifest).is_ok());
+    for invalid in [
+        String::new(),
+        "  ".into(),
+        "line\nbreak".into(),
+        "control\u{0002}".into(),
+        "x".repeat(MAX_CAPTURE_TITLE_CHARS + 1),
+    ] {
+        manifest.title = Some(invalid);
+        assert_eq!(
+            validate_manifest(&manifest).unwrap_err().code(),
+            "unsupported_capture"
+        );
+    }
+    manifest.title = Some("Synthetic title".into());
+    for invalid in [
+        String::new(),
+        " \t".into(),
+        "line\rbreak".into(),
+        "x".repeat(MAX_CLIENT_NAME_CHARS + 1),
+    ] {
+        manifest.client_name = Some(invalid);
+        assert_eq!(
+            validate_manifest(&manifest).unwrap_err().code(),
+            "unsupported_capture"
+        );
+    }
+    manifest.client_name = Some("Synthetic laptop".into());
+
+    let mut annotation: Manifest =
+        serde_json::from_str(include_str!("../../contracts/text-v1.json")).unwrap();
+    annotation.kind = "annotation".into();
+    annotation.parent_capture_id = Some("0199a000-0000-7000-8000-000000000090".into());
+    annotation.parent_note_version = Some(1);
+    assert!(validate_manifest(&annotation).is_ok());
+    for (title, destination, client_name) in [
+        (Some("Title".into()), None, None),
+        (None, Some(CaptureDestinationKind::Task), None),
+        (None, None, Some("Synthetic laptop".into())),
+    ] {
+        let mut invalid = annotation.clone();
+        invalid.title = title;
+        invalid.destination = destination;
+        invalid.client_name = client_name;
+        assert_eq!(
+            validate_manifest(&invalid).unwrap_err().code(),
+            "unsupported_capture"
+        );
+    }
+
+    manifest.kind = "audio".into();
+    manifest.destination = Some(CaptureDestinationKind::Task);
+    assert_eq!(
+        validate_manifest(&manifest).unwrap_err().code(),
+        "unsupported_capture"
+    );
+
+    let mut screenshot: Manifest =
+        serde_json::from_str(include_str!("../../contracts/screenshot-task-v1.json")).unwrap();
+    screenshot.title = None;
+    screenshot.text = " \n\t".into();
+    assert_eq!(
+        validate_manifest(&screenshot).unwrap_err().code(),
+        "unsupported_capture"
+    );
+    screenshot.destination = None;
+    assert!(validate_manifest(&screenshot).is_ok());
+    screenshot.text = "Fallback name".into();
+    screenshot.destination = Some(CaptureDestinationKind::Task);
+    assert!(validate_manifest(&screenshot).is_ok());
+}
+
+#[test]
+fn receipt_shapes_require_task_id_only_for_tasks_and_match_the_made_object() {
+    let digest = "a".repeat(64);
+    let note: Manifest =
+        serde_json::from_str(include_str!("../../contracts/text-v1.json")).unwrap();
+    let text_task: Manifest =
+        serde_json::from_str(include_str!("../../contracts/text-task-v1.json")).unwrap();
+    let screenshot_task: Manifest =
+        serde_json::from_str(include_str!("../../contracts/screenshot-task-v1.json")).unwrap();
+    let parse = |value: serde_json::Value| serde_json::from_value::<Receipt>(value).unwrap();
+
+    let note_receipt = parse(serde_json::json!({
+        "protocol_version":1,"capture_id":note.capture_id,"request_digest":digest,
+        "state":"committed","note_id":55,"note_version":2,
+        "missing_chunks":[],"replayed":false
+    }));
+    assert!(note_receipt.validate(&note, &digest).is_ok());
+    for extra in [serde_json::json!(null), serde_json::json!(7)] {
+        let invalid = parse(serde_json::json!({
+            "protocol_version":1,"capture_id":note.capture_id,"request_digest":digest,
+            "state":"committed","note_id":55,"note_version":2,"task_id":extra,
+            "missing_chunks":[],"replayed":false
+        }));
+        assert!(invalid.validate(&note, &digest).is_err());
+    }
+
+    let task_uploading = parse(serde_json::json!({
+        "protocol_version":1,"capture_id":text_task.capture_id,"request_digest":digest,
+        "state":"uploading","note_id":null,"note_version":null,"task_id":null,
+        "missing_chunks":[],"replayed":false
+    }));
+    assert!(task_uploading.validate(&text_task, &digest).is_ok());
+    let task_committed = parse(serde_json::json!({
+        "protocol_version":1,"capture_id":text_task.capture_id,"request_digest":digest,
+        "state":"committed","note_id":null,"note_version":null,"task_id":7,
+        "missing_chunks":[],"replayed":false
+    }));
+    assert!(task_committed.validate(&text_task, &digest).is_ok());
+    for invalid in [
+        serde_json::json!({"protocol_version":1,"capture_id":text_task.capture_id,"request_digest":digest,"state":"uploading","note_id":null,"note_version":null,"missing_chunks":[],"replayed":false}),
+        serde_json::json!({"protocol_version":1,"capture_id":text_task.capture_id,"request_digest":digest,"state":"uploading","note_id":null,"note_version":null,"task_id":7,"missing_chunks":[],"replayed":false}),
+        serde_json::json!({"protocol_version":1,"capture_id":text_task.capture_id,"request_digest":digest,"state":"committed","note_id":null,"note_version":null,"task_id":null,"missing_chunks":[],"replayed":false}),
+        serde_json::json!({"protocol_version":1,"capture_id":text_task.capture_id,"request_digest":digest,"state":"committed","note_id":55,"note_version":1,"task_id":7,"missing_chunks":[],"replayed":false}),
+        serde_json::json!({"protocol_version":1,"capture_id":text_task.capture_id,"request_digest":digest,"state":"committed","note_id":null,"note_version":null,"task_id":0,"missing_chunks":[],"replayed":false}),
+    ] {
+        let receipt = parse(invalid);
+        assert!(receipt.validate(&text_task, &digest).is_err());
+    }
+
+    let screenshot_uploading = parse(serde_json::json!({
+        "protocol_version":1,"capture_id":screenshot_task.capture_id,"request_digest":digest,
+        "state":"uploading","note_id":null,"note_version":null,"task_id":null,
+        "missing_chunks":[{"asset_id":screenshot_task.assets[0].asset_id,"indices":[0]}],"replayed":false
+    }));
+    assert!(
+        screenshot_uploading
+            .validate(&screenshot_task, &digest)
+            .is_ok()
+    );
+    let screenshot_committed = parse(serde_json::json!({
+        "protocol_version":1,"capture_id":screenshot_task.capture_id,"request_digest":digest,
+        "state":"committed","note_id":55,"note_version":2,"task_id":9,
+        "missing_chunks":[],"replayed":false
+    }));
+    assert!(
+        screenshot_committed
+            .validate(&screenshot_task, &digest)
+            .is_ok()
+    );
+    for invalid in [
+        serde_json::json!({"protocol_version":1,"capture_id":screenshot_task.capture_id,"request_digest":digest,"state":"committed","note_id":null,"note_version":null,"task_id":9,"missing_chunks":[],"replayed":false}),
+        serde_json::json!({"protocol_version":1,"capture_id":screenshot_task.capture_id,"request_digest":digest,"state":"committed","note_id":55,"note_version":2,"task_id":null,"missing_chunks":[],"replayed":false}),
+        serde_json::json!({"protocol_version":1,"capture_id":screenshot_task.capture_id,"request_digest":digest,"state":"committed","note_id":55,"note_version":2,"missing_chunks":[],"replayed":false}),
+    ] {
+        let receipt = parse(invalid);
+        assert!(receipt.validate(&screenshot_task, &digest).is_err());
+    }
+}
+
+#[test]
+fn unsupported_title_or_task_waits_an_hour_and_leaves_after_upgrade() {
+    let updated = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&updated);
+    let server = Server::start(6, move |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            return reply(
+                200,
+                if flag.load(Ordering::SeqCst) {
+                    caps_with_capture_features(7)
+                } else {
+                    caps(7)
+                },
+            );
+        }
+        if r.method == "GET" {
+            return reply(404, serde_json::json!({"code": "not_found"}));
+        }
+        let manifest: Manifest = serde_json::from_slice(&r.body).unwrap();
+        assert_eq!(manifest.title.as_deref(), Some("Synthetic title"));
+        reply(
+            200,
+            serde_json::json!({
+                "protocol_version":1,
+                "capture_id":manifest.capture_id,
+                "request_digest":format!("{:x}",Sha256::digest(&r.body)),
+                "state":"committed","note_id":66,"note_version":2,
+                "missing_chunks":[],"replayed":false
+            }),
+        )
+    });
+    let (_dir, driver, _) = setup(&server.root);
+    let id = save_ordinary_capture(
+        &driver,
+        "Synthetic titled capture",
+        Some("Synthetic title"),
+        None,
+    );
+    let before = now_ms().unwrap();
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    let after = now_ms().unwrap();
+    {
+        let spool = driver.spool.lock().unwrap();
+        let destination = spool.capture_destinations(10).unwrap().remove(0);
+        assert_eq!(destination.capture_id, id);
+        assert_eq!(destination.state, "queued");
+        assert_eq!(destination.error_code.as_deref(), Some("upgrade_required"));
+        assert!(destination.request_digest.is_none());
+        let retry_at = destination.next_retry_at_ms.expect("hour retry");
+        assert!(retry_at >= before + 3_600_000 && retry_at <= after + 3_600_000);
+        assert!(spool.get_capture(&id).is_ok());
+    }
+    updated.store(true, Ordering::SeqCst);
+    {
+        let spool = driver.spool.lock().unwrap();
+        spool
+            .connection
+            .execute(
+                "UPDATE capture_destinations SET next_retry_at_ms = ?1 WHERE capture_id = ?2",
+                rusqlite::params![before - 1, id],
+            )
+            .unwrap();
+    }
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    let spool = driver.spool.lock().unwrap();
+    let destination = spool.capture_destinations(10).unwrap().remove(0);
+    assert_eq!(destination.state, "accepted");
+    assert_eq!(destination.note_id, Some(66));
+    assert_eq!(destination.task_id, None);
+    drop(spool);
+    let requests = server.finish();
+    assert_eq!(requests.len(), 6);
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.path.ends_with("/captures")
+                || request.method != "POST"
+                || request.body.len() > 10)
+    );
+}
+
+#[test]
+fn task_kind_capability_checks_the_made_kind_and_client_name_is_omitted_not_blocking() {
+    for (fixture, kinds) in [
+        (
+            include_str!("../../contracts/text-task-v1.json"),
+            serde_json::json!(["selection", "screenshot"]),
+        ),
+        (
+            include_str!("../../contracts/screenshot-task-v1.json"),
+            serde_json::json!(["text", "selection"]),
+        ),
+    ] {
+        let server = Server::start(2, move |r| {
+            if r.path.ends_with("/wp/v2/users/me") {
+                return reply(200, serde_json::json!({"id": 7}));
+            }
+            let mut capabilities = caps_with_capture_features(7);
+            capabilities["capture_task_kinds"] = kinds.clone();
+            reply(200, capabilities)
+        });
+        let (_dir, driver, _) = setup(&server.root);
+        let profile = driver
+            .spool
+            .lock()
+            .unwrap()
+            .connection_profiles()
+            .unwrap()
+            .remove(0);
+        let mut pending = text_pending(fixture);
+        pending.profile = profile.clone();
+        pending.destination.profile_id = Some(profile.profile_id);
+        let error = driver
+            .deliver_pending(&pending, &AtomicBool::new(false))
+            .unwrap_err();
+        assert_eq!(error.code(), "upgrade_required");
+        server.finish();
+    }
+
+    let server = Server::start(4, |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            let mut capabilities = caps_with_capture_features(7);
+            capabilities["capture_client_names"] = serde_json::json!(false);
+            return reply(200, capabilities);
+        }
+        if r.method == "GET" {
+            return reply(404, serde_json::json!({"code": "not_found"}));
+        }
+        let manifest: Manifest = serde_json::from_slice(&r.body).unwrap();
+        assert_eq!(manifest.title.as_deref(), Some("Synthetic title"));
+        assert_eq!(manifest.client_name, None);
+        assert!(!String::from_utf8_lossy(&r.body).contains("client_name"));
+        reply(
+            200,
+            serde_json::json!({
+                "protocol_version":1,
+                "capture_id":manifest.capture_id,
+                "request_digest":format!("{:x}",Sha256::digest(&r.body)),
+                "state":"committed","note_id":67,"note_version":1,
+                "missing_chunks":[],"replayed":false
+            }),
+        )
+    });
+    let (_dir, driver, _) = setup(&server.root);
+    driver
+        .spool
+        .lock()
+        .unwrap()
+        .set_client_name(Some("Synthetic laptop".into()))
+        .unwrap();
+    let id = save_ordinary_capture(
+        &driver,
+        "Synthetic titled note",
+        Some("Synthetic title"),
+        None,
+    );
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    let spool = driver.spool.lock().unwrap();
+    assert_eq!(
+        spool.destination_for_capture(&id).unwrap().state,
+        "accepted"
+    );
+    drop(spool);
+    server.finish();
+}
+
+#[test]
+fn lost_task_response_replays_the_same_bytes_and_ends_with_one_task() {
+    let first_body = Arc::new(Mutex::new(None::<Vec<u8>>));
+    let recorded = Arc::clone(&first_body);
+    let server = Server::start(8, move |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            return reply(200, caps_with_capture_features(7));
+        }
+        if r.method == "GET" {
+            return reply(404, serde_json::json!({"code": "not_found"}));
+        }
+        let manifest: Manifest = serde_json::from_slice(&r.body).unwrap();
+        let receipt = reply(
+            200,
+            serde_json::json!({
+                "protocol_version":1,
+                "capture_id":manifest.capture_id,
+                "request_digest":format!("{:x}",Sha256::digest(&r.body)),
+                "state":"committed","note_id":null,"note_version":null,
+                "task_id":77,"missing_chunks":[],"replayed":false
+            }),
+        );
+        let mut slot = recorded.lock().unwrap();
+        if slot.is_none() {
+            *slot = Some(r.body.clone());
+            Reply {
+                drop_response: true,
+                ..receipt
+            }
+        } else {
+            assert_eq!(slot.as_deref(), Some(r.body.as_slice()));
+            receipt
+        }
+    });
+    let (_dir, driver, _) = setup(&server.root);
+    let id = save_ordinary_capture(
+        &driver,
+        "Synthetic text task",
+        Some("Synthetic title"),
+        Some(CaptureDestinationKind::Task),
+    );
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    {
+        let spool = driver.spool.lock().unwrap();
+        let destination = spool.destination_for_capture(&id).unwrap();
+        assert_eq!(destination.state, "queued");
+        assert_eq!(
+            destination.error_code.as_deref(),
+            Some("network_unavailable")
+        );
+        assert!(destination.task_id.is_none());
+        assert!(spool.get_capture(&id).is_ok());
+        spool.retry_capture_delivery().unwrap();
+    }
+    driver
+        .deliver(&AtomicBool::new(false), &mut RetryAttempts::new())
+        .unwrap();
+    let spool = driver.spool.lock().unwrap();
+    let destination = spool.destination_for_capture(&id).unwrap();
+    assert_eq!(destination.state, "accepted");
+    assert_eq!(destination.task_id, Some(77));
+    assert_eq!(destination.note_id, None);
+    assert_eq!(destination.note_version, None);
+    assert_eq!(
+        spool
+            .list_capture_receipts(10)
+            .unwrap()
+            .iter()
+            .filter(|receipt| receipt.capture_id == id)
+            .count(),
+        1
+    );
+    drop(spool);
+    let requests = server.finish();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.method == "POST" && request.path.ends_with("/captures"))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn accepted_task_link_uses_tasks_route_and_checks_the_address() {
+    let https_root = Url::parse("https://example.invalid/sub/wp-json/pandatask/v1/").unwrap();
+    for (object, response) in [
+        (
+            "task",
+            serde_json::json!({"task":{"frontend_url":"https://example.invalid/accepted-task"}}),
+        ),
+        (
+            "note",
+            serde_json::json!({"note":{"frontend_url":"https://example.invalid/accepted-note"}}),
+        ),
+    ] {
+        let link = verified_item_link(&https_root, &response, object).unwrap();
+        assert_eq!(
+            link.as_str(),
+            if object == "task" {
+                "https://example.invalid/accepted-task"
+            } else {
+                "https://example.invalid/accepted-note"
+            }
+        );
+    }
+    assert!(matches!(
+        verified_item_link(
+            &https_root,
+            &serde_json::json!({"note":{"frontend_url":"https://example.invalid/wrong-shape"}}),
+            "task"
+        ),
+        Err(error) if error.code() == "note_link_unavailable"
+    ));
+
+    let server = Server::start(3, |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            return reply(200, caps(7));
+        }
+        assert_eq!(r.method, "GET");
+        assert_eq!(r.path, "/sub/wp-json/pandatask/v1/tasks/77");
+        reply(
+            200,
+            serde_json::json!({"task":{"frontend_url":"https://example.invalid/accepted-task"}}),
+        )
+    });
+    let (_dir, driver, profile) = setup(&server.root);
+    let id = save_ordinary_capture(
+        &driver,
+        "Synthetic accepted task",
+        Some("Synthetic title"),
+        Some(CaptureDestinationKind::Task),
+    );
+    {
+        let mut spool = driver.spool.lock().unwrap();
+        let pending = spool.claim_capture_delivery().unwrap().unwrap();
+        assert_eq!(pending.capture.receipt.capture_id, id);
+        let bytes = serde_json::to_vec(&driver.build_manifest(&pending).unwrap()).unwrap();
+        let digest = spool
+            .freeze_capture_request(&id, &profile.profile_id, &bytes)
+            .unwrap();
+        spool
+            .complete_capture_delivery_with_task(
+                &id,
+                &profile.profile_id,
+                &digest,
+                None,
+                None,
+                Some(77),
+            )
+            .unwrap();
+        assert_eq!(
+            spool.destination_for_capture(&id).unwrap().task_id,
+            Some(77)
+        );
+    }
+    // The synthetic loopback server is HTTP, so the strict same-origin HTTPS
+    // link check refuses the returned address after the task route was read.
+    assert_eq!(
+        driver.accepted_note_url(&id).unwrap_err().code(),
+        "note_link_unavailable"
+    );
+    let requests = server.finish();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[2].path, "/sub/wp-json/pandatask/v1/tasks/77");
+}
+
+#[test]
+fn screenshot_task_with_note_and_task_opens_the_note_first() {
+    let server = Server::start(3, |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            return reply(200, caps(7));
+        }
+        assert!(r.path.contains("/notes/55?"));
+        assert!(!r.path.contains("/tasks/"));
+        reply(200, serde_json::json!({"note":{"frontend_url":null}}))
+    });
+    let (_dir, driver, profile) = setup(&server.root);
+    let id = save_ordinary_capture(
+        &driver,
+        "Synthetic screenshot task",
+        Some("Synthetic title"),
+        Some(CaptureDestinationKind::Task),
+    );
+    {
+        let mut spool = driver.spool.lock().unwrap();
+        let pending = spool.claim_capture_delivery().unwrap().unwrap();
+        let bytes = serde_json::to_vec(&driver.build_manifest(&pending).unwrap()).unwrap();
+        let digest = spool
+            .freeze_capture_request(&id, &profile.profile_id, &bytes)
+            .unwrap();
+        spool
+            .complete_capture_delivery_with_task(
+                &id,
+                &profile.profile_id,
+                &digest,
+                Some(55),
+                Some(2),
+                Some(88),
+            )
+            .unwrap();
+    }
+    assert_eq!(
+        driver.accepted_note_url(&id).unwrap_err().code(),
+        "note_link_unavailable"
+    );
+    server.finish();
+}
+
+#[test]
+fn accepted_screenshot_task_falls_back_to_task_when_the_note_is_gone() {
+    let server = Server::start(4, |r| {
+        if r.path.ends_with("/wp/v2/users/me") {
+            return reply(200, serde_json::json!({"id": 7}));
+        }
+        if r.path.ends_with("/capture-capabilities") {
+            return reply(200, caps(7));
+        }
+        if r.path.contains("/notes/55?") {
+            return reply(404, serde_json::json!({"code": "not_found"}));
+        }
+        assert_eq!(r.path, "/sub/wp-json/pandatask/v1/tasks/88");
+        reply(
+            200,
+            serde_json::json!({"task":{"frontend_url":"https://example.invalid/accepted-task"}}),
+        )
+    });
+    let (_dir, driver, profile) = setup(&server.root);
+    let id = save_ordinary_capture(
+        &driver,
+        "Synthetic screenshot task",
+        Some("Synthetic title"),
+        Some(CaptureDestinationKind::Task),
+    );
+    {
+        let mut spool = driver.spool.lock().unwrap();
+        let pending = spool.claim_capture_delivery().unwrap().unwrap();
+        let bytes = serde_json::to_vec(&driver.build_manifest(&pending).unwrap()).unwrap();
+        let digest = spool
+            .freeze_capture_request(&id, &profile.profile_id, &bytes)
+            .unwrap();
+        spool
+            .complete_capture_delivery_with_task(
+                &id,
+                &profile.profile_id,
+                &digest,
+                Some(55),
+                Some(2),
+                Some(88),
+            )
+            .unwrap();
+    }
+    assert_eq!(
+        driver.accepted_note_url(&id).unwrap_err().code(),
+        "note_link_unavailable"
+    );
+    let requests = server.finish();
+    assert_eq!(requests.len(), 4);
+    assert!(requests[2].path.contains("/notes/55?"));
+    assert_eq!(requests[3].path, "/sub/wp-json/pandatask/v1/tasks/88");
 }
