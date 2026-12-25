@@ -74,12 +74,7 @@ impl SourceUnavailableReason {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct WindowReference {
-    pub id: String,
-    pub pid: u32,
-}
+pub(crate) use crate::kwin::WindowReference;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

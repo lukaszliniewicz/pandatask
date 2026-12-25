@@ -1,6 +1,6 @@
 {
   "name": "@example.invalid/pandatask-capture",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "description": "Pandatask Capture desktop client.",
   "license": "GPL-3.0-or-later",

@@ -61,6 +61,14 @@ pub(crate) struct Place {
     pub y: i32,
 }
 
+/// A window of any application, by KWin's own name for it.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WindowReference {
+    pub id: String,
+    pub pid: u32,
+}
+
 struct Policy {
     toolbar: Request,
     panel: Request,
@@ -68,6 +76,8 @@ struct Policy {
     toolbar_place: Option<Place>,
     /// The toolbar is being shown again and belongs in `toolbar_place`.
     toolbar_returns: bool,
+    /// Which window gets the keyboard back from the toolbar.
+    return_to: Option<WindowReference>,
     above: bool,
     failures: u8,
     resting_until: Option<Instant>,
@@ -123,7 +133,7 @@ thread_local! {
     static POLICY: RefCell<Policy> = const { RefCell::new(Policy {
         toolbar: Request { pending: None, beside_toolbar: false },
         panel: Request { pending: None, beside_toolbar: false },
-        toolbar_place: None, toolbar_returns: false, above: true, failures: 0, resting_until: None, flight: None,
+        toolbar_place: None, toolbar_returns: false, return_to: None, above: true, failures: 0, resting_until: None, flight: None,
     }) };
 }
 
@@ -143,6 +153,14 @@ pub(crate) fn remember_toolbar_place(place: Place) {
 /// of the screen. Ask for the toolbar to go back where it was instead.
 pub(crate) fn return_toolbar_to_its_place() {
     POLICY.with_borrow_mut(|policy| policy.toolbar_returns = true);
+}
+
+/// Clicking the toolbar, or reading PRIMARY through it, takes the keyboard from
+/// the application someone is reading in. Call on GTK's main thread.
+#[cfg(feature = "desktop-selection")]
+pub(crate) fn return_focus<R: Runtime>(toolbar: &WebviewWindow<R>, window: WindowReference) {
+    POLICY.with_borrow_mut(|policy| policy.return_to = Some(window));
+    request(toolbar, None, false);
 }
 
 fn supported(desktop: &str, wayland: bool) -> bool {
@@ -181,20 +199,25 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
     // Let GTK commit the mapped surface before KWin looks it up. This is not
     // a focus acknowledgement: the PRIMARY reader still waits for is-active.
     let timer = glib::timeout_add_local_once(Duration::from_millis(80), move || {
-        let (above, beside_toolbar, place, script_running) = POLICY.with_borrow_mut(|policy| {
-            policy.of(label).pending = None;
-            (
-                policy.above,
-                policy.of(label).beside_toolbar,
-                policy
-                    .toolbar_place
-                    .filter(|_| label == TOOLBAR && policy.toolbar_returns),
-                policy
-                    .flight
-                    .as_ref()
-                    .is_some_and(|flight| flight.started.elapsed() < SCRIPT_TURN),
-            )
-        });
+        let (above, beside_toolbar, place, return_to, script_running) =
+            POLICY.with_borrow_mut(|policy| {
+                policy.of(label).pending = None;
+                (
+                    policy.above,
+                    policy.of(label).beside_toolbar,
+                    policy
+                        .toolbar_place
+                        .filter(|_| label == TOOLBAR && policy.toolbar_returns),
+                    policy
+                        .return_to
+                        .clone()
+                        .filter(|_| label == TOOLBAR && !activate),
+                    policy
+                        .flight
+                        .as_ref()
+                        .is_some_and(|flight| flight.started.elapsed() < SCRIPT_TURN),
+                )
+            });
         if SUSPENDED.load(Ordering::Acquire)
             || !window.gtk_window().is_ok_and(|native| native.is_visible())
         {
@@ -227,6 +250,7 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
             toolbar_caption: toolbar,
             beside_toolbar,
             place,
+            return_to,
         };
         if let Ok(flight) = apply(&script) {
             POLICY.with_borrow_mut(|policy| {
@@ -234,6 +258,7 @@ pub(crate) fn request<R: Runtime>(window: &WebviewWindow<R>, above: Option<bool>
                 policy.of(label).beside_toolbar = false;
                 if label == TOOLBAR {
                     policy.toolbar_returns = false;
+                    policy.return_to = None;
                 }
                 policy.flight = Some(Flight {
                     label,
@@ -305,6 +330,7 @@ pub(crate) fn cancel<R: Runtime>(window: &WebviewWindow<R>) {
         policy.of(label).beside_toolbar = false;
         if label == TOOLBAR {
             policy.toolbar_returns = false;
+            policy.return_to = None;
         }
     });
 }
@@ -361,6 +387,7 @@ struct Script {
     toolbar_caption: String,
     beside_toolbar: bool,
     place: Option<Place>,
+    return_to: Option<WindowReference>,
 }
 
 fn apply(script: &Script) -> Result<InFlight, ()> {
@@ -377,6 +404,7 @@ fn apply(script: &Script) -> Result<InFlight, ()> {
             "above": script.above, "activate": script.activate,
             "caption": script.caption, "toolbarCaption": script.toolbar_caption,
             "beside": script.beside_toolbar, "place": script.place,
+            "returnTo": script.return_to,
         });
         let mut output = OpenOptions::new()
             .write(true)
@@ -456,6 +484,7 @@ mod tests {
             panel: Request::default(),
             toolbar_place: None,
             toolbar_returns: false,
+            return_to: None,
             above: true,
             failures: 0,
             resting_until: None,

@@ -8,6 +8,7 @@ import type {
   CaptureDestination,
   CaptureStorageStatus,
   CaptureReceipt,
+  CaptureSummary,
   DecryptedCapture,
   DeleteReceipt,
   DeliveryStatus,
@@ -26,13 +27,18 @@ import type {
   UpdateCheck,
   OrdinaryDraft,
   ShortcutStatus,
+  PassageResult,
   SelectionDraftResult,
   ToolbarAction,
 } from './types';
 
 export const tauriCaptureApi: CaptureApi = {
   forgetSelectionSource: () => invoke<void>('forget_selection_source'),
-  captureSelectionForNote: (draftId, expectedRevision, requestId) => invoke<SelectionDraftResult>('capture_selection_for_note', { draftId, expectedRevision, requestId: requestId ?? null }),
+  captureSelectionForNote: (draftId, expectedRevision) => invoke<SelectionDraftResult>('capture_selection_for_note', { draftId, expectedRevision }),
+  savePassage: (requestId) => invoke<PassageResult>('save_passage', { requestId: requestId ?? null }),
+  releasePassage: (captureId) => invoke<void>('release_passage', { captureId }),
+  undoPassage: (captureId) => invoke<void>('undo_passage', { captureId }),
+  movePassageToDraft: (captureId, draftId, expectedRevision) => invoke<SelectionDraftResult>('move_passage_to_draft', { captureId, draftId, expectedRevision }),
   loadOrdinaryDraft: () => invoke<OrdinaryDraft>('load_ordinary_draft'),
   attachScreenshotToDraft: (draftId, expectedRevision) => invoke('attach_screenshot_to_draft', { draftId, expectedRevision }),
   pasteImageIntoDraft: (draftId, expectedRevision, replace) => invoke('paste_image_into_draft', { draftId, expectedRevision, replace }),
@@ -57,6 +63,7 @@ export const tauriCaptureApi: CaptureApi = {
   saveTextCapture: (text, pasteHint) => invoke<CaptureReceipt>('save_text_capture', { text, pasteHint }),
   listCaptureReceipts: (limit) =>
     invoke<CaptureReceipt[]>('list_capture_receipts', { limit }),
+  listCaptureSummaries: (captureIds) => invoke<CaptureSummary[]>('list_capture_summaries', { captureIds }),
   listPendingAppendIntents: () =>
     invoke<PendingAppendIntent[]>('list_pending_append_intents'),
   acknowledgeAppendIntent: (captureId) =>

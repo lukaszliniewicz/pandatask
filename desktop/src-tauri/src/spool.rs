@@ -45,6 +45,11 @@ use crate::{
 #[path = "ordinary_draft.rs"]
 mod ordinary_draft;
 pub use ordinary_draft::{OrdinaryDraft, OrdinaryDraftCommit, OrdinaryDraftRestoreOutcome};
+#[path = "capture_summary.rs"]
+mod capture_summary;
+#[path = "passage.rs"]
+mod passage;
+pub use capture_summary::CaptureSummary;
 #[path = "ordinary_draft_screenshot.rs"]
 mod ordinary_draft_screenshot;
 pub use ordinary_draft_screenshot::OrdinaryDraftScreenshot;

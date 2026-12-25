@@ -10,6 +10,7 @@ import type {
   DeliveryStatus,
   RecoveryExportReceipt,
   RecoveryImportReceipt,
+  PassageResult,
   QuickCaptureRequest,
   SelectionDraftResult,
   OrdinaryDraft,
@@ -48,6 +49,10 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
   const api: CaptureApi = {
     forgetSelectionSource: vi.fn().mockResolvedValue(undefined),
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
+    savePassage: vi.fn().mockResolvedValue({ status: 'empty' }),
+    releasePassage: vi.fn().mockResolvedValue(undefined),
+    undoPassage: vi.fn().mockResolvedValue(undefined),
+    movePassageToDraft: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn(async (draftId, revision) => {
       protectedState = { ...protectedState, revision: revision + 1, screenshot: { captureId: '01993a2c-0d40-7000-9000-000000000022', attachment: { attachmentId: '01993a2c-0d40-7000-9000-000000000023', role: 'screenshot', mediaType: 'image/png', expectedSize: 200, sha256: 'b'.repeat(64), dimensions: { width: 800, height: 600 } } } };
       return { status: 'attached' as const, draft: { ...protectedState, draftId } };
@@ -94,6 +99,7 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     completeExit: vi.fn().mockResolvedValue(undefined),
     saveTextCapture: vi.fn().mockResolvedValue(receipt),
     listCaptureReceipts: vi.fn().mockResolvedValue([]),
+    listCaptureSummaries: vi.fn().mockResolvedValue([]),
     listPendingAppendIntents: vi.fn().mockResolvedValue([]),
     acknowledgeAppendIntent: vi.fn().mockResolvedValue(undefined),
     getCapture: vi.fn(),
@@ -246,6 +252,24 @@ async function openPanel() {
   await waitFor(() => expect((close as HTMLButtonElement).disabled).toBe(false));
 }
 
+const savedPassage = { status: 'saved' as const, captureId: '01993a2c-0d40-7000-9000-000000000200', sourceUnknown: false };
+
+/** A selection that is saved, and what Comment then brings into the draft. */
+function selecting(draft: OrdinaryDraft, about: { primary?: boolean; sourceUnknown?: boolean } = {}): Partial<CaptureApi> {
+  return {
+    savePassage: vi.fn().mockResolvedValue(savedPassage),
+    movePassageToDraft: vi.fn().mockResolvedValue({ status: 'imported', draft, primary: false, sourceUnknown: false, ...about }),
+  };
+}
+
+/** Save the selection with the pencil and open it for a comment. */
+async function commentOnSelection(name: 'Comment' | 'Add to draft' = 'Comment') {
+  await clickToolbar('Open quick capture');
+  await clickToolbar(name);
+  await waitFor(() => expect(panelWindow().hidden).toBe(false));
+  await waitFor(() => expect((panel().getByRole('button', { name: 'Close panel' }) as HTMLButtonElement).disabled).toBe(false));
+}
+
 async function closePanel() {
   await fireEvent.click(panel().getByRole('button', { name: 'Close panel' }));
 }
@@ -292,9 +316,9 @@ describe('Capture capture surface', () => {
     const pencil = toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement;
     await waitFor(() => expect(pencil.disabled).toBe(false));
     await fireEvent.pointerEnter(toolbar().getByRole('toolbar', { name: 'Capture toolbar' }));
-    expect(api.captureSelectionForNote).not.toHaveBeenCalled();
+    expect(api.savePassage).not.toHaveBeenCalled();
     await fireEvent.click(pencil);
-    await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledOnce());
+    await waitFor(() => expect(api.savePassage).toHaveBeenCalledOnce());
   });
 
   it('drags the toolbar by its empty part and not by a button', async () => {
@@ -312,13 +336,13 @@ describe('Capture capture surface', () => {
     const commands = await renderCapture(api);
     await openPanel();
     vi.mocked(api.forgetSelectionSource).mockClear();
-    vi.mocked(api.captureSelectionForNote).mockClear();
+    vi.mocked(api.savePassage).mockClear();
     await fireEvent.input(panel().getByLabelText('What do you want to remember?'), { target: { value: 'Being saved' } });
     await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     // The click left the toolbar just before the panel said it was busy.
     await commands.requestPanelAction('write');
     await waitFor(() => expect(api.forgetSelectionSource).toHaveBeenCalledOnce());
-    expect(api.captureSelectionForNote).not.toHaveBeenCalled();
+    expect(api.savePassage).not.toHaveBeenCalled();
     save.resolve(receipt);
     await panelClosed();
   });
@@ -327,28 +351,25 @@ describe('Capture capture surface', () => {
     const first = { draftId: receipt.captureId, revision: 1, text: 'A selection with no known source.', pasteHint: null };
     const second = { draftId: receipt.captureId, revision: 2, text: 'A selection with no known source.\n\nA named selection.', pasteHint: null };
     const api = apiWith({
-      captureSelectionForNote: vi.fn()
+      savePassage: vi.fn().mockResolvedValue(savedPassage),
+      movePassageToDraft: vi.fn()
         .mockResolvedValueOnce({ status: 'imported', draft: first, primary: false, sourceUnknown: true })
         .mockResolvedValueOnce({ status: 'imported', draft: second, primary: false, sourceUnknown: false }),
     });
     await renderCapture(api);
-    await openPanel();
+    await commentOnSelection();
     expect(panel().getByText("Couldn't tell which app this came from.")).toBeDefined();
     await closePanel();
-    const pencil = await toolbar().findByRole('button', { name: 'Open quick capture' });
-    await waitFor(() => expect((pencil as HTMLButtonElement).disabled).toBe(false));
-    await fireEvent.click(pencil);
+    await commentOnSelection('Add to draft');
     await waitFor(() => expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(second.text));
     expect(panel().queryByText("Couldn't tell which app this came from.")).toBeNull();
   });
 
   it('clears the unknown-source hint when the draft is saved', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'A selection with no known source.', pasteHint: null };
-    const api = apiWith({
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: true }),
-    });
+    const api = apiWith(selecting(imported, { sourceUnknown: true }));
     await renderCapture(api);
-    await openPanel();
+    await commentOnSelection();
     expect(panel().getByText("Couldn't tell which app this came from.")).toBeDefined();
     await fireEvent.click(panel().getByRole('button', { name: 'Save capture' }));
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce());
@@ -357,11 +378,9 @@ describe('Capture capture surface', () => {
 
   it('does not show the unknown-source hint for a named selection source', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'A named selection.', pasteHint: null };
-    const api = apiWith({
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
-    });
+    const api = apiWith(selecting(imported));
     await renderCapture(api);
-    await openPanel();
+    await commentOnSelection();
     expect(panel().queryByText("Couldn't tell which app this came from.")).toBeNull();
   });
 
@@ -608,7 +627,7 @@ describe('Capture capture surface', () => {
     const settings = await panel().findByRole('button', { name: 'Settings' });
     await waitFor(() => expect(settings.getAttribute('aria-current')).toBe('page'));
     await waitFor(() => expect(document.activeElement).toBe(settings));
-    expect(api.captureSelectionForNote).not.toHaveBeenCalled();
+    expect(api.savePassage).not.toHaveBeenCalled();
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
     await selectView('Write');
     expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(original.text);
@@ -664,26 +683,20 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(api.getReleaseStatus).toHaveBeenCalledTimes(2));
   });
 
-  it('restores an early selection shortcut into a review draft without saving', async () => {
-    const selected = { draftId: receipt.captureId, revision: 1, text: 'Keyboard selection.\nCafé 世界', pasteHint: null };
+  it('saves what an early selection shortcut read and leaves the panel closed', async () => {
     const api = apiWith({
       consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce({ kind: 'selection', requestId: 'native-snapshot' }).mockResolvedValue(null),
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false, sourceUnknown: false }),
+      savePassage: vi.fn().mockResolvedValue(savedPassage),
     });
     await renderCapture(api);
-    await waitFor(() => expect(panelWindow().hidden).toBe(false));
-    const editor = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
-    expect(editor.value).toBe(selected.text);
-    expect(api.captureSelectionForNote).toHaveBeenCalledExactlyOnceWith(receipt.captureId, 0, 'native-snapshot');
+    expect((await toolbar().findByRole('status')).textContent).toBe('Saved');
+    expect(api.savePassage).toHaveBeenCalledExactlyOnceWith('native-snapshot');
+    expect(panelWindow().hidden).toBe(true);
+    expect(api.updateOrdinaryDraft).not.toHaveBeenCalled();
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
-    expect(api.saveTextCapture).not.toHaveBeenCalled();
-    await waitFor(() => expect(document.activeElement).toBe(editor));
-    expect(captureStatus().textContent).toContain('Review it, then save');
   });
 
-  it('opens the writing view from Settings after a selection shortcut and focuses the end for comments', async () => {
-    let open: (() => void) | undefined;
-    let pending: QuickCaptureRequest = null;
+  it('opens the writing view from Settings to comment on a passage and focuses the end for comments', async () => {
     const selected: import('./lib/types').OrdinaryDraft = {
       draftId: receipt.captureId, revision: 1, text: '“Quoted browser passage.”\n\n--- Firefox · Disposable article\nhttps://example.test/article\n\n', pasteHint: null,
       selectionSource: { action: 'save', source: {
@@ -692,18 +705,13 @@ describe('Capture capture surface', () => {
         application: 'Firefox', title: 'Disposable article', url: 'https://example.test/article', quote: { exact: 'Quoted browser passage.' },
       } },
     };
-    const api = apiWith({
-      consumeQuickCaptureRequest: vi.fn(async () => { const request = pending; pending = null; return request; }),
-      onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: selected, primary: false, sourceUnknown: false }),
-    });
+    const api = apiWith(selecting(selected));
     await renderCapture(api);
     const cog = await toolbar().findByRole('button', { name: 'Open Capture settings' });
     await waitFor(() => expect((cog as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(cog);
     await waitFor(() => expect(panel().getByRole('button', { name: 'Settings', current: 'page' })).toBeDefined());
-    pending = { kind: 'selection', requestId: 'selection-from-settings' };
-    open?.();
+    await commentOnSelection();
     const editor = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     await waitFor(() => expect(editor.value).toBe(selected.text));
     await waitFor(() => expect(document.activeElement).toBe(editor));
@@ -754,32 +762,47 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(false));
   });
 
-  it('protects current edits before importing a shortcut snapshot and ignores duplicate open events', async () => {
-    let open: (() => void) | undefined;
-    let pending: QuickCaptureRequest = null;
+  it('protects current edits before a passage joins them', async () => {
     const api = apiWith({
-      consumeQuickCaptureRequest: vi.fn(async () => pending),
-      onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
-      captureSelectionForNote: vi.fn(async (id, revision, requestId): Promise<SelectionDraftResult> => requestId
-        ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'My unfinished thought.\n\nSelected elsewhere.', pasteHint: null }, primary: false, sourceUnknown: false }
-        : { status: 'empty' }),
+      savePassage: vi.fn().mockResolvedValueOnce({ status: 'empty' }).mockResolvedValue(savedPassage),
+      movePassageToDraft: vi.fn(async (_captureId, id, revision): Promise<SelectionDraftResult> => (
+        { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'My unfinished thought.\n\nSelected elsewhere.', pasteHint: null }, primary: false, sourceUnknown: false }
+      )),
     });
     await renderCapture(api);
     await openPanel();
-    const editor = await panel().findByLabelText('What do you want to remember?');
+    const editor = await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     await fireEvent.input(editor, { target: { value: 'My unfinished thought.' } });
-    pending = { kind: 'selection', requestId: 'immutable-snapshot' };
-    open?.(); open?.();
-    await waitFor(() => expect((editor as HTMLTextAreaElement).value).toBe('My unfinished thought.\n\nSelected elsewhere.'));
-    expect(api.captureSelectionForNote).toHaveBeenCalledTimes(2); // one pencil read, one cached snapshot
-    expect(api.captureSelectionForNote).toHaveBeenLastCalledWith(receipt.captureId, 1, 'immutable-snapshot');
+    await commentOnSelection('Add to draft');
+    await waitFor(() => expect(editor.value).toBe('My unfinished thought.\n\nSelected elsewhere.'));
+    expect(api.movePassageToDraft).toHaveBeenCalledExactlyOnceWith(savedPassage.captureId, receipt.captureId, 1);
     const protectOrder = vi.mocked(api.updateOrdinaryDraft).mock.invocationCallOrder[0];
-    const importOrder = vi.mocked(api.captureSelectionForNote).mock.invocationCallOrder[1];
-    expect(protectOrder).toBeLessThan(importOrder);
+    expect(protectOrder).toBeLessThan(vi.mocked(api.movePassageToDraft).mock.invocationCallOrder[0]);
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
 
-  it('waits for an in-flight Save before importing a shortcut into the next draft', async () => {
+  it('saves a passage once however often its shortcut is announced, and leaves the open draft alone', async () => {
+    let open: (() => void) | undefined;
+    let pending: QuickCaptureRequest = null;
+    const api = apiWith({
+      consumeQuickCaptureRequest: vi.fn(async () => { const request = pending; pending = null; return request; }),
+      onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
+      savePassage: vi.fn(async (requestId): Promise<PassageResult> => requestId ? savedPassage : { status: 'empty' }),
+    });
+    await renderCapture(api);
+    await openPanel();
+    const editor = await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
+    await fireEvent.input(editor, { target: { value: 'My unfinished thought.' } });
+    pending = { kind: 'selection', requestId: 'immutable-snapshot' };
+    open?.(); open?.();
+    await toolbar().findByRole('button', { name: 'Undo' });
+    expect(api.savePassage).toHaveBeenCalledTimes(2); // one pencil read, one shortcut
+    expect(api.savePassage).toHaveBeenLastCalledWith('immutable-snapshot');
+    expect(editor.value).toBe('My unfinished thought.');
+    expect(panelWindow().hidden).toBe(false);
+  });
+
+  it('waits for an in-flight Save before saving what a shortcut read', async () => {
     let open: (() => void) | undefined;
     let pending: QuickCaptureRequest = null;
     const next = { draftId: '01993a2c-0d40-7000-9000-000000000099', revision: 0, text: '', pasteHint: null };
@@ -788,9 +811,7 @@ describe('Capture capture surface', () => {
       consumeQuickCaptureRequest: vi.fn(async () => { const result = pending; pending = null; return result; }),
       onOpenQuickCapture: vi.fn(async (handler) => { open = handler; return () => undefined; }),
       commitOrdinaryDraft: vi.fn(() => commit.promise),
-      captureSelectionForNote: vi.fn(async (id, revision, requestId): Promise<SelectionDraftResult> => requestId
-        ? { status: 'imported', draft: { draftId: id, revision: revision + 1, text: 'Selection for the next Note.', pasteHint: null }, primary: false, sourceUnknown: false }
-        : { status: 'empty' }),
+      savePassage: vi.fn(async (requestId): Promise<PassageResult> => requestId ? savedPassage : { status: 'empty' }),
     });
     await renderCapture(api);
     await openPanel();
@@ -800,10 +821,9 @@ describe('Capture capture surface', () => {
     pending = { kind: 'selection', requestId: 'next-selection' };
     open?.();
     await waitFor(() => expect(api.consumeQuickCaptureRequest).toHaveBeenCalledTimes(2));
-    expect(api.captureSelectionForNote).toHaveBeenCalledTimes(1);
+    expect(api.savePassage).toHaveBeenCalledTimes(1);
     commit.resolve({ receipt, draft: next });
-    await waitFor(() => expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Selection for the next Note.'));
-    expect(api.captureSelectionForNote).toHaveBeenLastCalledWith(next.draftId, 0, 'next-selection');
+    await waitFor(() => expect(api.savePassage).toHaveBeenLastCalledWith('next-selection'));
     expect(api.commitOrdinaryDraft).toHaveBeenCalledOnce();
     expect(api.updateOrdinaryDraft).toHaveBeenCalledTimes(1);
   });
@@ -812,7 +832,7 @@ describe('Capture capture surface', () => {
     const api = apiWith({
       consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce({ kind: 'selection', requestId: 'secure' }).mockResolvedValue(null),
       loadOrdinaryDraft: vi.fn().mockResolvedValue({ draftId: receipt.captureId, revision: 2, text: 'Keep this draft.', pasteHint: null }),
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'secure' }),
+      savePassage: vi.fn().mockResolvedValue({ status: 'secure' }),
     });
     await renderCapture(api);
     await waitFor(() => expect(panelWindow().hidden).toBe(false));
@@ -821,18 +841,18 @@ describe('Capture capture surface', () => {
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
 
-  it('stages selected text before opening the editor and waits for explicit Save', async () => {
+  it('moves a passage into the draft before opening the editor and waits for explicit Save', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'A selected passage.\nCafé 世界', pasteHint: null };
     const api = apiWith({
-      captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }),
+      ...selecting(imported),
       commitOrdinaryDraft: vi.fn().mockResolvedValue({ receipt, draft: { ...imported, revision: 0, text: '' } }),
     });
     await renderCapture(api);
-    await openPanel();
+    await commentOnSelection();
     const editor = await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement;
     expect(editor.value).toBe(imported.text);
-    expect(api.captureSelectionForNote).toHaveBeenCalledWith(receipt.captureId, 0);
-    const readOrder = vi.mocked(api.captureSelectionForNote).mock.invocationCallOrder[0];
+    expect(api.movePassageToDraft).toHaveBeenCalledWith(savedPassage.captureId, receipt.captureId, 0);
+    const readOrder = vi.mocked(api.movePassageToDraft).mock.invocationCallOrder[0];
     const expandOrder = vi.mocked(api.setPanelOpen).mock.invocationCallOrder[0];
     expect(readOrder).toBeLessThan(expandOrder);
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
@@ -842,14 +862,162 @@ describe('Capture capture surface', () => {
     await waitFor(() => expect(api.commitOrdinaryDraft).toHaveBeenCalledWith(receipt.captureId, 1));
   });
 
+  describe('a passage saved from a selection', () => {
+    const passage = () => toolbar().queryByRole('status');
+
+    it('is saved with the panel closed, and delivered when its time on the toolbar is over', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      try {
+        const api = apiWith({ savePassage: vi.fn().mockResolvedValue(savedPassage) });
+        await renderCapture(api);
+        await clickToolbar('Open quick capture');
+        expect((await toolbar().findByRole('status')).textContent).toBe('Saved');
+        expect(panelWindow().hidden).toBe(true);
+        expect(toolbar().queryByRole('button', { name: 'Add a task' })).toBeNull();
+        await vi.advanceTimersByTimeAsync(5_000);
+        // Someone is about to choose, so the time starts again.
+        await fireEvent.pointerMove(passage()!);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(api.releasePassage).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(2_500);
+        expect(api.releasePassage).toHaveBeenCalledExactlyOnceWith(savedPassage.captureId);
+        await waitFor(() => expect(passage()).toBeNull());
+        expect(toolbar().getByRole('button', { name: 'Add a task' })).toBeDefined();
+        expect(api.undoPassage).not.toHaveBeenCalled();
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('leaves the pencil in its place for the next one', async () => {
+      const next = { ...savedPassage, captureId: '01993a2c-0d40-7000-9000-000000000599' };
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValueOnce(savedPassage).mockResolvedValueOnce(next) });
+      await renderCapture(api);
+      await clickToolbar('Open quick capture');
+      await toolbar().findByRole('button', { name: 'Undo' });
+      await clickToolbar('Open quick capture');
+      await waitFor(() => expect(api.savePassage).toHaveBeenCalledTimes(2));
+      await clickToolbar('Undo');
+      await waitFor(() => expect(api.undoPassage).toHaveBeenCalledExactlyOnceWith(next.captureId));
+      expect(panelWindow().hidden).toBe(true);
+    });
+
+    it('can be taken back', async () => {
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValue(savedPassage) });
+      await renderCapture(api);
+      await clickToolbar('Open quick capture');
+      await clickToolbar('Undo');
+      await waitFor(() => expect(api.undoPassage).toHaveBeenCalledExactlyOnceWith(savedPassage.captureId));
+      await waitFor(() => expect(passage()).toBeNull());
+      expect(api.releasePassage).not.toHaveBeenCalled();
+      expect(panelWindow().hidden).toBe(true);
+    });
+
+    it('says so when it can no longer be taken back', async () => {
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValue(savedPassage), undoPassage: vi.fn().mockRejectedValue(new Error('On its way')) });
+      await renderCapture(api);
+      await clickToolbar('Open quick capture');
+      await clickToolbar('Undo');
+      expect(await toolbar().findByRole('button', { name: /The passage is still saved/ })).toBeDefined();
+    });
+
+    it('stays a note of its own when the draft has no room for it', async () => {
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValue(savedPassage), movePassageToDraft: vi.fn().mockResolvedValue({ status: 'oversize' }) });
+      await renderCapture(api);
+      await commentOnSelection();
+      await waitFor(() => expect(captureStatus().textContent).toContain('The passage stays saved as a note.'));
+      expect(api.releasePassage).toHaveBeenCalledExactlyOnceWith(savedPassage.captureId);
+    });
+
+    it('says when it was saved without a source', async () => {
+      await renderCapture(apiWith({ savePassage: vi.fn().mockResolvedValue({ ...savedPassage, sourceUnknown: true }) }));
+      await clickToolbar('Open quick capture');
+      expect((await toolbar().findByRole('status')).textContent).toBe('No source');
+    });
+
+    it.each([
+      [false, 'already saved as a note of its own'],
+      [true, 'You took the selected passage back'],
+    ])('opens an empty note when the pencil meets it again (undone: %s)', async (undone, message) => {
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValue({ status: 'repeated', undone }) });
+      await renderCapture(api);
+      await openPanel();
+      expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('');
+      expect(captureStatus().textContent).toContain(message);
+      expect(passage()).toBeNull();
+    });
+
+    it('leaves no old remark about it in the panel, and keeps other messages', async () => {
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValueOnce({ status: 'repeated', undone: false }).mockResolvedValue({ status: 'empty' }) });
+      await renderCapture(api);
+      await clickToolbar('Open quick capture');
+      await waitFor(() => expect(captureStatus().textContent).toContain('already saved'));
+      const text = panel().getByLabelText('What do you want to remember?');
+      await fireEvent.keyDown(text, { key: 'Escape' });
+      await panelClosed();
+      await openPanel();
+      expect(captureStatus().textContent).toBe('');
+      await fireEvent.input(text, { target: { value: 'A thought' } });
+      await fireEvent.keyDown(text, { key: 'Enter' });
+      await panelClosed();
+      await openPanel();
+      expect(captureStatus().textContent).toContain('Saved');
+    });
+
+    it('is not saved again by the shortcut', async () => {
+      const api = apiWith({
+        consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce({ kind: 'selection', requestId: 'again' }).mockResolvedValue(null),
+        savePassage: vi.fn().mockResolvedValue({ status: 'repeated', undone: false }),
+      });
+      await renderCapture(api);
+      expect((await toolbar().findByRole('status')).textContent).toBe('Already saved');
+      expect(toolbar().queryByRole('button', { name: 'Undo' })).toBeNull();
+      expect(panelWindow().hidden).toBe(true);
+    });
+
+    it('turns an empty task draft into a note when there is nothing to save', async () => {
+      const api = apiWith();
+      await renderCapture(api);
+      await clickToolbar('Add a task');
+      await panel().findByLabelText('Task details');
+      await clickToolbar('Open quick capture');
+      expect(await panel().findByLabelText('What do you want to remember?')).toBeDefined();
+    });
+  });
+
   it('keeps an existing draft when a selection cannot be read', async () => {
     const original = { draftId: receipt.captureId, revision: 3, text: 'Already composing this thought.', pasteHint: null };
-    const api = apiWith({ loadOrdinaryDraft: vi.fn().mockResolvedValue(original), captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'secure' }) });
+    const api = apiWith({ loadOrdinaryDraft: vi.fn().mockResolvedValue(original), savePassage: vi.fn().mockResolvedValue({ status: 'secure' }) });
     await renderCapture(api);
     await openPanel();
     expect((await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(original.text);
     expect(captureStatus().textContent).toContain('protected password');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
+  });
+
+  it('groups recent captures by their page and shows how they begin, reading each once', async () => {
+    const [first, second, third, own] = ['1', '2', '3', '4'].map((id, index) => ({ ...receipt, captureId: `01993a2c-0d40-7000-9000-00000000050${id}`, createdAtMs: 1_800_000_000_000 - index * 60_000 }));
+    const page = { key: 'https://example.test/article', title: 'An article' };
+    const api = apiWith({
+      listCaptureReceipts: vi.fn().mockResolvedValue([first, own, second, third]),
+      listCaptureSummaries: vi.fn().mockResolvedValue([
+        { captureId: first.captureId, beginning: '“Newest passage”', source: page },
+        { captureId: own.captureId, beginning: 'My own thought', source: null },
+        { captureId: second.captureId, beginning: '“Older passage”', source: page },
+      ]),
+    });
+    await renderCapture(api);
+    await openPanel();
+    expect(api.listCaptureSummaries).not.toHaveBeenCalled();
+    await selectView('Recent');
+    const article = within(await panel().findByRole('list', { name: 'An article' }));
+    expect(article.getAllByRole('button').map((button) => button.querySelector('.receipt-beginning')?.textContent)).toEqual(['“Newest passage”', '“Older passage”']);
+    expect(panel().getAllByRole('heading', { name: 'An article' })).toHaveLength(1);
+    expect(panel().getByRole('button', { name: /My own thought/ })).toBeDefined();
+    // One that cannot be read keeps its place and is not asked for again.
+    expect(panel().getByRole('button', { name: /Picture or voice note/ })).toBeDefined();
+    await selectView('Write');
+    await selectView('Recent');
+    await panel().findByRole('list', { name: 'An article' });
+    expect(api.listCaptureSummaries).toHaveBeenCalledTimes(2);
   });
 
   it('shows an added passage from its first line and keeps the cursor at the end', async () => {
@@ -859,10 +1027,10 @@ describe('Capture capture surface', () => {
     });
     try {
       const imported = { draftId: receipt.captureId, revision: 2, text: 'My own line\n\n“Passage”\n\n--- Firefox\n\n', pasteHint: null };
-      const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: false, sourceUnknown: false }) });
+      const api = apiWith(selecting(imported));
       vi.mocked(api.loadOrdinaryDraft).mockResolvedValue({ ...imported, revision: 1, text: 'My own line' });
       await renderCapture(api);
-      await openPanel();
+      await commentOnSelection('Add to draft');
       const input = panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement;
       await waitFor(() => expect(input.value).toBe(imported.text));
       await waitFor(() => expect(input.scrollTop).toBe(40));
@@ -873,24 +1041,24 @@ describe('Capture capture surface', () => {
 
   it('reviews a primary selection without asserting an application source', async () => {
     const imported = { draftId: receipt.captureId, revision: 1, text: 'Linux primary selection text.', pasteHint: null };
-    const api = apiWith({ captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'imported', draft: imported, primary: true, sourceUnknown: false }) });
+    const api = apiWith(selecting(imported, { primary: true }));
     await renderCapture(api);
-    await openPanel();
+    await commentOnSelection();
     expect((await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(imported.text);
     expect(captureStatus().textContent).toContain('Selected text added to your draft');
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
   });
 
-  it('does not start a second selection import while the first is pending', async () => {
-    const pending = deferred<import('./lib/types').SelectionDraftResult>();
-    const api = apiWith({ captureSelectionForNote: vi.fn(() => pending.promise) });
+  it('does not start a second selection while the first is being read', async () => {
+    const pending = deferred<PassageResult>();
+    const api = apiWith({ savePassage: vi.fn(() => pending.promise) });
     await renderCapture(api);
     const open = await toolbar().findByRole('button', { name: 'Open quick capture' });
     await waitFor(() => expect((open as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(open);
-    await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.savePassage).toHaveBeenCalledTimes(1));
     await fireEvent.click(open);
-    expect(api.captureSelectionForNote).toHaveBeenCalledTimes(1);
+    expect(api.savePassage).toHaveBeenCalledTimes(1);
     pending.resolve({ status: 'empty' });
     await panel().findByLabelText('What do you want to remember?');
   });
@@ -900,13 +1068,17 @@ describe('Capture capture surface', () => {
     const staged = { ...oldDraft, revision: 1, text: 'A selection already protected by the native command.' };
     const api = apiWith({
       loadOrdinaryDraft: vi.fn().mockResolvedValueOnce(oldDraft).mockResolvedValue(staged),
-      captureSelectionForNote: vi.fn().mockRejectedValue(new Error('Lost response')),
+      savePassage: vi.fn().mockResolvedValue(savedPassage),
+      movePassageToDraft: vi.fn().mockRejectedValue(new Error('Lost response')),
+      releasePassage: vi.fn().mockRejectedValue(new Error('It has moved')),
     });
     await renderCapture(api);
-    await openPanel();
+    await commentOnSelection();
     expect((await panel().findByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe(staged.text);
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
-    expect(api.captureSelectionForNote).toHaveBeenCalledOnce();
+    expect(api.movePassageToDraft).toHaveBeenCalledOnce();
+    await waitFor(() => expect(api.releasePassage).toHaveBeenCalledExactlyOnceWith(savedPassage.captureId));
+    expect(captureStatus().textContent).not.toContain('stays saved as a note');
   });
 
   it('loads and saves non-secret presentation settings through the typed native API', async () => {
@@ -1301,7 +1473,8 @@ describe('Capture capture surface', () => {
       expect(await panel().findByText(/Your draft is a task now/)).toBeDefined();
       expect((panel().getByLabelText('Task details') as HTMLTextAreaElement).value).toBe('Half a thought');
       await clickToolbar('Open quick capture');
-      await waitFor(() => expect(api.captureSelectionForNote).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(api.savePassage).toHaveBeenCalledTimes(2));
+      expect(api.captureSelectionForNote).toHaveBeenCalledOnce();
       expect(kind('Task').getAttribute('aria-pressed')).toBe('true');
       await fireEvent.click(kind('Note'));
       expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('Half a thought');
@@ -2415,7 +2588,7 @@ describe('Capture toolbar', () => {
     const state = (ready: boolean): ToolbarState => ({
       ready, busy: false, selecting: false, screenshotBusy: false, screenshotFailed: false, audioBusy: false,
       audioState: 'idle', audioElapsed: '', audioLabel: 'Start voice note', hideLabel: 'Hide Capture',
-      canHide: true, canOpenSettings: ready, problem: null,
+      canHide: true, canOpenSettings: ready, problem: null, passage: null,
     });
     const { toolbar: commands } = joinWindows(apiWith(), {
       onToolbarState: async (handler) => { show = handler; return () => undefined; },

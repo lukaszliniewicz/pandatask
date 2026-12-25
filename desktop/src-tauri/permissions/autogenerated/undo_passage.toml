@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-undo-passage"
+description = "Enables the undo_passage command without any pre-configured scope."
+commands.allow = ["undo_passage"]
+
+[[permission]]
+identifier = "deny-undo-passage"
+description = "Denies the undo_passage command without any pre-configured scope."
+commands.deny = ["undo_passage"]

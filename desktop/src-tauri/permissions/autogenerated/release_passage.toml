@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-release-passage"
+description = "Enables the release_passage command without any pre-configured scope."
+commands.allow = ["release_passage"]
+
+[[permission]]
+identifier = "deny-release-passage"
+description = "Denies the release_passage command without any pre-configured scope."
+commands.deny = ["release_passage"]

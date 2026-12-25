@@ -3,8 +3,13 @@
 
 use crate::capture::{SourceObservationCapture, SourceObservationMethod};
 
+/// Dragging over a line easily takes in the space after it.
+pub(crate) fn quoted(text: &str) -> String {
+    format!("“{}”", text.trim())
+}
+
 pub(crate) fn format_selection(text: &str, source: Option<&SourceObservationCapture>) -> String {
-    let mut result = format!("“{text}”");
+    let mut result = quoted(text);
     if let Some(capture) = source {
         let source = &capture.source;
         let unverified = source.method == SourceObservationMethod::DesktopPrimarySelection;

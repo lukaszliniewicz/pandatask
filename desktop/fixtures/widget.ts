@@ -3,13 +3,14 @@ import App from '../src/App.svelte';
 import Toolbar from '../src/Toolbar.svelte';
 import '../src/app.css';
 import { joinWindows } from './join-windows';
-import type { AudioRecordingStatus, CaptureApi, CaptureReceipt, CaptureDestination, ConnectionProfile, DeliveryStatus, OrdinaryDraft, CapturePreferences, PendingAnnotationIntent } from '../src/lib/types';
+import type { AudioRecordingStatus, CaptureApi, CaptureReceipt, CaptureDestination, CaptureSummary, ConnectionProfile, DeliveryStatus, OrdinaryDraft, CapturePreferences, PendingAnnotationIntent } from '../src/lib/types';
 
 let mode = 'normal';
 let quickCaptureListener: (() => void) | null = null;
 let nativeFocusListener: ((focused: boolean) => void) | null = null;
 let plainOpenPending = false;
 let pendingShortcut: string | null = null;
+let passage: { captureId: string; undone: boolean } | null = null;
 const selectionExample = new URLSearchParams(location.search).get('selection') ?? 'empty';
 const normalSize = new URLSearchParams(location.search).get('size') === 'minimum' ? [352, 252] : [440, 480];
 let expandedSize = normalSize;
@@ -42,6 +43,22 @@ let preferences: CapturePreferences = { version: 1, alwaysOnTop: true, startHidd
 // representation just as native IPC does, rather than cloning a browser Proxy.
 const draftSnapshot = (): OrdinaryDraft => JSON.parse(JSON.stringify(draft)) as OrdinaryDraft;
 const receipts: CaptureReceipt[] = [];
+const examples = new Map<string, CaptureSummary>();
+// Three passages from one article and a thought of one's own, on request.
+if (new URLSearchParams(location.search).has('recent')) {
+  const article = { key: 'https://journal.example.org/articles/whose-memory', title: 'Whose memory is it? Groups, dreams and the social unconscious' };
+  [
+    ['“The dream belongs to the matrix before it belongs to the dreamer, and is told there for the first time.”', article],
+    ['Ring the printer about the folded programme before Thursday.', null],
+    ['“A group remembers what none of its members can say alone.”', article],
+    [null, null],
+    ['“She arrived late, and nobody mentioned it.” This is the move I missed in the seminar.', article],
+  ].forEach(([beginning, source], index) => {
+    const captureId = crypto.randomUUID();
+    receipts.push({ captureId, createdAtMs: Date.now() - index * 7 * 3_600_000, deliveryState: 'pending', idempotencyKey: `example:${index}` });
+    examples.set(captureId, { captureId, beginning, source } as CaptureSummary);
+  });
+}
 const texts = new Map<string, string>();
 const profiles: ConnectionProfile[] = [];
 const destinations = new Map<string, CaptureDestination>();
@@ -133,18 +150,29 @@ const api: CaptureApi = {
     draft = { draftId: crypto.randomUUID(), revision: 0, text: '', pasteHint: null };
     return draftSnapshot();
   },
-  captureSelectionForNote: async (id, revision, requestId) => {
+  savePassage: async (requestId) => {
     if (requestId && requestId !== pendingShortcut) throw new Error('Unknown snapshot');
+    pendingShortcut = null;
     if (mode === 'storage-error') throw new Error('Disposable storage fault');
-    if (selectionExample === 'empty') { pendingShortcut = null; return { status: 'empty' }; }
-    if (selectionExample === 'secure') { pendingShortcut = null; return { status: 'secure' }; }
-    if (selectionExample === 'unavailable') { pendingShortcut = null; return { status: 'unavailable' }; }
+    if (selectionExample === 'empty' || selectionExample === 'secure' || selectionExample === 'unavailable') return { status: selectionExample };
+    if (passage) return { status: 'repeated', undone: passage.undone };
+    passage = { captureId: crypto.randomUUID(), undone: false };
+    report('Passage saved as a note of its own (simulated).');
+    return { status: 'saved', captureId: passage.captureId, sourceUnknown: selectionExample === 'unknown' };
+  },
+  releasePassage: async () => report('Passage released for delivery (simulated).'),
+  undoPassage: async () => { if (passage) passage.undone = true; report('Passage taken back (simulated).'); },
+  movePassageToDraft: (_captureId, id, revision) => api.captureSelectionForNote(id, revision),
+  captureSelectionForNote: async (id, revision) => {
+    if (mode === 'storage-error') throw new Error('Disposable storage fault');
+    if (selectionExample === 'empty') return { status: 'empty' };
+    if (selectionExample === 'secure') return { status: 'secure' };
+    if (selectionExample === 'unavailable') return { status: 'unavailable' };
     if (id !== draft.draftId || revision !== draft.revision) throw new Error('Revision conflict');
     const text = 'Make the next step small enough to start.\nSelected in a synthetic reader.';
-    if (draft.text === text || draft.text.endsWith(`\n\n${text}`)) { pendingShortcut = null; return { status: 'imported', draft: draftSnapshot(), primary: selectionExample === 'primary', sourceUnknown: selectionExample === 'unknown' }; }
+    if (draft.text === text || draft.text.endsWith(`\n\n${text}`)) return { status: 'imported', draft: draftSnapshot(), primary: selectionExample === 'primary', sourceUnknown: selectionExample === 'unknown' };
     const source = { action: 'save' as const, source: { method: 'desktop_accessibility_selection' as const, observedAtMs: Date.now(), availability: 'available' as const, confidence: 'exact' as const, producer: { kind: 'desktop' as const, identity: 'pandatask-capture' as const, version: '0.1.6' }, application: 'Firefox', title: 'Reading notes' } };
     draft = { ...draft, text: draft.text ? `${draft.text}\n\n${text}` : text, revision: revision + 1, pasteHint: null, selectionSource: !draft.text && !['primary', 'unknown'].includes(selectionExample) ? source : null };
-    pendingShortcut = null;
     report('Selected text staged in review draft (simulated); no Note saved.');
     return { status: 'imported', draft: draftSnapshot(), primary: selectionExample === 'primary', sourceUnknown: selectionExample === 'unknown' };
   },
@@ -189,6 +217,7 @@ const api: CaptureApi = {
     return { receipt, draft: draftSnapshot() };
   },
   listCaptureReceipts: async () => [...receipts],
+  listCaptureSummaries: async (ids) => ids.map((captureId) => examples.get(captureId) ?? { captureId, beginning: texts.get(captureId)?.slice(0, 100) || null, source: null }),
   listPendingAppendIntents: async () => [],
   listPendingAnnotationIntents: async () => annotation ? [annotation] : [],
   getDeliveryStatus: async () => deliveryStatus(),

@@ -19,11 +19,11 @@ use crate::{
     pandatask_delivery::CaptureDeliveryController,
     preferences::{self, Preferences, PreferencesStore, PreferencesUpdate},
     screenshot_capture::{self, ScreenshotCaptureResult},
-    spool::{AnnotationIntentMode, PendingAnnotationIntent, Spool},
+    spool::{AnnotationIntentMode, CaptureSummary, PendingAnnotationIntent, Spool},
 };
 
 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
-use crate::note_selection::NoteSelection;
+use crate::note_selection::{NoteSelection, ReadThrough};
 
 pub struct AppState {
     pub spool: Arc<Mutex<Spool<DesktopKeyProvider>>>,
@@ -37,6 +37,8 @@ pub struct AppState {
     pub selection_capture_pending: AtomicBool,
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     pub selection_review: Mutex<Option<PendingSelectionReview>>,
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    pub last_passage: Mutex<Option<LastPassage>>,
     pub audio: AudioRecorder,
     pub preferences: Mutex<PreferencesStore>,
     #[cfg(feature = "desktop")]
@@ -298,15 +300,35 @@ pub fn forget_selection_source<R: Runtime>(app: AppHandle<R>) {
     let _ = app;
 }
 
-/// Toolbar reads and shortcut snapshots share one encrypted draft staging path.
-/// A shortcut request ID consumes only its already-read native snapshot; it must
-/// never re-read the focused editor or save a deliverable capture.
+/// The snapshot a shortcut has already taken, or what is selected now. While a
+/// snapshot waits for the panel, nothing else is read.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+async fn requested_selection<R: Runtime>(
+    app: &AppHandle<R>,
+    request_id: Option<&str>,
+    through: ReadThrough,
+) -> Result<NoteSelection> {
+    let review = &app.state::<AppState>().selection_review;
+    if let Some(id) = request_id {
+        return pending_selection(review, id);
+    }
+    if review
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?
+        .is_some()
+    {
+        return Ok(NoteSelection::Unavailable);
+    }
+    crate::note_selection::read_for_note(app, &mut None, through).await
+}
+
+/// Put what is selected now into the encrypted draft. Nothing is delivered
+/// before the draft is saved.
 #[tauri::command]
 pub async fn capture_selection_for_note<R: Runtime>(
     app: AppHandle<R>,
     draft_id: String,
     expected_revision: u64,
-    request_id: Option<String>,
 ) -> std::result::Result<SelectionDraftResult, String> {
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     {
@@ -317,23 +339,11 @@ pub async fn capture_selection_for_note<R: Runtime>(
             return Ok(SelectionDraftResult::Unavailable);
         }
         let _reset = SelectionCapturePendingReset(&state.selection_capture_pending);
-        let selection = if let Some(id) = request_id.as_deref() {
-            pending_selection(&state.selection_review, id).map_err(command_error)?
-        } else {
-            if state
-                .selection_review
-                .lock()
-                .map_err(|_| command_error(CaptureError::StorageUnavailable))?
-                .is_some()
-            {
-                return Ok(SelectionDraftResult::Unavailable);
-            }
-            crate::note_selection::read_for_note(&app, &mut None)
-                .await
-                .map_err(command_error)?
-        };
+        let selection = requested_selection(&app, None, ReadThrough::Panel)
+            .await
+            .map_err(command_error)?;
         let target = app.clone();
-        let result = tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::spawn_blocking(move || {
             stage_note_selection(selection, |text, source| {
                 target
                     .state::<AppState>()
@@ -345,15 +355,11 @@ pub async fn capture_selection_for_note<R: Runtime>(
         })
         .await
         .map_err(|_| command_error(CaptureError::StorageUnavailable))?
-        .map_err(command_error)?;
-        if let Some(id) = request_id {
-            finish_selection_review(&state.selection_review, &id).map_err(command_error)?;
-        }
-        Ok(result)
+        .map_err(command_error)
     }
     #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
     {
-        let _ = (app, draft_id, expected_revision, request_id);
+        let _ = (app, draft_id, expected_revision);
         Ok(SelectionDraftResult::Unavailable)
     }
 }
@@ -402,6 +408,377 @@ fn stage_note_selection(
         NoteSelection::Changed => SelectionDraftResult::Changed,
         NoteSelection::Oversize => SelectionDraftResult::Oversize,
     })
+}
+
+/// The passage last saved from a selection, for Undo, for Comment and to tell
+/// a second press on it from a new passage.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+pub struct LastPassage {
+    capture_id: String,
+    fingerprint: PassageFingerprint,
+    undone: bool,
+    /// The passage itself, only until it is released.
+    held: Option<(
+        zeroize::Zeroizing<String>,
+        Option<Box<crate::capture::SourceObservationCapture>>,
+    )>,
+    /// The toolbar was hidden and came up only to show this.
+    hide_toolbar: bool,
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+impl LastPassage {
+    /// What a second press on the same passage means. The shortcut has no other
+    /// use than saving, so it may save again what was undone. The pencil is
+    /// also the way to an empty note, while the old passage is still selected.
+    fn repeated(
+        &self,
+        fingerprint: &PassageFingerprint,
+        by_shortcut: bool,
+    ) -> Option<PassageResult> {
+        (self.fingerprint.same_passage(fingerprint) && !(self.undone && by_shortcut)).then_some(
+            PassageResult::Repeated {
+                undone: self.undone,
+            },
+        )
+    }
+}
+
+/// The words of a passage and its address, without keeping either.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+#[derive(Clone, Debug)]
+struct PassageFingerprint {
+    text: [u8; 32],
+    address: Option<[u8; 32]>,
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+impl PassageFingerprint {
+    fn new(text: &str, source: Option<&crate::capture::SourceObservationCapture>) -> Self {
+        use sha2::Digest;
+        let address = source.and_then(|capture| {
+            let source = &capture.source;
+            source.url.as_deref().or(source.file_locator.as_deref())
+        });
+        Self {
+            text: sha2::Sha256::digest(text).into(),
+            address: address.map(|address| sha2::Sha256::digest(address).into()),
+        }
+    }
+
+    /// A busy computer can find the source of a passage one time and miss it
+    /// the next, so only two different addresses tell equal words apart.
+    fn same_passage(&self, other: &Self) -> bool {
+        self.text == other.text
+            && (self.address == other.address || self.address.is_none() || other.address.is_none())
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum PassageResult {
+    Saved {
+        capture_id: String,
+        source_unknown: bool,
+    },
+    Repeated {
+        undone: bool,
+    },
+    Empty,
+    Unavailable,
+    Oversize,
+    Secure,
+    Changed,
+}
+
+/// Save the selection as a note of its own, without opening the panel.
+#[tauri::command]
+pub async fn save_passage<R: Runtime>(
+    app: AppHandle<R>,
+    request_id: Option<String>,
+) -> std::result::Result<PassageResult, String> {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    {
+        let state = app.state::<AppState>();
+        if SCREENSHOT_PENDING.load(Ordering::Acquire)
+            || state.selection_capture_pending.swap(true, Ordering::AcqRel)
+        {
+            return Ok(PassageResult::Unavailable);
+        }
+        let _reset = SelectionCapturePendingReset(&state.selection_capture_pending);
+        let selection = requested_selection(&app, request_id.as_deref(), ReadThrough::Toolbar)
+            .await
+            .map_err(command_error)?;
+        let target = app.clone();
+        let by_shortcut = request_id.is_some();
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            save_selected_passage(&target.state::<AppState>(), selection, by_shortcut)
+        })
+        .await
+        .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+        .map_err(command_error)?;
+        // The pencil opens an empty note for a passage it has saved before.
+        let nothing_opens = match result {
+            PassageResult::Saved { .. } => true,
+            PassageResult::Repeated { .. } => by_shortcut,
+            _ => false,
+        };
+        let came_to_read = TOOLBAR_CAME_TO_READ.swap(false, Ordering::AcqRel);
+        if let Some(id) = request_id {
+            finish_selection_review(&state.selection_review, &id).map_err(command_error)?;
+        }
+        if nothing_opens {
+            // Nothing will use up the shortcut's token.
+            if let Ok(mut token) = state.pending_activation_token.lock() {
+                token.take();
+            }
+            show_toolbar_for_passage(&app, came_to_read).map_err(command_error)?;
+            crate::note_selection::go_on_reading(&app);
+        } else {
+            hide_toolbar_again(&app, came_to_read)
+                .await
+                .map_err(command_error)?;
+        }
+        Ok(result)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    {
+        let _ = (app, request_id);
+        Ok(PassageResult::Unavailable)
+    }
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+fn save_selected_passage(
+    state: &AppState,
+    selection: NoteSelection,
+    by_shortcut: bool,
+) -> Result<PassageResult> {
+    let (text, source) = match selection {
+        NoteSelection::Text { text, source, .. } => (text, source),
+        NoteSelection::Empty => return Ok(PassageResult::Empty),
+        NoteSelection::Unavailable => return Ok(PassageResult::Unavailable),
+        NoteSelection::Oversize => return Ok(PassageResult::Oversize),
+        NoteSelection::Secure => return Ok(PassageResult::Secure),
+        NoteSelection::Changed => return Ok(PassageResult::Changed),
+    };
+    let fingerprint = PassageFingerprint::new(&text, source.as_deref());
+    let mut last = state
+        .last_passage
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    if let Some(repeated) = last
+        .as_ref()
+        .and_then(|last| last.repeated(&fingerprint, by_shortcut))
+    {
+        return Ok(repeated);
+    }
+    let mut spool = state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    let receipt = match spool.save_passage(&text, source.as_deref().cloned()) {
+        Err(CaptureError::CaptureTooLarge) => return Ok(PassageResult::Oversize),
+        saved => saved?,
+    };
+    // Only one passage at a time can be undone. The one before may go now; if
+    // that fails, it still goes when its hold runs out.
+    let mut hide_toolbar = false;
+    if let Some(before) = last.take()
+        && before.held.is_some()
+    {
+        hide_toolbar = before.hide_toolbar;
+        let _ = spool.release_passage(&before.capture_id);
+    }
+    let source_unknown = source
+        .as_deref()
+        .is_none_or(|source| !source.has_known_source());
+    *last = Some(LastPassage {
+        capture_id: receipt.capture_id.clone(),
+        fingerprint,
+        undone: false,
+        held: Some((text, source)),
+        hide_toolbar,
+    });
+    Ok(PassageResult::Saved {
+        capture_id: receipt.capture_id,
+        source_unknown,
+    })
+}
+
+/// The toolbar is where a passage saved by the shortcut can be undone. If it
+/// was hidden, it leaves again when that is over.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+fn show_toolbar_for_passage<R: Runtime>(app: &AppHandle<R>, came_to_read: bool) -> Result<()> {
+    let visible = capture_windows::toolbar(app)?.is_visible().unwrap_or(true);
+    if visible && !came_to_read {
+        return Ok(());
+    }
+    if let Ok(mut last) = app.state::<AppState>().last_passage.lock()
+        && let Some(last) = last.as_mut()
+    {
+        last.hide_toolbar = true;
+    }
+    if visible {
+        return Ok(());
+    }
+    show_window(app)
+}
+
+/// Run `work` on the passage that is still held, and let go of it if that
+/// succeeds. Returns whether the toolbar has to be hidden again.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+fn finish_passage<T>(
+    state: &AppState,
+    capture_id: &str,
+    work: impl FnOnce(
+        &mut Spool<DesktopKeyProvider>,
+        &mut LastPassage,
+        &str,
+        Option<crate::capture::SourceObservationCapture>,
+    ) -> Result<T>,
+) -> Result<(T, bool)> {
+    let mut last = state
+        .last_passage
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)?;
+    let last = last
+        .as_mut()
+        .filter(|last| last.capture_id == capture_id)
+        .ok_or(CaptureError::CaptureNotFound)?;
+    let (text, source) = last.held.take().ok_or(CaptureError::CaptureNotFound)?;
+    let done = state
+        .spool
+        .lock()
+        .map_err(|_| CaptureError::StorageUnavailable)
+        .and_then(|mut spool| work(&mut spool, last, &text, source.as_deref().cloned()));
+    match done {
+        Ok(done) => Ok((done, std::mem::take(&mut last.hide_toolbar))),
+        Err(error) => {
+            last.held = Some((text, source));
+            Err(error)
+        }
+    }
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+async fn hide_toolbar_again<R: Runtime>(app: &AppHandle<R>, hide: bool) -> Result<()> {
+    if !hide {
+        return Ok(());
+    }
+    note_toolbar_place(app).await;
+    capture_windows::toolbar(app)?
+        .hide()
+        .map_err(|_| CaptureError::StorageUnavailable)
+}
+
+/// Undo is over: the passage may be delivered.
+#[tauri::command]
+pub async fn release_passage<R: Runtime>(
+    app: AppHandle<R>,
+    capture_id: String,
+) -> std::result::Result<(), String> {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    {
+        let state = app.state::<AppState>();
+        let ((), hide) = finish_passage(&state, &capture_id, |spool, _, _, _| {
+            spool.release_passage(&capture_id)
+        })
+        .map_err(command_error)?;
+        state.delivery.wake();
+        hide_toolbar_again(&app, hide).await.map_err(command_error)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    {
+        let _ = (app, capture_id);
+        Err(command_error(CaptureError::CaptureNotFound))
+    }
+}
+
+/// Delete the passage that was just saved.
+#[tauri::command]
+pub async fn undo_passage<R: Runtime>(
+    app: AppHandle<R>,
+    capture_id: String,
+) -> std::result::Result<(), String> {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    {
+        let ((), hide) = finish_passage(
+            &app.state::<AppState>(),
+            &capture_id,
+            |spool, last, _, _| {
+                spool.undo_passage(&capture_id)?;
+                last.undone = true;
+                Ok(())
+            },
+        )
+        .map_err(command_error)?;
+        crate::note_selection::go_on_reading(&app);
+        hide_toolbar_again(&app, hide).await.map_err(command_error)
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    {
+        let _ = (app, capture_id);
+        Err(command_error(CaptureError::CaptureNotFound))
+    }
+}
+
+/// Move the passage that was just saved into the open draft, for a comment.
+#[tauri::command]
+pub async fn move_passage_to_draft<R: Runtime>(
+    app: AppHandle<R>,
+    capture_id: String,
+    draft_id: String,
+    expected_revision: u64,
+) -> std::result::Result<SelectionDraftResult, String> {
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    {
+        let moved = finish_passage(
+            &app.state::<AppState>(),
+            &capture_id,
+            |spool, _, text, source| {
+                let source_unknown = source
+                    .as_ref()
+                    .is_none_or(|source| !source.has_known_source());
+                let primary = source.as_ref().is_none_or(|source| {
+                    source.source.method
+                        == crate::capture::SourceObservationMethod::DesktopPrimarySelection
+                });
+                let draft = spool.move_passage_to_draft(
+                    &capture_id,
+                    &draft_id,
+                    expected_revision,
+                    text,
+                    source,
+                )?;
+                Ok(SelectionDraftResult::Imported {
+                    draft: Box::new(draft),
+                    primary,
+                    source_unknown,
+                })
+            },
+        );
+        match moved {
+            Ok((result, hide)) => {
+                hide_toolbar_again(&app, hide)
+                    .await
+                    .map_err(command_error)?;
+                Ok(result)
+            }
+            // The passage stays saved; only the draft has no room for it.
+            Err(CaptureError::CaptureTooLarge) => Ok(SelectionDraftResult::Oversize),
+            Err(error) => Err(command_error(error)),
+        }
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop-selection")))]
+    {
+        let _ = (app, capture_id, draft_id, expected_revision);
+        Err(command_error(CaptureError::CaptureNotFound))
+    }
 }
 
 /// An explicit press starts default-device microphone capture. The webview
@@ -1006,6 +1383,24 @@ pub fn list_capture_receipts(
         .map_err(command_error)
 }
 
+/// Decrypts every capture asked for, so it stays off the main thread.
+#[tauri::command]
+pub async fn list_capture_summaries<R: Runtime>(
+    app: AppHandle<R>,
+    capture_ids: Vec<String>,
+) -> std::result::Result<Vec<CaptureSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AppState>()
+            .spool
+            .lock()
+            .map_err(|_| CaptureError::StorageUnavailable)?
+            .capture_summaries(&capture_ids)
+    })
+    .await
+    .map_err(|_| command_error(CaptureError::StorageUnavailable))?
+    .map_err(command_error)
+}
+
 #[tauri::command]
 pub fn list_pending_append_intents(
     state: State<'_, AppState>,
@@ -1422,9 +1817,10 @@ pub(crate) fn request_selection_review_with_token<R: Runtime>(
         if !has_pending {
             // This is the same bounded AT-SPI/PRIMARY reader used by the pencil.
             // Snapshot first: the following open event may focus Capture.
-            let selection = crate::note_selection::read_for_note(&app, &mut token)
-                .await
-                .unwrap_or(NoteSelection::Unavailable);
+            let selection =
+                crate::note_selection::read_for_note(&app, &mut token, ReadThrough::Toolbar)
+                    .await
+                    .unwrap_or(NoteSelection::Unavailable);
             let Ok(mut pending) = state.selection_review.lock() else {
                 return;
             };
@@ -1811,6 +2207,46 @@ fn focus_toolbar<R: Runtime>(app: &AppHandle<R>, menu_open: bool) -> Result<()> 
 
 /// Open the panel for a caller that already holds the shortcut's token.
 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+/// The toolbar was hidden and came up only for a selection to be read.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+static TOOLBAR_CAME_TO_READ: AtomicBool = AtomicBool::new(false);
+
+/// Give one of our windows the keyboard without opening anything. Call on GTK's
+/// main thread.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+pub(crate) fn focus_toolbar_to_read<R: Runtime>(
+    app: &AppHandle<R>,
+    token: Option<String>,
+) -> Result<tauri::WebviewWindow<R>> {
+    use gtk::prelude::GtkWindowExt;
+    TOOLBAR_CAME_TO_READ.store(false, Ordering::Release);
+    for window in [capture_windows::toolbar(app)?, capture_windows::panel(app)?] {
+        if window.gtk_window().is_ok_and(|native| native.is_active()) {
+            return Ok(window);
+        }
+    }
+    let toolbar = capture_windows::toolbar(app)?;
+    if !toolbar.is_visible().unwrap_or(true) {
+        TOOLBAR_CAME_TO_READ.store(true, Ordering::Release);
+        show_window(app)?;
+    }
+    crate::window_activation::present_for_input(&toolbar, token.as_deref())?;
+    Ok(toolbar)
+}
+
+/// The toolbar takes the keyboard only while it is needed.
+#[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+pub(crate) fn rest_toolbar<R: Runtime>(app: &AppHandle<R>) {
+    if !app
+        .state::<AppState>()
+        .toolbar_accepts_focus
+        .load(Ordering::Acquire)
+        && let Ok(toolbar) = capture_windows::toolbar(app)
+    {
+        let _ = set_accepts_focus(&toolbar, false);
+    }
+}
+
 pub(crate) fn open_panel_with_token<R: Runtime>(
     app: &AppHandle<R>,
     token: Option<String>,
@@ -2212,6 +2648,43 @@ async fn receive_recovery_selection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+    #[test]
+    fn a_second_press_on_one_passage_does_not_save_it_twice() {
+        use crate::capture::{SourceCaptureAction, SourceObservationCapture};
+        let document = |address: &str| {
+            SourceObservationCapture::desktop_accessibility_selection(
+                SourceCaptureAction::Save,
+                1,
+                Some("Firefox".into()),
+                None,
+            )
+            .with_document_context(None, Some(address.into()))
+        };
+        let article = document("file:///tmp/a.pdf");
+        let mut last = LastPassage {
+            capture_id: "capture".to_owned(),
+            fingerprint: PassageFingerprint::new("Passage", Some(&article)),
+            undone: false,
+            held: None,
+            hide_toolbar: false,
+        };
+        let same = PassageFingerprint::new("Passage", Some(&article));
+        let unsourced = PassageFingerprint::new("Passage", None);
+        let elsewhere = PassageFingerprint::new("Passage", Some(&document("file:///tmp/b.pdf")));
+        let other = PassageFingerprint::new("Another passage", Some(&article));
+        for by_shortcut in [true, false] {
+            assert!(last.repeated(&same, by_shortcut).is_some());
+            assert!(last.repeated(&unsourced, by_shortcut).is_some());
+            assert!(last.repeated(&elsewhere, by_shortcut).is_none());
+            assert!(last.repeated(&other, by_shortcut).is_none());
+        }
+        // After Undo the shortcut saves again, and the pencil opens an empty note.
+        last.undone = true;
+        assert!(last.repeated(&same, true).is_none());
+        assert!(last.repeated(&same, false).is_some());
+    }
 
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     #[test]

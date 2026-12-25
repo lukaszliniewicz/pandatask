@@ -61,6 +61,15 @@ export interface CaptureReceipt {
   idempotencyKey: string;
 }
 
+/** What a saved capture is about, for the list of recent ones. */
+export interface CaptureSummary {
+  captureId: string;
+  /** Its title or how its text begins; null for a picture without words. */
+  beginning: string | null;
+  /** Captures with the same key are from the same page or document. */
+  source: { key: string; title: string } | null;
+}
+
 export interface DecryptedCapture extends CaptureReceipt {
   text: string;
   title?: string | null;
@@ -125,6 +134,11 @@ export type QuickCaptureRequest = { kind: 'open' } | { kind: 'selection'; reques
 
 export type SelectionDraftResult =
   | { status: 'imported'; draft: OrdinaryDraft; primary: boolean; sourceUnknown: boolean }
+  | { status: 'unavailable' | 'empty' | 'oversize' | 'secure' | 'changed' };
+
+export type PassageResult =
+  | { status: 'saved'; captureId: string; sourceUnknown: boolean }
+  | { status: 'repeated'; undone: boolean }
   | { status: 'unavailable' | 'empty' | 'oversize' | 'secure' | 'changed' };
 
 export interface DeleteReceipt {
@@ -250,6 +264,9 @@ export type ToolbarAction =
   | 'screenshot-markup'
   | 'audio'
   | 'discard-audio'
+  | 'passage-undo'
+  | 'passage-comment'
+  | 'passage-done'
   | 'hide';
 
 /** What the panel tells the toolbar to show: labels and status, never captured text. */
@@ -267,6 +284,16 @@ export interface ToolbarState {
   canHide: boolean;
   canOpenSettings: boolean;
   problem: string | null;
+  passage: ToolbarPassage | null;
+}
+
+/** A passage that was just saved, and what can still be done with it. */
+interface ToolbarPassage {
+  /** Changes with every passage, so that each is shown for its full time. */
+  shown: number;
+  label: string;
+  /** What the button beside Undo says, or neither button. */
+  comment: string | null;
 }
 
 /** The toolbar's window may call these commands and no others. */
@@ -280,7 +307,12 @@ export interface ToolbarApi {
 
 export interface CaptureApi {
   forgetSelectionSource(): Promise<void>;
-  captureSelectionForNote(draftId: string, expectedRevision: number, requestId?: string): Promise<SelectionDraftResult>;
+  captureSelectionForNote(draftId: string, expectedRevision: number): Promise<SelectionDraftResult>;
+  /** Saves the selection as a note of its own. Its delivery waits until it is released. */
+  savePassage(requestId?: string): Promise<PassageResult>;
+  releasePassage(captureId: string): Promise<void>;
+  undoPassage(captureId: string): Promise<void>;
+  movePassageToDraft(captureId: string, draftId: string, expectedRevision: number): Promise<SelectionDraftResult>;
   loadOrdinaryDraft(): Promise<OrdinaryDraft>;
   attachScreenshotToDraft(draftId: string, expectedRevision: number): Promise<{ status: 'cancelled' } | { status: 'attached'; draft: OrdinaryDraft }>;
   pasteImageIntoDraft(draftId: string, expectedRevision: number, replace: boolean): Promise<{ status: 'empty' | 'occupied' } | { status: 'attached'; draft: OrdinaryDraft }>;
@@ -301,6 +333,7 @@ export interface CaptureApi {
   completeExit(): Promise<void>;
   saveTextCapture(text: string, pasteHint?: PasteHint): Promise<CaptureReceipt>;
   listCaptureReceipts(limit: number): Promise<CaptureReceipt[]>;
+  listCaptureSummaries(captureIds: string[]): Promise<CaptureSummary[]>;
   listPendingAppendIntents(): Promise<PendingAppendIntent[]>;
   acknowledgeAppendIntent(captureId: string): Promise<void>;
   getCapture(captureId: string): Promise<DecryptedCapture>;

@@ -13,13 +13,13 @@ Third-party software is listed in
 
 ## What it does
 
-- Type a note in the panel, or import selected text into the draft for
-  review. Selected passages can keep their original wording and source
-  details as a quotation while you add comments.
+- Select text and press the pencil or a shortcut to save it as a note of its
+  own, with its source. For a few seconds you can undo that or add a comment.
+- Type a note or a task in the panel.
 - Record audio with the default microphone, or take a screenshot of a
   screen area and add written or spoken annotation. An image on the
   clipboard can be pasted into the panel.
-- Save explicitly. Nothing is delivered before you save.
+- Nothing you write is delivered before you save it.
 - Deliver saved captures to Pandatask over its REST interface, in bounded
   chunks, with automatic retry for temporary failures. A response lost in
   transit is reconciled by capture ID instead of creating a second note.

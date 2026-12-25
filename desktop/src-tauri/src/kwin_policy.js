@@ -62,4 +62,12 @@ if (target) {
         }
     }
     if (capturePolicy.activate) workspace.activeWindow = target;
+    // Our toolbar had the keyboard only for a moment. Give it back, unless
+    // another window has it by now.
+    const source = capturePolicy.returnTo;
+    if (source && toolbar && workspace.activeWindow === toolbar) {
+        const window = workspace.stackingOrder.find((candidate) =>
+            String(candidate.internalId) === source.id && candidate.pid === source.pid);
+        if (window && !window.deleted && !window.minimized) workspace.activeWindow = window;
+    }
 }

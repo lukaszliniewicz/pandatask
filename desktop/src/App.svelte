@@ -13,6 +13,7 @@
     AudioRecordingStatus,
     CaptureApi,
     CaptureReceipt,
+    CaptureSummary,
     CaptureDestination,
     CaptureStorageStatus,
     DecryptedCapture,
@@ -27,6 +28,7 @@
     UpdateCheck,
     ShortcutStatus,
     OrdinaryDraft,
+    SelectionDraftResult,
     ToolbarAction,
     ToolbarState,
   } from './lib/types';
@@ -35,6 +37,10 @@
 
   let draft = $state('');
   let draftTitle = $state('');
+  /** The passage just saved from a selection, while the toolbar offers Undo. */
+  let passage = $state.raw<{ captureId: string | null; label: string; shown: number } | null>(null);
+  let passagesShown = 0;
+  let passageOverdue = 0;
   let draftKind = $state<'note' | 'task'>('note');
   /** The draft's signs are Markdown, for Pandatask to show as formatting. */
   let draftFormatted = $state(false);
@@ -58,6 +64,20 @@
   });
 
   let receipts = $state<CaptureReceipt[]>([]);
+  /** Words of saved captures, held only while Recent is open. */
+  let summaries = $state.raw(new Map<string, CaptureSummary>());
+  /** Newest first, and what is from one page or document stays together. */
+  const recentGroups = $derived.by(() => {
+    const groups: { key: string; title: string | null; receipts: CaptureReceipt[] }[] = [];
+    for (const receipt of receipts) {
+      const source = summaries.get(receipt.captureId)?.source;
+      const key = source?.key ?? receipt.captureId;
+      const group = groups.find((other) => other.key === key);
+      if (group) group.receipts.push(receipt);
+      else groups.push({ key, title: source?.title ?? null, receipts: [receipt] });
+    }
+    return groups;
+  });
   let saving = $state(false);
   let selectionReviewRequest = $state<string | null>(null);
   let typingFocusUntil = 0;
@@ -294,6 +314,24 @@
       receipts = loaded;
       destinations = states;
     } catch { /* Retain the last confirmed receipts on a failed read. */ }
+  }
+
+  $effect(() => {
+    if (view !== 'recent') {
+      if (summaries.size) summaries = new Map();
+      return;
+    }
+    // A saved capture never changes, so each is read once.
+    const unknown = receipts.map((receipt) => receipt.captureId).filter((id) => !summaries.has(id));
+    if (unknown.length) void describeReceipts(unknown);
+  });
+
+  async function describeReceipts(captureIds: string[]) {
+    const loaded = await api.listCaptureSummaries(captureIds).catch(() => []);
+    if (view !== 'recent') return;
+    // What cannot be read is not asked for again.
+    const missing = captureIds.map((captureId) => ({ captureId, beginning: null, source: null }));
+    summaries = new Map([...summaries, ...[...missing, ...loaded].map((summary) => [summary.captureId, summary] as const)]);
   }
 
   function destination(captureId: string) {
@@ -605,7 +643,7 @@
     const requestId = selectionReviewRequest;
     if (requestId && draftReady && !saving && !selectionBusy && !movingPanel && !screenshotBusy && !lifecycleBusy) {
       selectionReviewRequest = null;
-      void openNoteForReview(requestId);
+      void savePassage(requestId);
     }
   });
 
@@ -659,10 +697,13 @@
 
   async function runToolbarAction(action: ToolbarAction) {
     // Marks live only in the editor: whatever is asked for, show it first.
-    if (markup && action !== 'hide') { await setPanelOpen(true); return; }
+    if (markup && !['hide', 'passage-undo', 'passage-done'].includes(action)) { await setPanelOpen(true); return; }
     switch (action) {
-      case 'write': return openNoteForReview();
-      case 'task': return openNoteForReview(undefined, 'task');
+      case 'write': return savePassage();
+      case 'task': return addSelectionToDraft((id, revision) => api.captureSelectionForNote(id, revision), 'task');
+      case 'passage-undo': return undoPassage();
+      case 'passage-comment': return commentOnPassage();
+      case 'passage-done': return releasePassage();
       case 'settings': return openSettingsFromToolbar();
       case 'problem': await setPanelOpen(true); return;
       case 'screenshot': return takeScreenshot();
@@ -693,6 +734,11 @@
       canHide: !audioDecisionPending(),
       canOpenSettings: !saving && !movingPanel && !lifecycleBusy && !selectionBusy && !audioDecisionPending(),
       problem: feedbackKind === 'error' ? feedback : null,
+      passage: passage && {
+        shown: passage.shown,
+        label: passage.label,
+        comment: passage.captureId ? (draftStarted ? 'Add to draft' : 'Comment') : null,
+      },
     };
     const next = JSON.stringify(toolbar);
     if (next === publishedToolbar) return;
@@ -718,24 +764,125 @@
     void focusDraftInput();
   }
 
-  async function openNoteForReview(requestId?: string, kind: 'note' | 'task' = 'note') {
-    if (markup) { await setPanelOpen(true); return; }
-    if (selectionBusy || saving || movingPanel || screenshotBusy || lifecycleBusy || !draftReady) {
+  const selectionBlocked = () => selectionBusy || saving || movingPanel || screenshotBusy || lifecycleBusy || !draftReady;
+
+  /** Why nothing was read, for the panel that opens instead. */
+  function explainUnread(status: 'unavailable' | 'oversize' | 'secure' | 'changed') {
+    feedbackKind = 'idle';
+    feedback = {
+      unavailable: 'Selection isn’t available here. Copy and paste into the editor.',
+      oversize: 'Selection is too large. Select a smaller passage or paste it into the editor.',
+      secure: 'Capture won’t read protected password text. Your draft is kept.',
+      changed: 'Selection changed or couldn’t be verified. Select it again or paste into the editor.',
+    }[status];
+  }
+
+  let passageFeedback = '';
+
+  /** Save selected text as a note of its own and leave the panel closed. With
+   * nothing new selected, the pencil opens it for writing. */
+  async function savePassage(requestId?: string) {
+    if (selectionBlocked()) {
       if (!requestId) forgetSelectionSource();
       return;
     }
     selectionBusy = true;
+    // What was said about the passage before is over.
+    if (feedback === passageFeedback) { feedbackKind = 'idle'; feedback = ''; }
+    const before = feedback;
+    let write = true;
+    try {
+      const result = await api.savePassage(requestId);
+      if (result.status === 'saved') {
+        write = false;
+        showPassage(result.captureId, result.sourceUnknown ? 'No source' : 'Saved');
+        void refreshReceipts();
+      } else if (result.status === 'repeated' && requestId) {
+        write = false;
+        showPassage(null, 'Already saved');
+      } else if (result.status === 'repeated') {
+        feedbackKind = 'idle';
+        feedback = result.undone ? 'You took the selected passage back, so it is left out.' : 'The selected passage is already saved as a note of its own.';
+      } else if (result.status !== 'empty') {
+        explainUnread(result.status);
+      }
+      // A draft without words becomes what the pencil stands for.
+      if (write && !draftStarted) switchKind('note');
+    } catch {
+      feedbackKind = 'error';
+      feedback = 'Couldn’t save the selected text. Try again, or paste it into the editor.';
+    } finally {
+      selectionBusy = false;
+      if (feedback !== before) passageFeedback = feedback;
+    }
+    if (write) await setPanelOpen(true, 'Couldn’t open the note; your draft is kept.');
+  }
+
+  /** Offer Undo and Comment on the toolbar, which says when their time is over. */
+  function showPassage(captureId: string | null, label: string) {
+    window.clearTimeout(passageOverdue);
+    passage = { captureId, label, shown: ++passagesShown };
+    // A hidden toolbar may never say so.
+    passageOverdue = window.setTimeout(() => void releasePassage(), 60_000);
+  }
+
+  function takePassage(): string | null {
+    window.clearTimeout(passageOverdue);
+    const captureId = passage?.captureId ?? null;
+    passage = null;
+    return captureId;
+  }
+
+  async function releasePassage() {
+    const captureId = takePassage();
+    // If this fails, delivery starts by itself a little later.
+    if (captureId) await api.releasePassage(captureId).catch(() => undefined);
+  }
+
+  async function undoPassage() {
+    const captureId = takePassage();
+    if (!captureId) return;
+    try {
+      await api.undoPassage(captureId);
+    } catch {
+      feedbackKind = 'error';
+      feedback = 'Couldn’t undo. The passage is still saved; you can delete it in Pandatask.';
+      await setPanelOpen(true, feedback);
+    }
+    await refreshReceipts();
+  }
+
+  /** The passage leaves its own note for the draft, where there is room to write about it. */
+  async function commentOnPassage() {
+    if (selectionBlocked()) return;
+    const captureId = takePassage();
+    if (!captureId) return;
+    if (!await addSelectionToDraft((id, revision) => api.movePassageToDraft(captureId, id, revision), 'note')) {
+      // Only a passage that did not move can still be released.
+      const kept = await api.releasePassage(captureId).then(() => true, () => false);
+      if (kept) feedback = `${feedback} The passage stays saved as a note.`.trim();
+    }
+    await refreshReceipts();
+  }
+
+  /** Returns whether the draft holds the selection now. */
+  async function addSelectionToDraft(read: (draftId: string, revision: number) => Promise<SelectionDraftResult>, kind: 'note' | 'task'): Promise<boolean> {
+    if (selectionBlocked()) {
+      forgetSelectionSource();
+      return false;
+    }
+    selectionBusy = true;
+    let added = false;
     let selectionCommandStarted = false;
     const converted = chooseKind(kind);
     try {
-      if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return;
+      if (!(await flushOrdinaryDraft()) || !(await flushAnnotationDraftBeforeCollapse())) return false;
       const result = await protectedDraft.importSelection((id, revision) => {
         selectionCommandStarted = true;
-        return requestId
-          ? api.captureSelectionForNote(id, revision, requestId)
-          : api.captureSelectionForNote(id, revision);
+        return read(id, revision);
       });
       if (result.status === 'imported') {
+        added = true;
         const alreadyPresent = result.draft.text === draft;
         const before = draft.length;
         pendingPasteCandidate = null;
@@ -752,13 +899,7 @@
           feedback = 'Your draft is a task now. Choose Note to change it back.';
         }
       } else {
-        feedbackKind = 'idle';
-        feedback = {
-          unavailable: 'Selection isn’t available here. Copy and paste into the editor.',
-          oversize: 'Selection is too large. Select a smaller passage or paste it into the editor.',
-          secure: 'Capture won’t read protected password text. Your draft is kept.',
-          changed: 'Selection changed or couldn’t be verified. Select it again or paste into the editor.',
-        }[result.status];
+        explainUnread(result.status);
       }
     } catch {
       // Reconcile a possible native commit without overwriting an existing draft.
@@ -767,9 +908,10 @@
       feedback = 'Couldn’t add selected text safely. Your draft is kept; retry or paste into the editor.';
     } finally {
       selectionBusy = false;
-      if (!requestId && !selectionCommandStarted) forgetSelectionSource();
+      if (!selectionCommandStarted) forgetSelectionSource();
       await setPanelOpen(true, 'Couldn’t open the note; your draft is kept.');
     }
+    return added;
   }
 
   // A small panel still shows the whole picture, so this may fail quietly.
@@ -1730,10 +1872,9 @@
   }
 
   function receiptTimestamp(receipt: CaptureReceipt) {
-    return new Intl.DateTimeFormat(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-    }).format(new Date(receipt.createdAtMs));
+    const saved = new Date(receipt.createdAtMs);
+    const day = saved.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'short' } as const;
+    return new Intl.DateTimeFormat(undefined, { ...day, hour: 'numeric', minute: '2-digit' }).format(saved);
   }
 
   async function refreshDeliveryStatus() {
@@ -2045,12 +2186,14 @@
         {#if receipts.length === 0}
           <p class="empty">Your first saved thought will appear here.</p>
         {:else}
-          <ol class="receipts">
-            {#each receipts as receipt (receipt.captureId)}
+          {#each recentGroups as group (group.key)}
+          {#if group.title}<h3 class="receipt-source" title={group.title}>{group.title}</h3>{/if}
+          <ol class="receipts" class:receipts--together={group.title} aria-label={group.title}>
+            {#each group.receipts as receipt (receipt.captureId)}
               <li>
                 <button class="receipt-open" type="button" onclick={() => void selectRecent(receipt.captureId)} aria-expanded={selectedCaptureId === receipt.captureId}>
-                  <span>Saved at {receiptTimestamp(receipt)}</span>
-                  <span>{destinationLabel(receipt.captureId)}</span>
+                  {#if summaries.has(receipt.captureId)}<span class="receipt-beginning">{summaries.get(receipt.captureId)?.beginning ?? 'Picture or voice note'}</span>{/if}
+                  <span class="receipt-state">Saved at {receiptTimestamp(receipt)} · {destinationLabel(receipt.captureId)}</span>
                 </button>
                 {#if selectedCaptureId === receipt.captureId}
                   <div class="capture-preview">
@@ -2112,6 +2255,7 @@
               </li>
             {/each}
           </ol>
+          {/each}
         {/if}
         <p class="inline-status" role="status">{recentFeedback}</p>
       </section>
