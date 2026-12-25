@@ -2549,6 +2549,36 @@ describe('Capture capture surface', () => {
       await waitFor(() => expect(api.savePassage).toHaveBeenCalledOnce());
     });
 
+    it('answers the keyboard at once after a drag', async () => {
+      const { api } = await renderCircle();
+      await fireEvent.mouseDown(circle(), { button: 0, buttons: 1, clientX: 20, clientY: 20 });
+      await fireEvent.mouseMove(document.body, { buttons: 1, clientX: 90, clientY: 21 });
+      expect(api.startWidgetDrag).toHaveBeenCalledOnce();
+      await fireEvent.keyDown(circle(), { key: 'Enter' });
+      await fireEvent.click(circle());
+      await waitFor(() => expect(api.savePassage).toHaveBeenCalledOnce());
+    });
+
+    it('unfolds for the keyboard and folds up when it has gone', async () => {
+      await renderCircle();
+      const task = toolbar().getByRole('button', { name: 'Add a task' });
+      await fireEvent.keyDown(document.body, { key: 'Tab' });
+      task.focus();
+      await fireEvent.keyUp(task, { key: 'Tab' });
+      await waitFor(() => expect(unfolded()).toBe(true));
+      (document.activeElement as HTMLElement).blur();
+      await waitFor(() => expect(unfolded()).toBe(false));
+    });
+
+    it('says again how far it goes when that was not heard', async () => {
+      const { setToolbarReach, pointer } = await renderCircle();
+      await waitFor(() => expect(setToolbarReach).toHaveBeenCalled());
+      setToolbarReach.mockRejectedValueOnce(new Error('busy'));
+      Object.defineProperty(document.querySelector('.toolbar-row')!, 'offsetWidth', { value: 236 });
+      pointer(true);
+      await waitFor(() => expect(setToolbarReach.mock.calls.filter(([width]) => width === 236)).toHaveLength(2));
+    });
+
     it('does not start a drag when the button was let go elsewhere', async () => {
       const { api } = await renderCircle();
       await fireEvent.mouseDown(circle(), { button: 0, buttons: 1, clientX: 20, clientY: 20 });
@@ -2706,10 +2736,10 @@ describe('Capture toolbar', () => {
     await waitFor(() => expect(answer).toBeDefined());
     show?.(state(true));
     answer?.(state(false));
-    const pencil = screen.getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement;
-    await waitFor(() => expect(pencil.disabled).toBe(false));
+    const pencil = screen.getByRole('button', { name: 'Open quick capture' });
+    await waitFor(() => expect(blocked(pencil)).toBe(false));
     await Promise.resolve();
-    expect(pencil.disabled).toBe(false);
+    expect(blocked(pencil)).toBe(false);
   });
 });
 

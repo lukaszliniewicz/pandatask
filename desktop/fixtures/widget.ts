@@ -291,8 +291,13 @@ const windows = joinWindows(api, {
       const now = y >= 0 && y < 40 && x >= start && x < start + visible.width;
       if (now !== over) handler(over = now);
     };
+    const leave = () => { if (over) handler(over = false); };
     window.addEventListener('pointermove', follow);
-    return () => window.removeEventListener('pointermove', follow);
+    document.documentElement.addEventListener('pointerleave', leave);
+    return () => {
+      window.removeEventListener('pointermove', follow);
+      document.documentElement.removeEventListener('pointerleave', leave);
+    };
   },
   onToolbarSide: async (handler) => {
     handler(new URLSearchParams(location.search).has('left'));

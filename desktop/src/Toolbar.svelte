@@ -30,8 +30,10 @@
   let menuBusy = $state(false);
   let menuActions = $state<HTMLDivElement>();
   let menuTrigger = $state<HTMLButtonElement>();
+  let root = $state<HTMLDivElement>();
   let row = $state<HTMLDivElement>();
   let over = $state(false);
+  let keyed = $state(false);
   let open = $state(false);
   let left = $state(false);
 
@@ -51,11 +53,12 @@
     return () => window.clearTimeout(passageTimer);
   });
 
-  // The buttons unfold from the circle while the pointer rests on it, and fold
-  // up once it has clearly gone. Choices and a saved passage stay until done.
+  // The buttons unfold from the circle while the pointer rests on it or the
+  // keyboard is among them, and fold up once it has clearly gone. Choices and a
+  // saved passage stay until done.
   const OPEN_AFTER_MS = 120;
   const CLOSE_AFTER_MS = 450;
-  const held = $derived(menu || passageShown > 0);
+  const held = $derived(menu || passageShown > 0 || keyed);
   $effect(() => {
     if ((over || held) === open) return;
     const timer = window.setTimeout(() => { open = !open; }, open ? CLOSE_AFTER_MS : held ? 0 : OPEN_AFTER_MS);
@@ -68,12 +71,32 @@
     void [status, menu, failed];
     const [unfolded, side] = [open, left];
     void tick().then(() => {
-      const width = unfolded ? Math.ceil(row?.offsetWidth ?? 0) : 0;
-      if (reach === `${width} ${side}`) return;
-      reach = `${width} ${side}`;
-      void api.setToolbarReach(width, side).catch(() => { reach = ''; });
+      // A button that goes away with the keyboard on it says nothing about it.
+      followKeyboard();
+      void tellReach(unfolded ? Math.ceil(row?.offsetWidth ?? 0) : 0, side);
     });
   });
+
+  // Without it a saved passage could not be undone, or an empty part would keep
+  // taking clicks, so a failure is not left until the next change.
+  async function tellReach(width: number, side: boolean) {
+    const next = `${width} ${side}`;
+    if (reach === next) return;
+    reach = next;
+    for (let tries = 0; tries < 4 && reach === next; tries += 1) {
+      try {
+        await api.setToolbarReach(width, side);
+        return;
+      } catch {
+        await new Promise((resolve) => window.setTimeout(resolve, 200));
+      }
+    }
+    if (reach === next) reach = '';
+  }
+
+  function followKeyboard() {
+    keyed = document.hasFocus() && !!root?.querySelector(':focus-visible');
+  }
 
   function waitForPassage() {
     window.clearTimeout(passageTimer);
@@ -133,6 +156,7 @@
 
   function press(event: MouseEvent) {
     dragged = false;
+    keyed = false;
     pressed = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
   }
 
@@ -198,14 +222,14 @@
 </script>
 
 <!-- A quick pull leaves the circle before it has moved far enough to be a drag. -->
-<svelte:window onkeydown={closeOnEscape} onmousedown={dismiss} onmousemove={move} onmouseup={() => { pressed = null; }} onblur={() => { if (menu) void setMenu(false); }} />
+<svelte:window onkeydown={closeOnEscape} onmousedown={dismiss} onmousemove={move} onmouseup={() => { pressed = null; }} onblur={() => { keyed = false; if (menu) void setMenu(false); }} />
 
 {#snippet pencil()}
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" /></svg>
 {/snippet}
 
 <main aria-label="Pandatask Capture">
-  <div class="toolbar" class:toolbar--open={open} class:toolbar--left={left} aria-label="Capture toolbar" role="toolbar" tabindex="-1" onpointermove={() => { if (passage) waitForPassage(); }}>
+  <div class="toolbar" class:toolbar--open={open} class:toolbar--left={left} aria-label="Capture toolbar" role="toolbar" tabindex="-1" bind:this={root} onfocusin={followKeyboard} onfocusout={followKeyboard} onkeydown={() => { dragged = false; }} onpointermove={() => { if (passage) waitForPassage(); }}>
     <div class="toolbar-row" bind:this={row}>
       {#if menu}
       <div class="snap-choices" role="toolbar" aria-label="Screenshot actions" tabindex="-1" bind:this={menuActions} onkeydown={moveInMenu}>
