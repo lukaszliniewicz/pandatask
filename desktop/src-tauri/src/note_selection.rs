@@ -22,7 +22,7 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use zeroize::Zeroizing;
 
 #[derive(Clone)]
@@ -273,6 +273,7 @@ pub(crate) fn watch_toolbar<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
     let entered = app.clone();
     native.connect_enter_notify_event(move |_, crossing| {
         if crossing.detail() != gdk::NotifyType::Inferior {
+            tell_pointer(&entered, true);
             prime_source(&entered);
         }
         glib::Propagation::Proceed
@@ -280,11 +281,20 @@ pub(crate) fn watch_toolbar<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
     let left = app.clone();
     native.connect_leave_notify_event(move |_, crossing| {
         if crossing.detail() != gdk::NotifyType::Inferior {
+            tell_pointer(&left, false);
             forget_source(&left);
         }
         glib::Propagation::Proceed
     });
+    // A window that goes from under the pointer is not told that it left.
+    let hidden = app.clone();
+    native.connect_unmap(move |_| tell_pointer(&hidden, false));
     Ok(())
+}
+
+/// The toolbar's buttons unfold while the pointer is over it.
+fn tell_pointer<R: Runtime>(app: &AppHandle<R>, over: bool) {
+    let _ = app.emit_to(capture_windows::TOOLBAR, "capture-toolbar-pointer", over);
 }
 
 /// Pointer-entry hint. It remembers one foreground window reference until the
@@ -293,8 +303,11 @@ pub(crate) fn watch_toolbar<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
 /// Text/Document user content is requested here.
 fn prime_source<R: Runtime>(app: &AppHandle<R>) {
     if capture_windows::any_focused(app) {
-        // From the panel there is no selection elsewhere to go back to.
+        // From the panel there is no selection elsewhere to go back to. The
+        // toolbar has the keyboard after it was dragged, so ask where it is now.
         forget_source(app);
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { crate::commands::note_toolbar_place(&app).await });
         return;
     }
     let Some(state) = app.try_state::<SourceAnchorState>() else {

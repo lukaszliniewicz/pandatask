@@ -239,9 +239,13 @@ function captureStatus() {
   return panel().getByRole('status', { name: 'Capture status' });
 }
 
+/** The circle stays a handle while it cannot be used, so it is never `disabled`. */
+const blocked = (button: HTMLElement) =>
+  (button as HTMLButtonElement).disabled || button.getAttribute('aria-disabled') === 'true';
+
 async function clickToolbar(name: string) {
   const button = await toolbar().findByRole('button', { name });
-  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect(blocked(button)).toBe(false));
   await fireEvent.click(button);
 }
 
@@ -319,15 +323,6 @@ describe('Capture capture surface', () => {
     expect(api.savePassage).not.toHaveBeenCalled();
     await fireEvent.click(pencil);
     await waitFor(() => expect(api.savePassage).toHaveBeenCalledOnce());
-  });
-
-  it('drags the toolbar by its empty part and not by a button', async () => {
-    const api = apiWith();
-    await renderCapture(api);
-    await fireEvent.pointerDown(toolbar().getByRole('button', { name: 'Open quick capture' }), { button: 0 });
-    expect(api.startWidgetDrag).not.toHaveBeenCalled();
-    await fireEvent.pointerDown(toolbar().getByRole('toolbar', { name: 'Capture toolbar' }), { button: 0 });
-    expect(api.startWidgetDrag).toHaveBeenCalledOnce();
   });
 
   it('forgets the hovered window when a click cannot read the selection', async () => {
@@ -756,10 +751,10 @@ describe('Capture capture surface', () => {
     await closePanel();
     await waitFor(() => expect(api.setPanelOpen).toHaveBeenLastCalledWith(false));
     expect(panelWindow().hidden).toBe(false);
-    expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(blocked(toolbar().getByRole('button', { name: 'Open quick capture' }))).toBe(true);
     closing.resolve();
     await panelClosed();
-    await waitFor(() => expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(blocked(toolbar().getByRole('button', { name: 'Open quick capture' }))).toBe(false));
   });
 
   it('protects current edits before a passage joins them', async () => {
@@ -1653,7 +1648,8 @@ describe('Capture capture surface', () => {
     const only = await toolbar().findByRole('button', { name: 'Screenshot only' });
     await waitFor(() => expect(document.activeElement).toBe(only));
     expect(commands.setToolbarMenu).toHaveBeenLastCalledWith(true);
-    expect(toolbar().queryByRole('button', { name: 'Open quick capture' })).toBeNull();
+    expect(toolbar().queryByRole('button', { name: 'Add a task' })).toBeNull();
+    expect(toolbar().getByRole('button', { name: 'Open quick capture' })).toBeDefined();
     expect(panelWindow().hidden).toBe(true);
     await fireEvent.keyDown(only, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(toolbar().getByRole('button', { name: 'Screenshot to mark up' }));
@@ -1948,18 +1944,17 @@ describe('Capture capture surface', () => {
     await renderCapture(api);
 
     const microphone = toolbar().getByRole('button', { name: 'Start voice note' });
-    expect(toolbar().getByRole('button', { name: 'Open quick capture' }).classList).not.toContain('toolbar-button--primary');
     await fireEvent.click(microphone);
     await waitFor(() => expect(api.startAudioCapture).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' }).classList).toContain('toolbar-button--recording'));
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' }).classList).toContain('toolbar-circle--recording'));
     expect(panelWindow().hidden).toBe(true);
 
     await waitFor(() => expect(toolbar().getByRole('button', { name: 'Stop and save voice note' })).toBeDefined());
     await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
 
     await waitFor(() => expect(api.stopAudioCapture).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Start voice note' }).classList).not.toContain('toolbar-button--recording'));
-    expect(toolbar().getByRole('button', { name: 'Start voice note' }).classList).not.toContain('toolbar-button--attention');
+    await waitFor(() => expect(toolbar().getByRole('button', { name: 'Open quick capture' }).className).toBe('toolbar-circle'));
+    expect(toolbar().getByRole('button', { name: 'Start voice note' })).toBeDefined();
     expect(panelWindow().hidden).toBe(true);
   });
 
@@ -2008,8 +2003,8 @@ describe('Capture capture surface', () => {
     await fireEvent.click(toolbar().getByRole('button', { name: 'Stop and save voice note' }));
 
     const retryButton = await toolbar().findByRole('button', { name: 'Retry saving voice note' });
-    expect(retryButton.classList).toContain('toolbar-button--attention');
-    expect(retryButton.classList).not.toContain('toolbar-button--recording');
+    expect(retryButton.classList).toContain('toolbar-circle--attention');
+    expect(retryButton.classList).not.toContain('toolbar-circle--recording');
     expect(
       (toolbar().getByRole('button', {
         name: 'Stop or discard the voice note before hiding Capture',
@@ -2254,7 +2249,7 @@ describe('Capture capture surface', () => {
     await renderCapture(api);
     // The toolbar already works, but nothing can be written before the draft is back.
     expect((toolbar().getByRole('button', { name: 'Start voice note' }) as HTMLButtonElement).disabled).toBe(false);
-    expect((toolbar().getByRole('button', { name: 'Open quick capture' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(blocked(toolbar().getByRole('button', { name: 'Open quick capture' }))).toBe(true);
     expect(api.setPanelOpen).not.toHaveBeenCalled();
 
     restoring.resolve({ draftId: receipt.captureId, revision: 0, text: '', pasteHint: null });
@@ -2518,13 +2513,83 @@ describe('Capture capture surface', () => {
     expect(captureStatus().textContent).toContain('Couldn’t start the microphone');
   });
 
-  it('starts a native drag from the toolbar background', async () => {
-    const api = apiWith();
-    await renderCapture(api);
+  describe('the toolbar as a circle', () => {
+    const circle = () => toolbar().getByRole('button', { name: 'Open quick capture' });
+    const unfolded = () => toolbar().getByRole('toolbar', { name: 'Capture toolbar' }).classList.contains('toolbar--open');
+    /** The compositor's side: where the pointer is, and which side has room. */
+    async function renderCircle(api = apiWith()) {
+      let pointer: (over: boolean) => void = () => undefined;
+      let side: (left: boolean) => void = () => undefined;
+      const setToolbarReach = vi.fn().mockResolvedValue(undefined);
+      await renderCapture(api, {
+        setToolbarReach,
+        onToolbarPointer: async (handler) => { pointer = handler; return () => undefined; },
+        onToolbarSide: async (handler) => { side = handler; return () => undefined; },
+      });
+      await waitFor(() => expect(blocked(circle())).toBe(false));
+      return { api, setToolbarReach, pointer: (over: boolean) => pointer(over), side: (left: boolean) => side(left) };
+    }
 
-    await fireEvent.pointerDown(toolbar().getByRole('toolbar', { name: 'Capture toolbar' }), { button: 0 });
+    it('is dragged by the circle, and a drag is no click', async () => {
+      const { api, pointer } = await renderCircle();
+      pointer(true);
+      await waitFor(() => expect(unfolded()).toBe(true));
+      await fireEvent.mouseDown(circle(), { button: 0, buttons: 1, clientX: 20, clientY: 20 });
+      await fireEvent.mouseMove(circle(), { buttons: 1, clientX: 22, clientY: 21 });
+      expect(api.startWidgetDrag).not.toHaveBeenCalled();
+      // A quick pull is outside the circle by the time it is noticed.
+      await fireEvent.mouseMove(document.body, { buttons: 1, clientX: 90, clientY: 21 });
+      expect(api.startWidgetDrag).toHaveBeenCalledOnce();
+      expect(unfolded()).toBe(false);
+      await fireEvent.click(circle());
+      expect(api.savePassage).not.toHaveBeenCalled();
+      // The compositor keeps the end of a drag to itself, so the next press starts afresh.
+      await fireEvent.mouseDown(circle(), { button: 0, buttons: 1, clientX: 20, clientY: 20 });
+      await fireEvent.click(circle());
+      await waitFor(() => expect(api.savePassage).toHaveBeenCalledOnce());
+    });
 
-    expect(api.startWidgetDrag).toHaveBeenCalledTimes(1);
+    it('does not start a drag when the button was let go elsewhere', async () => {
+      const { api } = await renderCircle();
+      await fireEvent.mouseDown(circle(), { button: 0, buttons: 1, clientX: 20, clientY: 20 });
+      await fireEvent.mouseMove(circle(), { buttons: 0, clientX: 35, clientY: 20 });
+      expect(api.startWidgetDrag).not.toHaveBeenCalled();
+    });
+
+    it('unfolds while the pointer rests on it and says how far it goes', async () => {
+      const { setToolbarReach, pointer, side } = await renderCircle();
+      const row = document.querySelector<HTMLElement>('.toolbar-row')!;
+      Object.defineProperty(row, 'offsetWidth', { value: 236 });
+      pointer(true);
+      pointer(false);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(unfolded()).toBe(false);
+      pointer(true);
+      await waitFor(() => expect(unfolded()).toBe(true));
+      await waitFor(() => expect(setToolbarReach).toHaveBeenLastCalledWith(236, false));
+      side(true);
+      await waitFor(() => expect(setToolbarReach).toHaveBeenLastCalledWith(236, true));
+      expect(toolbar().getByRole('toolbar', { name: 'Capture toolbar' }).classList).toContain('toolbar--left');
+      pointer(false);
+      expect(unfolded()).toBe(true);
+      await waitFor(() => expect(unfolded()).toBe(false));
+      await waitFor(() => expect(setToolbarReach).toHaveBeenLastCalledWith(0, true));
+    });
+
+    it('unfolds by itself for a passage that was saved, and for the screenshot choices', async () => {
+      const { pointer } = await renderCircle(apiWith({ savePassage: vi.fn().mockResolvedValue(savedPassage), undoPassage: vi.fn().mockResolvedValue(undefined) }));
+      await clickToolbar('Open quick capture');
+      await toolbar().findByRole('button', { name: 'Undo' });
+      await waitFor(() => expect(unfolded()).toBe(true));
+      await clickToolbar('Undo');
+      await waitFor(() => expect(unfolded()).toBe(false));
+      await clickToolbar('Choose screenshot action');
+      await waitFor(() => expect(unfolded()).toBe(true));
+      pointer(true);
+      pointer(false);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(unfolded()).toBe(true);
+    });
   });
 
   it('has an accessible resize handle in its corner', async () => {

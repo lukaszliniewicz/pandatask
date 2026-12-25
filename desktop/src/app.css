@@ -47,42 +47,91 @@ main ::-webkit-scrollbar-thumb {
 }
 main ::-webkit-scrollbar-button { display: none; }
 
+/* A circle in the middle of its window. Its row begins underneath it and unfolds
+   to the side that has room, so the circle itself never moves. */
 .toolbar {
-  display: flex;
-  align-items: center;
+  position: relative;
   width: 100%;
-  height: 44px;
-  overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 11px;
-  background: rgb(30 28 37 / 95%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
-  backdrop-filter: blur(18px) saturate(125%);
+  height: 40px;
+  user-select: none;
 }
 
-.toolbar-start {
+.toolbar-circle,
+.toolbar-row {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 20px);
+  height: 40px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 20px;
+  background: rgb(30 28 37 / 96%);
+}
+.toolbar--left .toolbar-row { right: calc(50% - 20px); left: auto; }
+
+.toolbar-circle {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  width: 40px;
+  padding: 0;
+  color: #ded7ea;
+  background: #37313f;
+  cursor: pointer;
+}
+/* The page is not always told that the pointer has left; the window is. */
+.toolbar--open .toolbar-circle:hover { color: #fff; background: #453d50; }
+.toolbar-circle[aria-disabled="true"] { cursor: progress; }
+.toolbar-circle[aria-disabled="true"] > * { opacity: .56; }
+.toolbar-circle--recording { color: #161017; background: #e7a1ad; }
+.toolbar--open .toolbar-circle--recording:hover { color: #120b10; background: #f0b1bb; }
+.toolbar-circle--attention { color: #171209; background: #e3c676; }
+.toolbar--open .toolbar-circle--attention:hover { color: #100c05; background: #ecd48d; }
+/* Something is wrong. The row says what. */
+.toolbar-circle--problem::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #1e1c25;
+  border-radius: 50%;
+  background: #ffaaa7;
+  content: "";
+}
+.circle-stop { width: 9px; height: 9px; border-radius: 2px; background: currentcolor; }
+.toolbar-circle .compact-time { color: inherit; font-size: 10px; font-weight: 600; line-height: 1; }
+
+.toolbar-row {
   display: flex;
-  flex: 1 1 auto;
   align-items: center;
-  align-self: stretch;
-  min-width: 0;
   gap: 4px;
-  padding: 3px 4px;
-  cursor: grab;
+  width: max-content;
+  max-width: 320px;
+  padding: 0 7px 0 44px;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(0 calc(100% - 40px) 0 0 round 20px);
+  transition: clip-path .14s ease-out, opacity .08s linear .06s;
+}
+.toolbar--left .toolbar-row { padding: 0 44px 0 7px; clip-path: inset(0 0 0 calc(100% - 40px) round 20px); }
+.toolbar--open .toolbar-row {
+  opacity: 1;
+  pointer-events: auto;
+  clip-path: inset(0 round 20px);
+  transition: clip-path .14s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toolbar-row, .toolbar--open .toolbar-row { transition: none; }
 }
 
-.toolbar:active { cursor: grabbing; }
-.drag-region > * { pointer-events: none; }
-
-.toolbar-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
-  align-self: stretch;
-  border-left: 1px solid rgb(255 255 255 / 8%);
-  padding: 3px 4px;
-}
+.toolbar-passage { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; gap: 4px; padding-right: 2px; }
+.toolbar-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+/* What is used most stays next to the circle on either side. */
+.toolbar-actions--mirrored { flex-direction: row-reverse; }
+/* Settings and hiding are about Capture itself. */
+.toolbar-button--apart { margin-left: 7px; }
+.toolbar-actions--mirrored .toolbar-button--apart { margin-right: 7px; margin-left: 0; }
 
 .toolbar-button,
 .icon-button,
@@ -202,16 +251,15 @@ main.expanded {
 .icon-rail { display: flex; align-items: center; gap: 2px; }
 .icon-button { width: 25px; height: 25px; border-radius: 7px; }
 
-.snap-choices { display: flex; flex: 1 1 auto; align-items: center; gap: 2px; padding: 3px 5px 3px 4px; }
+.snap-choices { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.toolbar--left .snap-choices { margin-right: 4px; }
 .snap-choice { flex: 1 1 auto; height: 31px; border: 0; border-radius: 7px; padding: 0 8px; color: #e4ddef; background: transparent; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; animation: snap-settle .3s step-end; }
 .snap-choice:hover { background: rgb(255 255 255 / 8%); color: #fff; }
 .snap-choice:disabled { opacity: .56; cursor: progress; }
 /* A passage that was just saved, in the toolbar's own row. */
-.passage-mark { flex: 0 0 auto; width: 16px; height: 16px; margin-left: 5px; stroke: #a8d5a2; }
+.passage-mark { flex: 0 0 auto; width: 16px; height: 16px; stroke: #a8d5a2; }
 .passage-label { min-width: 0; overflow: hidden; color: #f0ecf6; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.toolbar-actions--passage { width: 172px; }
-.toolbar-actions--passage .snap-choice { padding: 0 6px; }
-/* Buttons that take the place of others. The pencil never goes. */
+/* Buttons that take the place of others. The circle never goes. */
 .toolbar-actions > * { animation: snap-settle .3s step-end; }
 /* The second click of a double click must not press what has just taken the place of the first button. */
 @keyframes snap-settle { from { pointer-events: none; } }
@@ -482,8 +530,8 @@ h2 { margin: 0; color: #e6e0f0; font-size: 13px; font-weight: 600; }
   border: 0;
 }
 
-.compact-time { font-size: 12px; font-variant-numeric: tabular-nums; color: #ffd4dc; }
-.compact-attention { max-width: 78px; padding: 0; border: 0; background: transparent; color: #ffc0ba; font-size: 11px; text-align: left; line-height: 1.1; cursor: pointer; }
+.compact-time { font-variant-numeric: tabular-nums; }
+.compact-attention { width: 22px; height: 31px; padding: 0; border: 0; background: transparent; color: #ffc0ba; font-size: 15px; font-weight: 700; line-height: 31px; text-align: center; cursor: pointer; }
 
 /* Recent captures use one expanding preview to keep this small widget legible. */
 .receipts li { display: block; border: 1px solid rgb(255 255 255 / 8%); border-radius: 8px; overflow: hidden; }

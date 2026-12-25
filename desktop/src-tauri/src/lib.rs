@@ -315,6 +315,7 @@ pub fn run() {
             commands::set_panel_open,
             commands::set_panel_markup,
             commands::set_toolbar_menu,
+            commands::set_toolbar_reach,
             commands::request_panel_action,
             commands::publish_toolbar_state,
             commands::get_toolbar_state,

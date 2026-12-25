@@ -17,6 +17,9 @@ export function joinWindows(
     toolbar: {
       startWidgetDrag: () => api.startWidgetDrag(),
       setToolbarMenu: async () => undefined,
+      setToolbarReach: async () => undefined,
+      onToolbarPointer: async () => () => undefined,
+      onToolbarSide: async () => () => undefined,
       requestPanelAction: async (action, passage) => { act?.(action, passage); },
       getToolbarState: async () => state,
       onToolbarState: async (handler) => { show = handler; return () => { show = null; }; },

@@ -84,8 +84,6 @@ pub struct ReleaseAction {
     pub restart_required: bool,
 }
 
-const COMPACT_WIDGET_WIDTH: f64 = 272.0;
-const COMPACT_WIDGET_HEIGHT: f64 = 44.0;
 const EXPANDED_MIN_WIDTH: f64 = preferences::EXPANDED_MIN_WIDTH;
 const EXPANDED_MIN_HEIGHT: f64 = preferences::EXPANDED_MIN_HEIGHT;
 
@@ -918,7 +916,7 @@ struct ScreenshotWindowGuard<R: Runtime> {
 
 /// KWin forgets where a window stood once it is hidden, so ask beforehand.
 /// Without an answer the toolbar goes back to where it was last seen.
-async fn note_toolbar_place<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) async fn note_toolbar_place<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
     if capture_windows::toolbar(app).is_ok_and(|window| window.is_visible().unwrap_or(false)) {
         let _ = crate::source_context::observe(app, None, false).await;
@@ -2199,9 +2197,41 @@ pub fn start_widget_drag<R: Runtime>(
 
 /// The toolbar has one size, whatever it shows, so it stays where it was put.
 pub(crate) fn shape_toolbar<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
-    let size = LogicalSize::new(COMPACT_WIDGET_WIDTH, COMPACT_WIDGET_HEIGHT);
+    let size = LogicalSize::new(
+        f64::from(capture_windows::TOOLBAR_WIDTH),
+        f64::from(capture_windows::TOOLBAR_CIRCLE),
+    );
     shape_window(&capture_windows::toolbar(app)?, size, size, false)?;
+    reach_toolbar(app, 0, false)?;
     focus_toolbar(app, false)
+}
+
+/// Say how much of its window the toolbar fills. Everything else is empty, and
+/// clicks there go to whatever is underneath.
+#[tauri::command]
+pub async fn set_toolbar_reach<R: Runtime>(
+    app: AppHandle<R>,
+    width: u32,
+    left: bool,
+) -> std::result::Result<(), String> {
+    on_main_thread(&app, move |app| reach_toolbar(app, width, left)).await
+}
+
+/// Call on GTK's main thread.
+fn reach_toolbar<R: Runtime>(app: &AppHandle<R>, width: u32, left: bool) -> Result<()> {
+    #[cfg(all(target_os = "linux", feature = "desktop"))]
+    {
+        use gtk::{cairo, prelude::WidgetExt};
+        let (x, width) = capture_windows::visible_toolbar(width, left);
+        let visible = cairo::RectangleInt::new(x, 0, width, capture_windows::TOOLBAR_CIRCLE);
+        capture_windows::toolbar(app)?
+            .gtk_window()
+            .map_err(|_| CaptureError::StorageUnavailable)?
+            .input_shape_combine_region(Some(&cairo::Region::create_rectangle(&visible)));
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop")))]
+    let _ = (app, width, left);
+    Ok(())
 }
 
 fn focus_toolbar<R: Runtime>(app: &AppHandle<R>, menu_open: bool) -> Result<()> {
@@ -3038,8 +3068,14 @@ mod tests {
             assert!(window.get("maxWidth").is_none());
             assert!(window.get("maxHeight").is_none());
         }
-        assert_eq!(windows[0]["width"], COMPACT_WIDGET_WIDTH);
-        assert_eq!(windows[0]["height"], COMPACT_WIDGET_HEIGHT);
+        for (side, size) in [
+            ("width", capture_windows::TOOLBAR_WIDTH),
+            ("minWidth", capture_windows::TOOLBAR_WIDTH),
+            ("height", capture_windows::TOOLBAR_CIRCLE),
+            ("minHeight", capture_windows::TOOLBAR_CIRCLE),
+        ] {
+            assert_eq!(windows[0][side], size);
+        }
         // The compositor tells the two apart by title.
         assert_ne!(windows[0]["title"], windows[1]["title"]);
     }
@@ -3066,6 +3102,7 @@ mod tests {
                 "get-toolbar-state",
                 "request-panel-action",
                 "set-toolbar-menu",
+                "set-toolbar-reach",
                 "start-widget-drag",
             ]
         );

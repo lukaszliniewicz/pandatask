@@ -40,7 +40,11 @@
   const all = workspace.stackingOrder;
   for (let i = 0; i < Math.min(all.length, 512); i++) {
     if (all[i].pid === sourceRequest.pid && String(all[i].caption) === sourceRequest.toolbar) {
-      reply.toolbar = { x: Math.round(all[i].frameGeometry.x), y: Math.round(all[i].frameGeometry.y) };
+      const frame = all[i].frameGeometry;
+      const area = workspace.clientArea(KWin.MaximizeArea, all[i]);
+      reply.toolbar = { x: Math.round(frame.x), y: Math.round(frame.y),
+        // Its buttons unfold to the right unless the screen ends there.
+        left: frame.x + frame.width > area.x + area.width };
     }
   }
   callDBus(sourceRequest.destination, sourceRequest.path, '__PANDATASK_SOURCE_INTERFACE__', 'Record', JSON.stringify(reply));

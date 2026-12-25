@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-toolbar-reach"
+description = "Enables the set_toolbar_reach command without any pre-configured scope."
+commands.allow = ["set_toolbar_reach"]
+
+[[permission]]
+identifier = "deny-set-toolbar-reach"
+description = "Denies the set_toolbar_reach command without any pre-configured scope."
+commands.deny = ["set_toolbar_reach"]

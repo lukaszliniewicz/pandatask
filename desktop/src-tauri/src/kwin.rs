@@ -404,6 +404,7 @@ fn apply(script: &Script) -> Result<InFlight, ()> {
             "above": script.above, "activate": script.activate,
             "caption": script.caption, "toolbarCaption": script.toolbar_caption,
             "beside": script.beside_toolbar, "place": script.place,
+            "toolbarMargin": crate::capture_windows::TOOLBAR_MARGIN,
             "returnTo": script.return_to,
         });
         let mut output = OpenOptions::new()
