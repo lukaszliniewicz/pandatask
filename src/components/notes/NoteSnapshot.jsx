@@ -5,19 +5,9 @@ import NoteAssets from './NoteAssets';
 import NoteDesktopSource from './NoteDesktopSource';
 import { formatDateTimeWithZone } from '../../dateFormat.mjs';
 import { htmlText } from '../../notes/noteName.mjs';
+import { isDesktopCapture, quotation } from '../../notes/combineNotes.mjs';
 import { __, sprintf } from '@wordpress/i18n';
 import { interpolateTextParts } from '../../utils.js';
-
-const isDesktopCapture = (source) => source.namespace === 'pandatask-capture:v1';
-
-/**
- * Words typed or pasted into Capture are the note itself. Only a selection in another application is a quotation,
- * and it is not repeated when the note already holds it.
- */
-const quotation = (source, text) => {
-  const quoted = !isDesktopCapture(source) || [ 'accessibility', 'primary' ].includes(source.locator?.observation?.method) ? source.excerpt : '';
-  return quoted && text.includes(quoted.replace(/\s+/gu, ' ').trim()) ? '' : quoted;
-};
 
 /** One complete presentation for current, historical and conflict snapshots. */
 const NoteSnapshot = ({ note, children, showAssets = true }) => {

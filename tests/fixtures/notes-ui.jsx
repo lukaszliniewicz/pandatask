@@ -30,7 +30,7 @@ const pictureNotes=mode==='images'?[{...note,title:'Seminar agenda and poster',e
 // One article read in the morning, kept in fragments, and two notes beside it.
 const article={key:'a'.repeat(64),title:'Whose memory is it? Groups, dreams and the social unconscious',url:'https://journal.example.org/articles/whose-memory'};
 const paper={key:'b'.repeat(64),title:'Case discussion, second draft.pdf',url:''};
-const fragment=(id,source,excerpt,quote,created)=>({...note,id,title:'',display_title:excerpt,content:`<p>${excerpt}</p>`,excerpt,quote,source,source_group:source,image:null,image_count:0,created_at:created,updated_at:created});
+const fragment=(id,source,excerpt,quote,created)=>({...note,id,title:'',display_title:excerpt,content:`<p>${excerpt}</p>`,excerpt,quote,source,source_group:source,sources:source?[{id:id*10,kind:'web',namespace:'web',url:source.url,title:source.title,excerpt:quote||(excerpt.startsWith('“')?excerpt.slice(1,-1):'')}]:[],image:null,image_count:0,created_at:created,updated_at:created});
 const readingNotes=mode==='groups'?[
  fragment(301,article,'Read this next to the case we discussed in October: the same silence, told from the other side.','','2026-10-15T12:10:00Z'),
  fragment(302,article,'“A group remembers what none of its members can say alone.”','','2026-10-15T09:12:00Z'),

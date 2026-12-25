@@ -10,6 +10,7 @@ import { EmptyState } from '../ui';
 import { Checkbox } from '../ui';
 import NoteDialog from './NoteDialog';
 import { htmlText } from '../../notes/noteName.mjs';
+import { combinedAudience, combinedContent } from '../../notes/combineNotes.mjs';
 import NoteListGroup from './NoteListGroup';
 import NoteListRow from './NoteListRow';
 import Button from '../ui/Button';
@@ -338,6 +339,17 @@ const NoteCollection = ( {
 							boardDisplayName={ boardDisplayName }
 							onOpen={ openNote }
 							onAdd={ ( chosen ) => setDialog( { create: true, keepWith: chosen } ) }
+							onCombine={ ( chosen, notes ) =>
+								setDialog( {
+									create: true,
+									keepWith: chosen,
+									combined: {
+										title: chosen.source.title,
+										content: combinedContent( notes ),
+										...combinedAudience( notes ),
+									},
+								} )
+							}
 						/>
 					) : (
 						<NoteListRow
@@ -384,8 +396,9 @@ const NoteCollection = ( {
 					noteId={ dialog.noteId }
 					initialCapture={ dialog.capture }
 					keepWith={ dialog.keepWith }
-					defaults={
-						targetId
+					defaults={ {
+						...dialog.combined,
+						...( targetId
 							? {
 									references: [
 										{
@@ -394,8 +407,8 @@ const NoteCollection = ( {
 										},
 									],
 								}
-							: {}
-					}
+							: {} ),
+					} }
 					onSaved={ showSavedNote }
 					onShowSavedNote={ () => setDialog( null ) }
 					onClose={ () => {

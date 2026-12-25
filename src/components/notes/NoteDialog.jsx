@@ -93,7 +93,7 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},keepWith=null,onC
     {activeId && !deletedId && query.isPending && <p role="status">{__( 'Opening note…', 'pandatask' )}</p>}
     {activeId && !deletedId && query.isError && <p className="pandat69-error" role="alert">{__( 'This note is unavailable. It may have been removed or your access may have changed.', 'pandatask' )}{' '}<button type="button" onClick={()=>query.refetch()}>{__( 'Try again', 'pandatask' )}</button></p>}
     {editing && note && (!note.can_edit || note.trashed_at) && <p role="alert">{__( 'This note can no longer be edited. Reload before continuing.', 'pandatask' )}</p>}
-    {keepWith && !activeId && <p className="pandat69-ui-field-hint">{sprintf(
+    {keepWith && !activeId && <p className="pandat69-ui-field-hint">{defaults.content ? __( 'A draft made from the notes you keep from this source. They stay as they are; their images and files are not copied.', 'pandatask' ) : sprintf(
       /* translators: %s: title of the page or document the note is about. */
       __( 'Kept with your notes from “%s”.', 'pandatask' ),
       keepWith.source.title

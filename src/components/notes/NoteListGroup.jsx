@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useState } from 'react';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { formatDateTimeWithZone } from '../../dateFormat.mjs';
+import { notesApi } from '../../api/notes';
+import { useConfig } from '../../context/ConfigContext';
 import { useNotes } from '../../hooks/useNotes';
 import { safeNoteSourceUrl } from '../../notes/captureNote.mjs';
 import Icon from '../Icon';
@@ -10,7 +12,8 @@ import NoteListRow from './NoteListRow';
 const SHOWN = 100;
 
 /** Notes from one text: a single row that unfolds into them, in reading order. */
-const NoteListGroup = ( { group, filters, selectedNoteId, boardDisplayName, onOpen, onAdd } ) => {
+const NoteListGroup = ( { group, filters, selectedNoteId, boardDisplayName, onOpen, onAdd, onCombine } ) => {
+	const { apiClient } = useConfig();
 	const panelId = useId();
 	const latestSelected = group.latest.id === selectedNoteId;
 	const [ open, setOpen ] = useState( latestSelected );
@@ -24,6 +27,25 @@ const NoteListGroup = ( { group, filters, selectedNoteId, boardDisplayName, onOp
 		open
 	);
 	const notes = query.isError ? [] : query.data?.notes || [];
+	const [ combining, setCombining ] = useState( false );
+	const [ combineError, setCombineError ] = useState( '' );
+	const combine = async () => {
+		setCombining( true );
+		setCombineError( '' );
+		try {
+			const full = [];
+			// The list holds only the beginning of each note. A few at a time spares the server.
+			for ( let start = 0; start < notes.length; start += 5 ) {
+				const some = notes.slice( start, start + 5 ).map( ( note ) => notesApi( apiClient ).get( note.id ) );
+				full.push( ...( await Promise.all( some ) ).map( ( answer ) => answer.note ) );
+			}
+			onCombine( group, full );
+		} catch {
+			setCombineError( __( 'These notes could not be loaded. Nothing was changed.', 'pandatask' ) );
+		} finally {
+			setCombining( false );
+		}
+	};
 	const url = safeNoteSourceUrl( group.source.url );
 	const facts = [
 		sprintf(
@@ -82,8 +104,14 @@ const NoteListGroup = ( { group, filters, selectedNoteId, boardDisplayName, onOp
 					<Button onClick={ () => onAdd( group ) }>
 						<Icon name="plus" size={ 16 } /> { __( 'Add a note to this source', 'pandatask' ) }
 					</Button>
+					{ notes.length > 1 && query.data.total <= notes.length && (
+						<Button onClick={ combine } disabled={ combining } aria-busy={ combining }>
+							{ __( 'Combine into one note', 'pandatask' ) }
+						</Button>
+					) }
 					{ url && <a href={ url } target="_blank" rel="noopener noreferrer">{ __( 'Open the source', 'pandatask' ) }</a> }
 				</div>
+				{ combineError && <p className="pandat69-error" role="alert">{ combineError }</p> }
 			</div>
 		</li>
 	);
