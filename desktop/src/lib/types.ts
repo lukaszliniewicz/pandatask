@@ -138,7 +138,8 @@ export type SelectionDraftResult =
 
 export type PassageResult =
   | { status: 'saved'; captureId: string; sourceUnknown: boolean }
-  | { status: 'repeated'; undone: boolean }
+  /** `moved`: into the draft, which may have been saved or discarded since. */
+  | { status: 'repeated'; fate: 'saved' | 'undone' | 'moved' }
   | { status: 'unavailable' | 'empty' | 'oversize' | 'secure' | 'changed' };
 
 export interface DeleteReceipt {
@@ -300,7 +301,8 @@ interface ToolbarPassage {
 export interface ToolbarApi {
   startWidgetDrag(): Promise<void>;
   setToolbarMenu(open: boolean): Promise<void>;
-  requestPanelAction(action: ToolbarAction): Promise<void>;
+  /** `passage` is the number of the one on show, so that a late press never reaches the next. */
+  requestPanelAction(action: ToolbarAction, passage?: number): Promise<void>;
   getToolbarState(): Promise<ToolbarState | null>;
   onToolbarState(handler: (state: ToolbarState) => void): Promise<() => void>;
 }
@@ -361,7 +363,7 @@ export interface CaptureApi {
   /** Make room for the markup editor, or go back to the remembered size. */
   setPanelMarkup(open: boolean, width: number, height: number): Promise<void>;
   publishToolbarState(toolbar: ToolbarState): Promise<void>;
-  onToolbarAction(handler: (action: ToolbarAction) => void): Promise<() => void>;
+  onToolbarAction(handler: (action: ToolbarAction, passage?: number) => void): Promise<() => void>;
   getCapturePreferences(): Promise<CapturePreferences>;
   updateCapturePreferences(update: CapturePreferencesUpdate): Promise<CapturePreferences>;
   getReleaseStatus(): Promise<ReleaseStatus>;

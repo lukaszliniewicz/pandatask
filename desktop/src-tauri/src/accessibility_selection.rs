@@ -669,7 +669,9 @@ fn document_of<'a, P: AtspiSelectionProxy>(
         }
         let mut own_title = None;
         let mut own_address = String::new();
-        for (key, value) in proxy.document_attributes(node).unwrap_or_default() {
+        let attributes = proxy.document_attributes(node);
+        let unanswered = attributes.is_err();
+        for (key, value) in attributes.unwrap_or_default() {
             match key.to_ascii_lowercase().as_str() {
                 "title" | "doc-title" => own_title = optional_exposed_name(Some(value)),
                 "uri" | "url" | "docurl" | "doc-url" => own_address = value,
@@ -677,7 +679,7 @@ fn document_of<'a, P: AtspiSelectionProxy>(
             }
         }
         let without_address =
-            own_address.is_empty() || own_address.starts_with(CHROMIUM_PDF_VIEWER);
+            !unanswered && (own_address.is_empty() || own_address.starts_with(CHROMIUM_PDF_VIEWER));
         let observed = observed_document_uri(&own_address);
         if address.is_some() && observed != address {
             break;
@@ -698,7 +700,8 @@ fn document_of<'a, P: AtspiSelectionProxy>(
         }
         address = observed;
         nearest = false;
-        // An address that is not recorded must not be replaced by another one.
+        // An address that is not recorded or not known must not be replaced by
+        // another one.
         if address.is_none() && !without_address {
             break;
         }
@@ -1974,6 +1977,9 @@ mod tests {
         ) -> Result<Vec<(String, String)>, ()> {
             self.method_calls.push("GetAttributes");
             if let Some((_, address)) = self.documents.get(&node.path) {
+                if *address == UNANSWERED {
+                    return Err(());
+                }
                 return Ok(vec![
                     ("Title".to_owned(), String::new()),
                     ("URI".to_owned(), (*address).to_owned()),
@@ -2255,6 +2261,9 @@ mod tests {
         selected
     }
 
+    /// A document whose application fails to say what it is.
+    const UNANSWERED: &str = "unanswered";
+
     #[test]
     fn a_pdf_in_chromium_has_the_address_outside_its_viewer() {
         let file = "file:///tmp/case.pdf";
@@ -2300,6 +2309,10 @@ mod tests {
             assert_eq!(selected.document_uri, None, "{kept_out}");
             assert_eq!(selected.document_title.as_deref(), Some("Inner"));
         }
+        // Nothing is known about this one, so the page around it does not stand in.
+        let selected = chromium_selection(&[("An article", page), ("Inner", UNANSWERED)]);
+        assert_eq!(selected.document_uri, None);
+        assert_eq!(selected.document_title.as_deref(), Some("Inner"));
     }
 
     #[test]

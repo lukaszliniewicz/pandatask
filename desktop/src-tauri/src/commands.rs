@@ -416,7 +416,7 @@ fn stage_note_selection(
 pub struct LastPassage {
     capture_id: String,
     fingerprint: PassageFingerprint,
-    undone: bool,
+    fate: PassageFate,
     /// The passage itself, only until it is released.
     held: Option<(
         zeroize::Zeroizing<String>,
@@ -429,18 +429,17 @@ pub struct LastPassage {
 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
 impl LastPassage {
     /// What a second press on the same passage means. The shortcut has no other
-    /// use than saving, so it may save again what was undone. The pencil is
+    /// use than saving, so it saves again what is no longer a note of its own.
+    /// The pencil is
     /// also the way to an empty note, while the old passage is still selected.
     fn repeated(
         &self,
         fingerprint: &PassageFingerprint,
         by_shortcut: bool,
     ) -> Option<PassageResult> {
-        (self.fingerprint.same_passage(fingerprint) && !(self.undone && by_shortcut)).then_some(
-            PassageResult::Repeated {
-                undone: self.undone,
-            },
-        )
+        let saved = self.fate == PassageFate::Saved;
+        (self.fingerprint.same_passage(fingerprint) && (saved || !by_shortcut))
+            .then_some(PassageResult::Repeated { fate: self.fate })
     }
 }
 
@@ -474,6 +473,16 @@ impl PassageFingerprint {
     }
 }
 
+/// What became of a passage after it was saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PassageFate {
+    Saved,
+    Undone,
+    /// Into the draft, which may have been saved or discarded since.
+    Moved,
+}
+
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(
     tag = "status",
@@ -486,7 +495,7 @@ pub enum PassageResult {
         source_unknown: bool,
     },
     Repeated {
-        undone: bool,
+        fate: PassageFate,
     },
     Empty,
     Unavailable,
@@ -600,7 +609,7 @@ fn save_selected_passage(
     *last = Some(LastPassage {
         capture_id: receipt.capture_id.clone(),
         fingerprint,
-        undone: false,
+        fate: PassageFate::Saved,
         held: Some((text, source)),
         hide_toolbar,
     });
@@ -712,7 +721,7 @@ pub async fn undo_passage<R: Runtime>(
             &capture_id,
             |spool, last, _, _| {
                 spool.undo_passage(&capture_id)?;
-                last.undone = true;
+                last.fate = PassageFate::Undone;
                 Ok(())
             },
         )
@@ -740,7 +749,7 @@ pub async fn move_passage_to_draft<R: Runtime>(
         let moved = finish_passage(
             &app.state::<AppState>(),
             &capture_id,
-            |spool, _, text, source| {
+            |spool, last, text, source| {
                 let source_unknown = source
                     .as_ref()
                     .is_none_or(|source| !source.has_known_source());
@@ -755,6 +764,7 @@ pub async fn move_passage_to_draft<R: Runtime>(
                     text,
                     source,
                 )?;
+                last.fate = PassageFate::Moved;
                 Ok(SelectionDraftResult::Imported {
                     draft: Box::new(draft),
                     primary,
@@ -2139,12 +2149,15 @@ pub async fn set_toolbar_menu<R: Runtime>(
 }
 
 /// The toolbar passes a click on; the panel's renderer decides what happens.
+/// `passage` is the one the toolbar showed at the time.
 #[tauri::command]
 pub fn request_panel_action<R: Runtime>(
     app: AppHandle<R>,
     action: ToolbarAction,
+    passage: Option<u32>,
 ) -> std::result::Result<(), String> {
-    capture_windows::tell_panel(&app, "capture-toolbar-action", action).map_err(command_error)
+    capture_windows::tell_panel(&app, "capture-toolbar-action", (action, passage))
+        .map_err(command_error)
 }
 
 /// The panel tells the toolbar what to show. The last state is kept for a
@@ -2666,7 +2679,7 @@ mod tests {
         let mut last = LastPassage {
             capture_id: "capture".to_owned(),
             fingerprint: PassageFingerprint::new("Passage", Some(&article)),
-            undone: false,
+            fate: PassageFate::Saved,
             held: None,
             hide_toolbar: false,
         };
@@ -2680,10 +2693,23 @@ mod tests {
             assert!(last.repeated(&elsewhere, by_shortcut).is_none());
             assert!(last.repeated(&other, by_shortcut).is_none());
         }
-        // After Undo the shortcut saves again, and the pencil opens an empty note.
-        last.undone = true;
-        assert!(last.repeated(&same, true).is_none());
-        assert!(last.repeated(&same, false).is_some());
+        // Once it is no note of its own any more, the shortcut saves it again,
+        // and the pencil opens the panel and says why.
+        for fate in [PassageFate::Undone, PassageFate::Moved] {
+            last.fate = fate;
+            assert!(last.repeated(&same, true).is_none());
+            assert_eq!(
+                last.repeated(&same, false),
+                Some(PassageResult::Repeated { fate })
+            );
+        }
+        assert_eq!(
+            serde_json::to_value(PassageResult::Repeated {
+                fate: PassageFate::Moved
+            })
+            .unwrap(),
+            serde_json::json!({ "status": "repeated", "fate": "moved" })
+        );
     }
 
     #[cfg(all(target_os = "linux", feature = "desktop-selection"))]

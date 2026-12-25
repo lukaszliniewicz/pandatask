@@ -97,7 +97,7 @@ export const tauriCaptureApi: CaptureApi = {
   setPanelOpen: (open) => invoke<void>('set_panel_open', { open }),
   setPanelMarkup: (open, width, height) => invoke<void>('set_panel_markup', { open, width, height }),
   publishToolbarState: (toolbar) => invoke<void>('publish_toolbar_state', { toolbar }),
-  onToolbarAction: (handler) => listen<ToolbarAction>('capture-toolbar-action', (event) => handler(event.payload)),
+  onToolbarAction: (handler) => listen<[ToolbarAction, number | null]>('capture-toolbar-action', ({ payload: [action, passage] }) => handler(action, passage ?? undefined)),
   getCapturePreferences: () => invoke<CapturePreferences>('get_capture_preferences'),
   updateCapturePreferences: (update) => invoke<CapturePreferences>('update_capture_preferences', { update }),
   getReleaseStatus: () => invoke<ReleaseStatus>('get_release_status'),

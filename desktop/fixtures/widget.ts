@@ -10,7 +10,7 @@ let quickCaptureListener: (() => void) | null = null;
 let nativeFocusListener: ((focused: boolean) => void) | null = null;
 let plainOpenPending = false;
 let pendingShortcut: string | null = null;
-let passage: { captureId: string; undone: boolean } | null = null;
+let passage: { captureId: string; fate: 'saved' | 'undone' | 'moved' } | null = null;
 const selectionExample = new URLSearchParams(location.search).get('selection') ?? 'empty';
 const normalSize = new URLSearchParams(location.search).get('size') === 'minimum' ? [352, 252] : [440, 480];
 let expandedSize = normalSize;
@@ -155,14 +155,18 @@ const api: CaptureApi = {
     pendingShortcut = null;
     if (mode === 'storage-error') throw new Error('Disposable storage fault');
     if (selectionExample === 'empty' || selectionExample === 'secure' || selectionExample === 'unavailable') return { status: selectionExample };
-    if (passage) return { status: 'repeated', undone: passage.undone };
-    passage = { captureId: crypto.randomUUID(), undone: false };
+    if (passage) return { status: 'repeated', fate: passage.fate };
+    passage = { captureId: accepted(undefined, '“Make the next step small enough to start.”').captureId, fate: 'saved' };
     report('Passage saved as a note of its own (simulated).');
     return { status: 'saved', captureId: passage.captureId, sourceUnknown: selectionExample === 'unknown' };
   },
   releasePassage: async () => report('Passage released for delivery (simulated).'),
-  undoPassage: async () => { if (passage) passage.undone = true; report('Passage taken back (simulated).'); },
-  movePassageToDraft: (_captureId, id, revision) => api.captureSelectionForNote(id, revision),
+  undoPassage: async (captureId) => { if (passage) passage.fate = 'undone'; await api.deleteCapture(captureId); report('Passage taken back (simulated).'); },
+  movePassageToDraft: async (captureId, id, revision) => {
+    const moved = await api.captureSelectionForNote(id, revision);
+    if (moved.status === 'imported') { if (passage) passage.fate = 'moved'; await api.deleteCapture(captureId); }
+    return moved;
+  },
   captureSelectionForNote: async (id, revision) => {
     if (mode === 'storage-error') throw new Error('Disposable storage fault');
     if (selectionExample === 'empty') return { status: 'empty' };
@@ -182,7 +186,12 @@ const api: CaptureApi = {
     if (!receipt) throw new Error('Capture absent');
     return { ...receipt, text: texts.get(id) ?? '' };
   },
-  deleteCapture: async (captureId) => ({ captureId, deletedAtMs: Date.now() }),
+  deleteCapture: async (captureId) => {
+    const index = receipts.findIndex((receipt) => receipt.captureId === captureId);
+    if (index >= 0) receipts.splice(index, 1);
+    destinations.delete(captureId);
+    return { captureId, deletedAtMs: Date.now() };
+  },
   acknowledgeAppendIntent: async () => undefined,
   exportRecovery: async () => ({ cancelled: true, captureCount: 0 }),
   importRecovery: async () => ({ cancelled: true, importedCount: 0, skippedCount: 0 }),

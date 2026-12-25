@@ -49,7 +49,8 @@
 
   function waitForPassage() {
     window.clearTimeout(passageTimer);
-    passageTimer = window.setTimeout(() => void send('passage-done'), PASSAGE_MS);
+    const shown = passageShown;
+    passageTimer = window.setTimeout(() => void send('passage-done', shown), PASSAGE_MS);
   }
   const writeBlocked = $derived(!connected || !status.ready || status.busy || status.selecting || status.screenshotBusy);
   const screenshotBlocked = $derived(!connected || !status.ready || status.screenshotBusy || status.audioBusy || !idle);
@@ -79,9 +80,9 @@
     failed = false;
   }
 
-  async function send(action: ToolbarAction) {
+  async function send(action: ToolbarAction, about?: number) {
     try {
-      await api.requestPanelAction(action);
+      await api.requestPanelAction(action, about);
       failed = false;
     } catch {
       failed = true;
@@ -177,8 +178,8 @@
       </button>
       {#if passage?.comment}
       <!-- The pencil keeps its place, ready for the next passage. -->
-      <button class="snap-choice" type="button" onclick={() => void send('passage-undo')} title="Take the passage back; nothing is saved">Undo</button>
-      <button class="snap-choice" type="button" onclick={() => void send('passage-comment')} title="Open the passage and write about it">{passage.comment}</button>
+      <button class="snap-choice" type="button" onclick={() => void send('passage-undo', passageShown)} title="Take the passage back; nothing is saved">Undo</button>
+      <button class="snap-choice" type="button" onclick={() => void send('passage-comment', passageShown)} title="Open the passage and write about it">{passage.comment}</button>
       {:else}
       <button class="toolbar-button" type="button" onclick={() => void send('task')} disabled={writeBlocked} aria-label="Add a task" title="Add selected text to a task, or write a new task for your Inbox">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11v8H5V4h10M9 11l3 3 8-9" /></svg>

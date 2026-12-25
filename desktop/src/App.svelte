@@ -187,7 +187,7 @@
     void (async () => {
       // First, so that the toolbar works while the draft is still opening.
       try {
-        const unlisten = await api.onToolbarAction((action) => { void runToolbarAction(action); });
+        const unlisten = await api.onToolbarAction((action, about) => { void runToolbarAction(action, about); });
         if (disposed) unlisten(); else { stopToolbarActions = unlisten; toolbarConnected = true; }
       } catch { /* The shortcut and the tray still open the panel. */ }
       try {
@@ -317,7 +317,7 @@
   }
 
   $effect(() => {
-    if (view !== 'recent') {
+    if (!open || view !== 'recent') {
       if (summaries.size) summaries = new Map();
       return;
     }
@@ -328,7 +328,7 @@
 
   async function describeReceipts(captureIds: string[]) {
     const loaded = await api.listCaptureSummaries(captureIds).catch(() => []);
-    if (view !== 'recent') return;
+    if (!open || view !== 'recent') return;
     // What cannot be read is not asked for again.
     const missing = captureIds.map((captureId) => ({ captureId, beginning: null, source: null }));
     summaries = new Map([...summaries, ...[...missing, ...loaded].map((summary) => [summary.captureId, summary] as const)]);
@@ -695,7 +695,9 @@
     void api.forgetSelectionSource().catch(() => undefined);
   }
 
-  async function runToolbarAction(action: ToolbarAction) {
+  async function runToolbarAction(action: ToolbarAction, about?: number) {
+    // The next passage can arrive while a button for the one before is pressed.
+    if (about !== undefined && about !== passage?.shown) return;
     // Marks live only in the editor: whatever is asked for, show it first.
     if (markup && !['hide', 'passage-undo', 'passage-done'].includes(action)) { await setPanelOpen(true); return; }
     switch (action) {
@@ -799,10 +801,15 @@
         void refreshReceipts();
       } else if (result.status === 'repeated' && requestId) {
         write = false;
-        showPassage(null, 'Already saved');
+        // While the passage can still be undone, that stays on offer.
+        showPassage(passage?.captureId ?? null, 'Already saved');
       } else if (result.status === 'repeated') {
         feedbackKind = 'idle';
-        feedback = result.undone ? 'You took the selected passage back, so it is left out.' : 'The selected passage is already saved as a note of its own.';
+        feedback = {
+          saved: 'The selected passage is already saved as a note of its own.',
+          undone: 'You took the selected passage back, so it is left out.',
+          moved: 'You moved the selected passage into a draft, so it is left out.',
+        }[result.fate];
       } else if (result.status !== 'empty') {
         explainUnread(result.status);
       }

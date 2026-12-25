@@ -83,7 +83,8 @@ Recent, and in Pandatask since 1.10.0.
 
 Clicking the pencil again while the same passage is still selected opens an empty
 note and says why. With nothing selected it opens an empty note too. The shortcut answers "Already saved"
-instead, or saves the passage again if it was undone. Capture knows the last
+instead, with Undo and Comment for as long as they are still possible, or saves
+the passage again if it was undone or moved into a draft. Capture knows the last
 passage only by a hash of its text and address, until it is closed. If Capture
 is closed or crashes during the seven seconds, the passage stays saved and is
 sent after two minutes.

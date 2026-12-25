@@ -934,10 +934,11 @@ describe('Capture capture surface', () => {
     });
 
     it.each([
-      [false, 'already saved as a note of its own'],
-      [true, 'You took the selected passage back'],
-    ])('opens an empty note when the pencil meets it again (undone: %s)', async (undone, message) => {
-      const api = apiWith({ savePassage: vi.fn().mockResolvedValue({ status: 'repeated', undone }) });
+      ['saved' as const, 'already saved as a note of its own'],
+      ['undone' as const, 'You took the selected passage back'],
+      ['moved' as const, 'You moved the selected passage into a draft'],
+    ])('opens an empty note when the pencil meets it again (%s)', async (fate, message) => {
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValue({ status: 'repeated', fate }) });
       await renderCapture(api);
       await openPanel();
       expect((panel().getByLabelText('What do you want to remember?') as HTMLTextAreaElement).value).toBe('');
@@ -946,7 +947,7 @@ describe('Capture capture surface', () => {
     });
 
     it('leaves no old remark about it in the panel, and keeps other messages', async () => {
-      const api = apiWith({ savePassage: vi.fn().mockResolvedValueOnce({ status: 'repeated', undone: false }).mockResolvedValue({ status: 'empty' }) });
+      const api = apiWith({ savePassage: vi.fn().mockResolvedValueOnce({ status: 'repeated', fate: 'saved' }).mockResolvedValue({ status: 'empty' }) });
       await renderCapture(api);
       await clickToolbar('Open quick capture');
       await waitFor(() => expect(captureStatus().textContent).toContain('already saved'));
@@ -965,12 +966,47 @@ describe('Capture capture surface', () => {
     it('is not saved again by the shortcut', async () => {
       const api = apiWith({
         consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce({ kind: 'selection', requestId: 'again' }).mockResolvedValue(null),
-        savePassage: vi.fn().mockResolvedValue({ status: 'repeated', undone: false }),
+        savePassage: vi.fn().mockResolvedValue({ status: 'repeated', fate: 'saved' }),
       });
       await renderCapture(api);
       expect((await toolbar().findByRole('status')).textContent).toBe('Already saved');
       expect(toolbar().queryByRole('button', { name: 'Undo' })).toBeNull();
       expect(panelWindow().hidden).toBe(true);
+    });
+
+    it('can still be undone while the shortcut says that it is saved already', async () => {
+      const again = { kind: 'selection', requestId: 'again' };
+      let request: (() => void) | undefined;
+      const api = apiWith({
+        consumeQuickCaptureRequest: vi.fn().mockResolvedValueOnce(again).mockResolvedValueOnce(again).mockResolvedValue(null),
+        savePassage: vi.fn().mockResolvedValueOnce(savedPassage).mockResolvedValue({ status: 'repeated', fate: 'saved' }),
+        undoPassage: vi.fn().mockResolvedValue(undefined),
+        onOpenQuickCapture: vi.fn(async (handler) => { request = handler; return () => undefined; }),
+      });
+      await renderCapture(api);
+      await waitFor(() => expect(toolbar().queryByRole('status')?.textContent).toBe('Saved'));
+      request?.();
+      await waitFor(() => expect(toolbar().queryByRole('status')?.textContent).toBe('Already saved'));
+      expect(api.releasePassage).not.toHaveBeenCalled();
+      await clickToolbar('Undo');
+      expect(api.undoPassage).toHaveBeenCalledExactlyOnceWith(savedPassage.captureId);
+    });
+
+    it('is not reached by a button pressed for the one before', async () => {
+      const next = { ...savedPassage, captureId: '01993a2c-0d40-7000-9000-000000000201' };
+      const api = apiWith({
+        savePassage: vi.fn().mockResolvedValueOnce(savedPassage).mockResolvedValue(next),
+        undoPassage: vi.fn().mockResolvedValue(undefined),
+      });
+      const commands = await renderCapture(api);
+      await clickToolbar('Open quick capture');
+      const first = (await commands.getToolbarState())!.passage!.shown;
+      await clickToolbar('Open quick capture');
+      await waitFor(async () => expect((await commands.getToolbarState())!.passage!.shown).not.toBe(first));
+      await commands.requestPanelAction('passage-undo', first);
+      expect(api.undoPassage).not.toHaveBeenCalled();
+      await clickToolbar('Undo');
+      expect(api.undoPassage).toHaveBeenCalledExactlyOnceWith(next.captureId);
     });
 
     it('turns an empty task draft into a note when there is nothing to save', async () => {
@@ -1018,6 +1054,13 @@ describe('Capture capture surface', () => {
     await selectView('Recent');
     await panel().findByRole('list', { name: 'An article' });
     expect(api.listCaptureSummaries).toHaveBeenCalledTimes(2);
+    // What was read is not kept while the panel is closed.
+    await closePanel();
+    await panelClosed();
+    await openPanel();
+    await selectView('Recent');
+    await panel().findByRole('list', { name: 'An article' });
+    expect(api.listCaptureSummaries).toHaveBeenCalledTimes(3);
   });
 
   it('shows an added passage from its first line and keeps the cursor at the end', async () => {

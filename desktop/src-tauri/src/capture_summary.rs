@@ -75,8 +75,8 @@ fn source(observed: &SourceObservation) -> Option<SummarySource> {
     let address = observed
         .url
         .as_deref()
-        .map(without_place)
-        .or(observed.file_locator.as_deref());
+        .or(observed.file_locator.as_deref())
+        .map(without_place);
     let title = [&observed.title, &observed.window]
         .into_iter()
         .flatten()
@@ -157,6 +157,21 @@ mod tests {
             "https://example.test/#/room/1"
         );
         assert_eq!(summaries[3].source, None);
+    }
+
+    #[test]
+    fn a_page_of_a_document_is_a_place_in_it() {
+        let key = |address: &str| {
+            source(&from_page("A case", address).source)
+                .expect("document")
+                .key
+        };
+        assert_eq!(key("file:///tmp/a.pdf#page=2"), "file:///tmp/a.pdf");
+        assert_eq!(key("file:///tmp/a.pdf"), "file:///tmp/a.pdf");
+        assert_eq!(
+            key("https://example.test/#/page"),
+            "https://example.test/#/page"
+        );
     }
 
     #[test]
