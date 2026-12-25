@@ -52,6 +52,9 @@ pub enum ToolbarAction {
     ScreenshotMarkup,
     Audio,
     DiscardAudio,
+    PassageUndo,
+    PassageComment,
+    PassageDone,
     Hide,
 }
 
@@ -72,6 +75,18 @@ pub struct ToolbarState {
     pub can_hide: bool,
     pub can_open_settings: bool,
     pub problem: Option<String>,
+    pub passage: Option<ToolbarPassage>,
+}
+
+/// A passage that was just saved. The toolbar offers what can still be done.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToolbarPassage {
+    /// Changes with every passage, so that each is shown for its full time.
+    pub shown: u32,
+    pub label: String,
+    /// What the button beside Undo says, or neither button.
+    pub comment: Option<String>,
 }
 
 #[cfg(test)]
@@ -91,6 +106,9 @@ mod tests {
             (ToolbarAction::ScreenshotMarkup, "screenshot-markup"),
             (ToolbarAction::Audio, "audio"),
             (ToolbarAction::DiscardAudio, "discard-audio"),
+            (ToolbarAction::PassageUndo, "passage-undo"),
+            (ToolbarAction::PassageComment, "passage-comment"),
+            (ToolbarAction::PassageDone, "passage-done"),
             (ToolbarAction::Hide, "hide"),
         ] {
             assert_eq!(serde_json::to_value(action).unwrap(), name);

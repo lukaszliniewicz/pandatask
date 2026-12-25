@@ -35,6 +35,12 @@ pub(crate) const MAX_ACCESSIBILITY_NODES: usize = 96;
 // KWrite's editor sits eleven levels below its application root. Retain the
 // global node/time caps while admitting ordinary nested Qt/office documents.
 pub(crate) const MAX_ACCESSIBILITY_DEPTH: usize = 16;
+/// From the focused text up to its window, a single path. The text of a PDF
+/// sits eighteen levels deep in Chrome.
+const MAX_ACCESSIBILITY_ANCESTORS: usize = 32;
+/// The viewer Chromium browsers show a PDF in. Its page has this address, and
+/// the page around it that of the PDF.
+const CHROMIUM_PDF_VIEWER: &str = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/";
 pub(crate) const MAX_ACCESSIBILITY_APPLICATIONS: usize = 64;
 pub(crate) const MAX_ACCESSIBILITY_CHILDREN_PER_NODE: usize = 64;
 pub(crate) const MAX_ACCESSIBILITY_SELECTION_CHARS: i32 = (MAX_CAPTURE_BYTES / 4) as i32;
@@ -454,7 +460,7 @@ fn validate_focus_path<P: AtspiSelectionProxy>(
     }
     let mut current = candidate.clone();
     let mut ancestors = Vec::new();
-    for _ in 0..MAX_ACCESSIBILITY_DEPTH {
+    for _ in 0..MAX_ACCESSIBILITY_ANCESTORS {
         if !call_budget_remaining(deadline) || *visited >= MAX_ACCESSIBILITY_NODES {
             return Err(Unavailable);
         }
@@ -628,6 +634,79 @@ fn observed_document_uri(value: &str) -> Option<String> {
         return None;
     }
     matches!(uri.scheme(), "https" | "http" | "file").then(|| value.to_owned())
+}
+
+/// The title and address of the document on this path, nearest first. No other
+/// accessible object and no window title becomes a document identity.
+///
+/// Chromium calls every element a document. Those of a page repeat its address,
+/// and the outermost of them has the title.
+fn document_of<'a, P: AtspiSelectionProxy>(
+    proxy: &mut P,
+    path: impl Iterator<Item = &'a AccessibleNode>,
+    deadline: Instant,
+) -> (Option<String>, Option<String>) {
+    let mut title = None;
+    let mut address: Option<String> = None;
+    let mut nearest = true;
+    for node in path {
+        if !call_budget_remaining(deadline) {
+            break;
+        }
+        let is_document = proxy
+            .interfaces(node)
+            .unwrap_or_default()
+            .iter()
+            .any(|value| value == DOCUMENT_INTERFACE);
+        if !is_document {
+            if address.is_some() {
+                break;
+            }
+            continue;
+        }
+        if !call_budget_remaining(deadline) {
+            break;
+        }
+        let mut own_title = None;
+        let mut own_address = String::new();
+        let attributes = proxy.document_attributes(node);
+        let unanswered = attributes.is_err();
+        for (key, value) in attributes.unwrap_or_default() {
+            match key.to_ascii_lowercase().as_str() {
+                "title" | "doc-title" => own_title = optional_exposed_name(Some(value)),
+                "uri" | "url" | "docurl" | "doc-url" => own_address = value,
+                _ => {}
+            }
+        }
+        let without_address =
+            !unanswered && (own_address.is_empty() || own_address.starts_with(CHROMIUM_PDF_VIEWER));
+        let observed = observed_document_uri(&own_address);
+        if address.is_some() && observed != address {
+            break;
+        }
+        if nearest || observed.is_some() {
+            if own_title.is_none() && call_budget_remaining(deadline) {
+                own_title = proxy
+                    .exposed_name(node)
+                    .ok()
+                    .flatten()
+                    .and_then(|name| optional_exposed_name(Some(name)));
+            }
+            // The name of a part without an address is not that of the page.
+            if address.is_none() && observed.is_some() {
+                title = None;
+            }
+            title = own_title.or(title);
+        }
+        address = observed;
+        nearest = false;
+        // An address that is not recorded or not known must not be replaced by
+        // another one.
+        if address.is_none() && !without_address {
+            break;
+        }
+    }
+    (title, address)
 }
 
 fn bounded_metadata_text(value: &str) -> bool {
@@ -917,47 +996,12 @@ fn selection_from_context<P: AtspiSelectionProxy>(
         .then(|| proxy.exposed_name(&context.window).ok().flatten())
         .flatten()
         .and_then(|value| optional_exposed_name(Some(value)));
-    let mut document_title = None;
-    let mut document_uri = None;
-    // Query only the actual focus path, nearest document first. No arbitrary
-    // accessible object or window title becomes a document identity.
-    for node in std::iter::once(&focus).chain(context.ancestors.iter().rev()) {
-        if !call_budget_remaining(deadline) {
-            break;
-        }
-        if !proxy
-            .interfaces(node)
-            .unwrap_or_default()
-            .iter()
-            .any(|value| value == DOCUMENT_INTERFACE)
-        {
-            continue;
-        }
-        if !call_budget_remaining(deadline) {
-            break;
-        }
-        if let Ok(attributes) = proxy.document_attributes(node) {
-            for (key, value) in attributes {
-                match key.to_ascii_lowercase().as_str() {
-                    "title" | "doc-title" => {
-                        document_title = optional_exposed_name(Some(value));
-                    }
-                    "uri" | "url" | "docurl" | "doc-url" => {
-                        document_uri = observed_document_uri(&value);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        if document_title.is_none() && call_budget_remaining(deadline) {
-            document_title = proxy
-                .exposed_name(node)
-                .ok()
-                .flatten()
-                .and_then(|v| optional_exposed_name(Some(v)));
-        }
-        break;
-    }
+    let (document_title, document_uri) = document_of(
+        proxy,
+        std::iter::once(&focus).chain(context.ancestors.iter().rev()),
+        // The check below still needs its time, and a source is optional.
+        deadline - ACCESSIBILITY_TOTAL_BUDGET / 4,
+    );
     // Metadata and expanded text belong to the same focus path. A user switch
     // during this one-shot read invalidates the observation instead of pairing
     // old text with a new foreground app.
@@ -1733,6 +1777,8 @@ mod tests {
         application: Result<Option<String>, ()>,
         window: Option<String>,
         attributes: Vec<(String, String)>,
+        /// Name and address of single nodes; the others share `attributes`.
+        documents: HashMap<String, (&'static str, &'static str)>,
         method_calls: Vec<&'static str>,
         focused_matches: Option<Vec<AccessibleNode>>,
         embedded: HashMap<(String, i32), AccessibleNode>,
@@ -1807,6 +1853,7 @@ mod tests {
                 application: Ok(Some("Reader".to_owned())),
                 window: None,
                 attributes: Vec::new(),
+                documents: HashMap::new(),
                 method_calls: Vec::new(),
                 focused_matches: None,
                 embedded: HashMap::new(),
@@ -1916,7 +1963,9 @@ mod tests {
         }
         fn exposed_name(&mut self, node: &AccessibleNode) -> Result<Option<String>, ()> {
             self.method_calls.push("Get");
-            if node.path.ends_with("/application") {
+            if let Some((name, _)) = self.documents.get(&node.path) {
+                Ok(Some((*name).to_owned()))
+            } else if node.path.ends_with("/application") {
                 self.application.clone()
             } else {
                 Ok(self.window.clone())
@@ -1924,9 +1973,18 @@ mod tests {
         }
         fn document_attributes(
             &mut self,
-            _node: &AccessibleNode,
+            node: &AccessibleNode,
         ) -> Result<Vec<(String, String)>, ()> {
             self.method_calls.push("GetAttributes");
+            if let Some((_, address)) = self.documents.get(&node.path) {
+                if *address == UNANSWERED {
+                    return Err(());
+                }
+                return Ok(vec![
+                    ("Title".to_owned(), String::new()),
+                    ("URI".to_owned(), (*address).to_owned()),
+                ]);
+            }
             Ok(self.attributes.clone())
         }
     }
@@ -2161,6 +2219,100 @@ mod tests {
             Some("file:///tmp/synthetic-fixture.odt")
         );
         assert!(proxy.method_calls.contains(&"GetAttributes"));
+    }
+
+    /// Every element of a Chromium window is a document. `path` leads from the
+    /// window down to the focused text.
+    fn chromium_selection(path: &[(&'static str, &'static str)]) -> VerifiedAccessibilitySelection {
+        let mut proxy = FakeProxy::one_text(&[(0, 8), (0, 8)], &["selected", "selected"]);
+        proxy.window = Some("Case report - Google Chrome".to_owned());
+        let focus = AccessibleNode::test("focus");
+        let mut parent = AccessibleNode::test("window");
+        let empty = FakeNode {
+            focused: false,
+            children: vec![],
+            interfaces: vec![DOCUMENT_INTERFACE.to_owned()],
+            ..proxy.nodes[&focus.path].clone()
+        };
+        for (index, document) in path.iter().enumerate() {
+            let node = if index + 1 == path.len() {
+                focus.clone()
+            } else {
+                AccessibleNode::test(&format!("part{index}"))
+            };
+            proxy.nodes.get_mut(&parent.path).unwrap().children = vec![node.clone()];
+            proxy
+                .nodes
+                .entry(node.path.clone())
+                .or_insert_with(|| empty.clone());
+            proxy.documents.insert(node.path.clone(), *document);
+            parent = node;
+        }
+        proxy
+            .nodes
+            .get_mut(&focus.path)
+            .unwrap()
+            .interfaces
+            .push(DOCUMENT_INTERFACE.to_owned());
+        proxy.focused_matches = Some(vec![focus]);
+        let AccessibilitySelectionResult::Exact(selected) = selection_from_proxy(&mut proxy) else {
+            panic!("exact selection");
+        };
+        selected
+    }
+
+    /// A document whose application fails to say what it is.
+    const UNANSWERED: &str = "unanswered";
+
+    #[test]
+    fn a_pdf_in_chromium_has_the_address_outside_its_viewer() {
+        let file = "file:///tmp/case.pdf";
+        let viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html";
+        let mut path = vec![("", ""); 5];
+        path.extend([("", file); 3]);
+        path.extend([("", viewer); 7]);
+        path.extend([("", ""), ("", ""), ("PDF document containing 1 page", "")]);
+        assert_eq!(path.len(), 18);
+        let selected = chromium_selection(&path);
+        assert_eq!(selected.document_uri.as_deref(), Some(file));
+        // The window has the title, the viewer only a description.
+        assert_eq!(selected.document_title, None);
+        assert_eq!(
+            selected.window.as_deref(),
+            Some("Case report - Google Chrome")
+        );
+    }
+
+    #[test]
+    fn an_element_of_a_page_does_not_name_it_and_other_addresses_are_not_replaced() {
+        let page = "https://example.test/article";
+        let selected = chromium_selection(&[
+            ("", ""),
+            ("An article", page),
+            ("", page),
+            ("Write a comment", page),
+        ]);
+        assert_eq!(selected.document_title.as_deref(), Some("An article"));
+        assert_eq!(selected.document_uri.as_deref(), Some(page));
+
+        let framed = "https://frame.example.test/";
+        let selected = chromium_selection(&[("An article", page), ("A frame", framed)]);
+        assert_eq!(selected.document_title.as_deref(), Some("A frame"));
+        assert_eq!(selected.document_uri.as_deref(), Some(framed));
+
+        for kept_out in [
+            "chrome-extension://abcdefghijklmnopabcdefghijklmnop/panel.html",
+            "https://user:password@example.test/",
+            "about:blank",
+        ] {
+            let selected = chromium_selection(&[("An article", page), ("Inner", kept_out)]);
+            assert_eq!(selected.document_uri, None, "{kept_out}");
+            assert_eq!(selected.document_title.as_deref(), Some("Inner"));
+        }
+        // Nothing is known about this one, so the page around it does not stand in.
+        let selected = chromium_selection(&[("An article", page), ("Inner", UNANSWERED)]);
+        assert_eq!(selected.document_uri, None);
+        assert_eq!(selected.document_title.as_deref(), Some("Inner"));
     }
 
     #[test]
@@ -2547,6 +2699,7 @@ mod tests {
         let source = include_str!("accessibility_selection.rs");
         assert_eq!(MAX_ACCESSIBILITY_NODES, 96);
         assert_eq!(MAX_ACCESSIBILITY_DEPTH, 16);
+        assert_eq!(MAX_ACCESSIBILITY_ANCESTORS, 32);
         assert_eq!(MAX_ACCESSIBILITY_APPLICATIONS, 64);
         assert_eq!(MAX_ACCESSIBILITY_CHILDREN_PER_NODE, 64);
         assert!(source.contains("MAX_ACCESSIBILITY_TEXT_REPLY_BODY_BYTES"));

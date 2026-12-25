@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-move-passage-to-draft"
+description = "Enables the move_passage_to_draft command without any pre-configured scope."
+commands.allow = ["move_passage_to_draft"]
+
+[[permission]]
+identifier = "deny-move-passage-to-draft"
+description = "Denies the move_passage_to_draft command without any pre-configured scope."
+commands.deny = ["move_passage_to_draft"]

@@ -7,7 +7,7 @@ export function joinWindows(
 ): { panel: CaptureApi; toolbar: ToolbarApi } {
   let state: ToolbarState | null = null;
   let show: ((next: ToolbarState) => void) | null = null;
-  let act: ((action: ToolbarAction) => void) | null = null;
+  let act: ((action: ToolbarAction, passage?: number) => void) | null = null;
   return {
     panel: {
       ...api,
@@ -17,7 +17,7 @@ export function joinWindows(
     toolbar: {
       startWidgetDrag: () => api.startWidgetDrag(),
       setToolbarMenu: async () => undefined,
-      requestPanelAction: async (action) => { act?.(action); },
+      requestPanelAction: async (action, passage) => { act?.(action, passage); },
       getToolbarState: async () => state,
       onToolbarState: async (handler) => { show = handler; return () => { show = null; }; },
       ...toolbarCommands,

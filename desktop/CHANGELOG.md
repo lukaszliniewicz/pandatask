@@ -1,7 +1,25 @@
 # Pandatask Capture changelog
 
-## Unreleased
+## 0.5.0 (25 December 2026)
 
+- Selected text becomes a note at once: press the pencil or the selection
+  shortcut, and the passage is saved with its source while the panel stays
+  closed and the keyboard goes back to what you were reading. The toolbar says
+  "Saved" for seven seconds and offers Undo and Comment. Comment moves the
+  passage into the panel, where you can write about it. If a note is already
+  started there, it reads "Add to draft". The pencil stays in its place for the
+  next passage.
+- Pressing the pencil again on the same passage opens an empty note. The
+  shortcut does not save the same passage twice in a row.
+- The task button still brings selected text into the panel.
+- Recent shows how each capture begins, and keeps the ones from the same page
+  or document together.
+- A passage from a PDF in Chrome carries the address of the PDF. Chrome tells
+  other programs about its pages only when it was started with
+  `--force-renderer-accessibility`.
+- The title of a source is that of the page, also when a part of the page with
+  a name of its own had the focus.
+- The local database is the one of 0.4.0, so going back to 0.4.1 needs no copy.
 - The line under a note names its source once, without a sentence about what
   stays saved.
 

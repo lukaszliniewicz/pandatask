@@ -277,23 +277,11 @@ impl<K: KeyProvider> Spool<K> {
         draft_id: &str,
         expected_revision: u64,
         selection_text: &str,
-        mut source: Option<SourceObservationCapture>,
+        source: Option<SourceObservationCapture>,
     ) -> Result<OrdinaryDraft> {
         validate_capture_id(draft_id)?;
         validate_capture_text(selection_text)?;
-        if let Some(source) = source.as_ref() {
-            validate_draft_selection_source(source, selection_text)?;
-            if source
-                .source
-                .quote
-                .as_ref()
-                .is_some_and(|quote| quote.exact != selection_text)
-            {
-                return Err(CaptureError::InvalidSourceObservation);
-            }
-        }
-
-        preserve_original_quote(&mut source, selection_text);
+        let source = with_passage(source, selection_text)?;
         let formatted = crate::selection_quote::format_selection(selection_text, source.as_ref());
         let transaction = self
             .connection
@@ -504,6 +492,26 @@ fn validate_draft_selection_source(source: &SourceObservationCapture, text: &str
         return Err(CaptureError::InvalidSourceObservation);
     }
     Ok(())
+}
+
+/// The source of a selection, checked against it and holding its exact words.
+pub(super) fn with_passage(
+    mut source: Option<SourceObservationCapture>,
+    passage: &str,
+) -> Result<Option<SourceObservationCapture>> {
+    if let Some(source) = source.as_ref() {
+        validate_draft_selection_source(source, passage)?;
+        if source
+            .source
+            .quote
+            .as_ref()
+            .is_some_and(|quote| quote.exact != passage)
+        {
+            return Err(CaptureError::InvalidSourceObservation);
+        }
+    }
+    preserve_original_quote(&mut source, passage);
+    Ok(source)
 }
 
 fn preserve_original_quote(source: &mut Option<SourceObservationCapture>, original: &str) {

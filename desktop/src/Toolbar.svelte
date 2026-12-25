@@ -22,6 +22,7 @@
     canHide: true,
     canOpenSettings: false,
     problem: null,
+    passage: null,
   });
   let connected = $state(false);
   let failed = $state(false);
@@ -31,8 +32,26 @@
   let menuTrigger = $state<HTMLButtonElement>();
 
   const idle = $derived(status.audioState === 'idle');
-  // A voice note started elsewhere needs the row back for its own controls.
-  $effect(() => { if (menu && !idle) void setMenu(false); });
+  const passage = $derived(idle ? status.passage : null);
+  const passageShown = $derived(passage?.shown ?? 0);
+  // A voice note or a passage saved elsewhere needs the row for its own controls.
+  $effect(() => { if (menu && (!idle || passageShown)) void setMenu(false); });
+
+  // Long enough to read three words and press one of two buttons. A pointer
+  // moving over them starts the time again, as someone is about to choose.
+  const PASSAGE_MS = 7_000;
+  let passageTimer = 0;
+  $effect(() => {
+    if (!passageShown) return;
+    waitForPassage();
+    return () => window.clearTimeout(passageTimer);
+  });
+
+  function waitForPassage() {
+    window.clearTimeout(passageTimer);
+    const shown = passageShown;
+    passageTimer = window.setTimeout(() => void send('passage-done', shown), PASSAGE_MS);
+  }
   const writeBlocked = $derived(!connected || !status.ready || status.busy || status.selecting || status.screenshotBusy);
   const screenshotBlocked = $derived(!connected || !status.ready || status.screenshotBusy || status.audioBusy || !idle);
 
@@ -61,9 +80,9 @@
     failed = false;
   }
 
-  async function send(action: ToolbarAction) {
+  async function send(action: ToolbarAction, about?: number) {
     try {
-      await api.requestPanelAction(action);
+      await api.requestPanelAction(action, about);
       failed = false;
     } catch {
       failed = true;
@@ -124,7 +143,7 @@
 <svelte:window onkeydown={closeOnEscape} onpointerdown={dismiss} onblur={() => { if (menu) void setMenu(false); }} />
 
 <main aria-label="Pandatask Capture">
-  <div class="toolbar" aria-label="Capture toolbar" role="toolbar" tabindex="-1" onpointerdown={press}>
+  <div class="toolbar" aria-label="Capture toolbar" role="toolbar" tabindex="-1" onpointerdown={press} onpointermove={() => { if (passage) waitForPassage(); }}>
     {#if menu}
     <div class="snap-choices" role="toolbar" aria-label="Screenshot actions" tabindex="-1" bind:this={menuActions} onkeydown={moveInMenu}>
       <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void setMenu(false, true)} aria-label="Back to the toolbar" title="Back">
@@ -137,6 +156,10 @@
     </div>
     {:else}
     <div class="toolbar-start">
+      {#if passage}
+      <svg class="passage-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+      <span class="passage-label" role="status" title={passage.label === 'No source' ? 'Saved. Nothing is known about where the text is from.' : undefined}>{passage.label}</span>
+      {:else}
       <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void send('settings')} disabled={!connected || !status.canOpenSettings} aria-label="Open Capture settings" title="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.5 2.8-2.4 1.4-2.7-1-3 5.2 2.2 1.8v2.8l-2.2 1.8 3 5.2 2.7-1 2.4 1.4L9 26h6l.5-2.8 2.4-1.4 2.7 1 3-5.2-2.2-1.8V13l2.2-1.8-3-5.2-2.7 1-2.4-1.4L15 3Z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
@@ -147,11 +170,17 @@
       {:else if status.problem}
         <button type="button" class="compact-attention" title={status.problem} aria-label={`Capture problem: ${status.problem}`} onclick={() => void send('problem')}>!</button>
       {/if}
+      {/if}
     </div>
-    <div class="toolbar-actions" role="group" aria-label="Capture actions" inert={status.selecting}>
-      <button class="toolbar-button" type="button" onclick={() => void send('write')} disabled={writeBlocked} aria-label="Open quick capture" title="Add selected text to a note, or write a quick note" aria-busy={status.selecting}>
+    <div class="toolbar-actions" class:toolbar-actions--passage={passage?.comment} role="group" aria-label="Capture actions" inert={status.selecting}>
+      <button class="toolbar-button" type="button" onclick={() => void send('write')} disabled={writeBlocked} aria-label="Open quick capture" title="Save selected text as a note, or write a quick note" aria-busy={status.selecting}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" /></svg>
       </button>
+      {#if passage?.comment}
+      <!-- The pencil keeps its place, ready for the next passage. -->
+      <button class="snap-choice" type="button" onclick={() => void send('passage-undo', passageShown)} title="Take the passage back; nothing is saved">Undo</button>
+      <button class="snap-choice" type="button" onclick={() => void send('passage-comment', passageShown)} title="Open the passage and write about it">{passage.comment}</button>
+      {:else}
       <button class="toolbar-button" type="button" onclick={() => void send('task')} disabled={writeBlocked} aria-label="Add a task" title="Add selected text to a task, or write a new task for your Inbox">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11v8H5V4h10M9 11l3 3 8-9" /></svg>
       </button>
@@ -190,6 +219,7 @@
       <button class="toolbar-button toolbar-button--quiet" type="button" onclick={() => void send('hide')} disabled={!connected || !status.canHide} aria-label={status.hideLabel} title={status.hideLabel}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
       </button>
+      {/if}
     </div>
     {/if}
   </div>

@@ -169,6 +169,7 @@ pub fn run() {
             );
             #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
             app.manage(note_selection::SourceAnchorState::default());
+            app.manage(note_selection::ReadingWindow::default());
             app.manage(AppState {
                 spool,
                 delivery,
@@ -178,6 +179,8 @@ pub fn run() {
                 selection_capture_pending: std::sync::atomic::AtomicBool::new(false),
                 #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
                 selection_review: std::sync::Mutex::new(None),
+                #[cfg(all(target_os = "linux", feature = "desktop-selection"))]
+                last_passage: std::sync::Mutex::new(None),
                 pending_activation_token: std::sync::Mutex::new(None),
                 toolbar_accepts_focus: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
                     false,
@@ -292,8 +295,13 @@ pub fn run() {
             desktop_shortcuts::configure_shortcuts,
             commands::save_text_capture,
             commands::capture_selection_for_note,
+            commands::save_passage,
+            commands::release_passage,
+            commands::undo_passage,
+            commands::move_passage_to_draft,
             commands::forget_selection_source,
             commands::list_capture_receipts,
+            commands::list_capture_summaries,
             commands::list_pending_append_intents,
             commands::acknowledge_append_intent,
             commands::get_capture,

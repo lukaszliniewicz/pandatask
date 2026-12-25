@@ -40,6 +40,10 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
   const api: CaptureApi = {
     forgetSelectionSource: async () => undefined,
     captureSelectionForNote: vi.fn().mockResolvedValue({ status: 'empty' }),
+    savePassage: vi.fn().mockResolvedValue({ status: 'empty' }),
+    releasePassage: vi.fn().mockResolvedValue(undefined),
+    undoPassage: vi.fn().mockResolvedValue(undefined),
+    movePassageToDraft: vi.fn().mockResolvedValue({ status: 'empty' }),
     attachScreenshotToDraft: vi.fn().mockResolvedValue({ status: 'cancelled' }),
     pasteImageIntoDraft: vi.fn().mockResolvedValue({ status: 'empty' }),
     removeDraftScreenshot: vi.fn(),
@@ -68,6 +72,7 @@ function apiWith(overrides: Partial<CaptureApi> = {}): CaptureApi {
     completeExit: vi.fn().mockResolvedValue(undefined),
     saveTextCapture: vi.fn().mockResolvedValue(receipt),
     listCaptureReceipts: vi.fn().mockResolvedValue([]),
+    listCaptureSummaries: vi.fn().mockResolvedValue([]),
     listPendingAppendIntents: vi.fn().mockResolvedValue([]),
     acknowledgeAppendIntent: vi.fn().mockResolvedValue(undefined),
     getCapture: vi.fn(),

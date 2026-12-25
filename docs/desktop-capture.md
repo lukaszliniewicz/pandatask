@@ -64,28 +64,51 @@ Settings has a **name of this computer**, by default the name the system uses.
 It travels with each new capture and is shown as "Computer" with the Note, so
 that captures from several computers can be told apart.
 
-Click the **note/pencil button** on the compact toolbar to add highlighted text
-to a protected draft for review. Capture tries the focused application's AT-SPI
-selection before activating its editor. The compact toolbar asks the compositor
-to leave the source application focused; if it has already been activated,
-Capture avoids treating its own editor as the source. Existing draft text is
-kept, with a new passage appended after a blank line. Nothing is queued for Pandatask until
-you press **Save note** (or Enter).
+Select text anywhere and click the **note/pencil button** on the compact toolbar,
+or press the selection shortcut, to **save the passage as a note of its own**.
+The panel stays closed, and on KDE/Wayland the keyboard goes back to the source
+application. For seven seconds the toolbar shows "Saved" with two buttons, and
+longer while the pointer moves over it. The pencil keeps its place, so the next
+passage can be saved at once:
+
+- **Undo** deletes the note from this device. Capture holds a passage back until
+  the seven seconds are over, so it has not been sent yet.
+- **Comment** moves the passage into the panel, where you can write about it and
+  save. If something is already started there, the button reads **Add to draft**
+  and appends the passage after a blank line.
+
+"No source" with a tick means that the passage is saved and nothing is known
+about where it is from. Notes from the same page or document are kept together in
+Recent, and in Pandatask since 1.10.0.
+
+Clicking the pencil again while the same passage is still selected opens an empty
+note and says why. With nothing selected it opens an empty note too. The shortcut answers "Already saved"
+instead, with Undo and Comment for as long as they are still possible, or saves
+the passage again if it was undone or moved into a draft. Capture knows the last
+passage only by a hash of its text and address, until it is closed. If Capture
+is closed or crashes during the seven seconds, the passage stays saved and is
+sent after two minutes.
+
+Capture tries the focused application's AT-SPI selection first. The compact
+toolbar asks the compositor to leave the source application focused; if it has
+already been activated, Capture avoids treating its own editor as the source.
 
 When accessibility is unavailable, the explicit button action can read Linux's
 **PRIMARY selection** buffer once, after activating Capture as Wayland requires.
+For a passage of its own that is the toolbar, which needs nothing opened; for the
+task button it is the panel.
 This is the highlight/middle-click buffer, separate from the normal Ctrl+C
 clipboard. Its source cannot be verified and some apps can retain older
-selections, so the draft asks you to review it. On KDE/Wayland, Capture observes
+selections, so the passage is marked **source unverified**. On KDE/Wayland, Capture observes
 the foreground app/window before activating its own editor and separately queries
 that exact window's accessible Document metadata when available. This is observed
-foreground context, labelled **source unverified**, rather than proof of which
+foreground context rather than proof of which
 application owns the PRIMARY offer. No URL is inferred from a window title. Known secure, changed, oversized or empty
 accessibility selections do not trigger it. If neither mechanism exposes text,
 the ordinary editor opens and copy/paste remains available. This cannot extract
 text from every app, protected control or image-only PDF.
 
-Selections appear as `“selected text”`, followed by `--- source` and an exposed
+In the panel, passages appear as `“selected text”`, followed by `--- source` and an exposed
 web URL when available. The caret starts on a new line for comments. Editing the
 note preserves the original captured passage and structured source independently
 of the editable content, through restart and Save. Removing all draft text clears
@@ -95,6 +118,12 @@ note. Later citations remain editable content rather than additional structured
 source rows. The editor also shows the private app/window and exposed document
 URL or file locator. Automatic footers include app names and exposed web URLs,
 but omit local file names and paths. Those remain in private source details.
+
+Chromium browsers tell other programs about their pages only when started with
+`--force-renderer-accessibility`. Without it a passage is read from PRIMARY and
+has the window's title as its source. With it, the address and title are those of
+the page. For a PDF, whose viewer is a page of its own inside, Capture takes the
+address of the PDF around it.
 
 The ordinary Ctrl+C clipboard is never read or changed by the note button; there
 is no selection watcher or synthetic copy gesture. Source details depend on what
@@ -119,7 +148,7 @@ area, allowing for panels. Native resize requests are ordered together so a
 delayed toolbar resize cannot conceal the opened note.
 
 The accessibility reader remains a single bounded lookup: 96 visited/queued
-nodes for focus discovery, sixteen levels and a 650 ms deadline, with up to 64 children per container
+nodes for focus discovery, sixteen levels down and 32 up to the window, and a 650 ms deadline, with up to 64 children per container
 and 64 applications. An optional server-side Collection lookup finds focused
 text within the active window; Capture verifies its parent path, focus, ranges
 and text before accepting it. The fallback traversal skips menu trees and searches
@@ -149,17 +178,14 @@ KWin has in front. Other programs can report an active window at the same time.
 If KWin does not answer, the shortcut asks accessibility about every application,
 as on other desktops, and the toolbar remembers no source. A check that finishes
 and finds the selection empty, changed or in a password field ends there. One that
-runs out of time counts as unavailable, so PRIMARY is offered for review.
+runs out of time counts as unavailable, so PRIMARY is used.
 
-The selection shortcut uses the same review-first draft flow as the pencil.
 The requested defaults are **Ctrl+Shift+Space** to open Capture and
-**Ctrl+Alt+Shift+Space** to add selected text for review. Capture snapshots the
-selection before opening its editor, protects your latest draft edits, and then
-adds the passage. A shortcut arriving during Save waits for it to finish and
-opens the next draft; the new selection is not saved automatically. Repeated
-activations while the same request is pending do not read another source or
-create another Note. The PRIMARY fallback and source-attribution rules above
-apply to both actions.
+**Ctrl+Alt+Shift+Space** to save selected text. If the toolbar is hidden, it
+comes up to show "Saved" and hides again. A shortcut pressed while something is
+being saved waits for it. Pressing it again in the meantime does not read another
+source or create another Note. The PRIMARY fallback and source-attribution rules
+above apply to both actions.
 
 Capture 0.1.3 reads older composing drafts. A pending draft containing the new
 optional selection-source metadata requires 0.1.3 or later; older clients reject

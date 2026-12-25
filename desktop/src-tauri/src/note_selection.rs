@@ -227,6 +227,41 @@ impl SourceAnchorSlot {
 #[derive(Default)]
 pub(crate) struct SourceAnchorState(std::sync::Mutex<SourceAnchorSlot>);
 
+/// The window the last selection was read from. It gets the keyboard back when
+/// nothing opens for the person to write in.
+#[derive(Default)]
+pub(crate) struct ReadingWindow(std::sync::Mutex<Option<WindowReference>>);
+
+fn remember_reading_window<R: Runtime>(app: &AppHandle<R>, window: Option<&WindowReference>) {
+    if let Some(state) = app.try_state::<ReadingWindow>()
+        && let Ok(mut slot) = state.0.lock()
+    {
+        *slot = window.cloned();
+    }
+}
+
+/// Only our toolbar gives the keyboard away: if another window has it by now,
+/// nothing happens.
+pub(crate) fn go_on_reading<R: Runtime>(app: &AppHandle<R>) {
+    let window = app
+        .try_state::<ReadingWindow>()
+        .and_then(|state| state.0.lock().ok().and_then(|slot| slot.clone()));
+    let (Some(window), Ok(toolbar)) = (window, capture_windows::toolbar(app)) else {
+        return;
+    };
+    let _ = app.run_on_main_thread(move || crate::kwin::return_focus(&toolbar, window));
+}
+
+/// PRIMARY is offered only to an application with the keyboard. Which of our
+/// windows takes it depends on what follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReadThrough {
+    /// It opens anyway, for writing.
+    Panel,
+    /// Nothing opens. A click has made the toolbar active already.
+    Toolbar,
+}
+
 /// Follow the pointer on the toolbar's own window. The page inside cannot be
 /// asked: WebKitGTK misses the pointer leaving when it moves away fast or the
 /// panel opens beneath it, and then the next visit raises no event either.
@@ -365,6 +400,7 @@ async fn primary_with_context<R: Runtime>(
     activation_token: Option<String>,
     context: Option<WindowContext>,
     lookup_reason: Option<SourceUnavailableReason>,
+    through: ReadThrough,
 ) -> Result<NoteSelection> {
     // Capture document metadata before requesting our own keyboard focus. This
     // lookup does not require an app to implement selected-text accessibility.
@@ -382,7 +418,7 @@ async fn primary_with_context<R: Runtime>(
         }
         None => None,
     };
-    let mut selection = read_primary_once(app, activation_token).await?;
+    let mut selection = read_primary_once(app, activation_token, through).await?;
     if let NoteSelection::Text {
         text,
         source,
@@ -465,6 +501,7 @@ fn match_anchored_primary(anchored: NoteSelection, primary: NoteSelection) -> No
 pub(crate) async fn read_for_note<R: Runtime>(
     app: &AppHandle<R>,
     activation_token: &mut Option<String>,
+    through: ReadThrough,
 ) -> Result<NoteSelection> {
     // Never mistake Capture's own editor for the app the user selected from.
     // Some compositors can also activate a toolbar despite its non-focusable hint.
@@ -472,7 +509,7 @@ pub(crate) async fn read_for_note<R: Runtime>(
     // Taking it also finishes a hover-only native query before another one starts.
     let remembered = take_anchor(app).await;
     if own_window {
-        return read_remembered(app, activation_token, remembered).await;
+        return read_remembered(app, activation_token, remembered, through).await;
     }
     // The external app is still in front, so a fresh observation of it is better
     // than lending it an earlier URL.
@@ -480,11 +517,12 @@ pub(crate) async fn read_for_note<R: Runtime>(
         Ok(context) => (Some(context), None),
         // KWin saw Capture come forward before GTK did.
         Err(SourceUnavailableReason::OwnWindow) => {
-            return read_remembered(app, activation_token, remembered).await;
+            return read_remembered(app, activation_token, remembered, through).await;
         }
         Err(reason) => (None, Some(reason)),
     };
     let foreground = context.as_ref().map(|context| &context.reference);
+    remember_reading_window(app, foreground);
     // Without KWin's answer accessibility looks at every application, because
     // what it knows to be empty or secret must still stop here.
     let owner = foreground.map(|window| window.pid);
@@ -515,7 +553,14 @@ pub(crate) async fn read_for_note<R: Runtime>(
     if !matches!(selection, NoteSelection::Unavailable) {
         return Ok(selection);
     }
-    primary_with_context(app, activation_token.take(), context, lookup_reason).await
+    primary_with_context(
+        app,
+        activation_token.take(),
+        context,
+        lookup_reason,
+        through,
+    )
+    .await
 }
 
 /// Capture itself is in front, so only the window the pointer came from can
@@ -526,10 +571,12 @@ async fn read_remembered<R: Runtime>(
     app: &AppHandle<R>,
     activation_token: &mut Option<String>,
     remembered: Option<ProbeOutcome>,
+    through: ReadThrough,
 ) -> Result<NoteSelection> {
     let Some(probe) = remembered else {
         return Ok(NoteSelection::Empty);
     };
+    remember_reading_window(app, probe.native.as_ref());
     let owner = probe.native.as_ref().map(|window| window.pid);
     let mut lookup_reason = probe.reason;
     let context = if let Some(native) = probe.native {
@@ -556,7 +603,7 @@ async fn read_remembered<R: Runtime>(
                 .map_err(|_| CaptureError::StorageUnavailable)?;
         let anchored = accessibility_result(result, context.as_ref(), owner, lookup_reason)?;
         if matches!(anchored, NoteSelection::Text { .. }) {
-            let primary = read_primary_once(app, activation_token.take()).await?;
+            let primary = read_primary_once(app, activation_token.take(), through).await?;
             return Ok(match_anchored_primary(anchored, primary));
         }
         if !matches!(anchored, NoteSelection::Unavailable) {
@@ -565,7 +612,14 @@ async fn read_remembered<R: Runtime>(
     }
     #[cfg(feature = "native-fixture")]
     eprintln!("[fixture] selection: Capture focused; PRIMARY path");
-    primary_with_context(app, activation_token.take(), context, lookup_reason).await
+    primary_with_context(
+        app,
+        activation_token.take(),
+        context,
+        lookup_reason,
+        through,
+    )
+    .await
 }
 
 #[cfg(feature = "native-fixture")]
@@ -576,21 +630,22 @@ fn fixture_forces_primary() -> bool {
 async fn read_primary_once<R: Runtime>(
     app: &AppHandle<R>,
     activation_token: Option<String>,
+    through: ReadThrough,
 ) -> Result<NoteSelection> {
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
     let ui_app = app.clone();
     app.run_on_main_thread(move || {
-        // Wayland offers PRIMARY only to the focused client, so the panel opens
-        // before the read instead of after it. Accessibility has finished by
-        // now; do not guess its source afterwards.
-        if crate::commands::open_panel_with_token(&ui_app, activation_token).is_err() {
-            let _ = sender.try_send(NoteSelection::Unavailable);
-            return;
-        }
-        let Some(native) = capture_windows::panel(&ui_app)
-            .ok()
-            .and_then(|panel| panel.gtk_window().ok())
-        else {
+        // Wayland offers PRIMARY only to the focused client, so one of our
+        // windows takes the keyboard before the read. Accessibility has finished
+        // by now; do not guess its source afterwards.
+        let focused = match through {
+            ReadThrough::Panel => crate::commands::open_panel_with_token(&ui_app, activation_token)
+                .and_then(|()| capture_windows::panel(&ui_app)),
+            ReadThrough::Toolbar => {
+                crate::commands::focus_toolbar_to_read(&ui_app, activation_token)
+            }
+        };
+        let Some(native) = focused.ok().and_then(|window| window.gtk_window().ok()) else {
             let _ = sender.try_send(NoteSelection::Unavailable);
             return;
         };
@@ -647,10 +702,12 @@ async fn read_primary_once<R: Runtime>(
         ));
     })
     .map_err(|_| CaptureError::StorageUnavailable)?;
-    receiver
-        .recv()
-        .await
-        .ok_or(CaptureError::StorageUnavailable)
+    let selection = receiver.recv().await;
+    if through == ReadThrough::Toolbar {
+        let passive = app.clone();
+        let _ = app.run_on_main_thread(move || crate::commands::rest_toolbar(&passive));
+    }
+    selection.ok_or(CaptureError::StorageUnavailable)
 }
 
 #[cfg(test)]

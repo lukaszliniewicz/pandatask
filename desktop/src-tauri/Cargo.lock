@@ -3163,7 +3163,7 @@ dependencies = [
 
 [[package]]
 name = "pandatask-capture"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "argon2",
  "ashpd",
