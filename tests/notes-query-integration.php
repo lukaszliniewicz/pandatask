@@ -10,6 +10,7 @@ use Pandatask\Application\Note\NoteReader;
 use Pandatask\Application\Note\NoteTitleCleanup;
 use Pandatask\Application\Security\BoardAccessPolicy;
 use Pandatask\Application\Security\TaskAccessPolicy;
+use Pandatask\Domain\Note\NoteSourceGroup;
 use Pandatask\Infrastructure\Persistence\DatabaseContext;
 
 global $wpdb;
@@ -196,6 +197,34 @@ try {
 		$check( '' === $count( 'żółw' ), 'Text beyond ASCII can be queried in ' . $table );
 		$check( '' !== $count( "\xc5" ), 'Invalid text is still refused in ' . $table );
 	}
+	$grouped = static function ( string $label, string $url, string $excerpt, string $created, string $text = '' ) use ( $make_note, $insert, $prefix, $marker ): int {
+		$sources = array( array( 'kind' => 'web', 'namespace' => 'web', 'url' => $url, 'external_id' => '', 'title' => 'Article ' . $marker, 'excerpt' => $excerpt, 'source_version' => '', 'locator_json' => '{}', 'captured_at' => '2026-01-01 00:00:00' ) );
+		$note = $make_note( $label, array( 'title' => '', 'content_text' => $text, 'created_at' => $created, 'updated_at' => $created ) + ( '' === $url ? array() : NoteSourceGroup::from_sources( $sources ) ) );
+		if ( '' !== $url ) { $insert( $prefix . 'note_sources', array( 'note_id' => $note, 'position' => 0 ) + $sources[0] ); }
+		return $note;
+	};
+	$article = 'https://www.example.test/' . $marker;
+	$first   = $grouped( 'g1', $article, 'First passage', '2026-03-01 10:00:00', 'groups ' . $marker . ' first remark' );
+	$second  = $grouped( 'g2', $article . '/?utm_source=mail#part-2', 'Second passage', '2026-03-01 11:00:00', 'groups ' . $marker . ' “Second passage” kept' );
+	$whole   = $grouped( 'g3', $article . '#top', '', '2026-03-01 12:00:00', 'groups ' . $marker . ' on the whole text' );
+	$single  = $grouped( 'g4', '', '', '2026-03-01 11:30:00', 'groups ' . $marker . ' on its own' );
+	$groups  = static function ( array $filters = array() ) use ( $reader, $actor, $marker, $check ): array {
+		$result = $reader->list_groups( $filters + array( 'search' => 'groups ' . $marker ), $actor );
+		$check( is_array( $result ), 'Grouped list failed.' );
+		return $result;
+	};
+	$page = $groups();
+	$check( 2 === $page['total'] && array( 3, 1 ) === array_column( $page['groups'], 'count' ), 'Notes from one page form one entry, whatever tracking or anchor the address carries.' );
+	$check( $whole === $page['groups'][0]['latest']['id'] && 'Article ' . $marker === $page['groups'][0]['source']['title'] && $single === $page['groups'][1]['latest']['id'] && null === $page['groups'][1]['source'], 'A group shows its latest note and its text; a note without a source stands alone.' );
+	$check( array( $whole ) === array_map( static fn( array $group ): int => $group['latest']['id'], $groups( array( 'per_page' => 1 ) )['groups'] ) && array( $single ) === array_map( static fn( array $group ): int => $group['latest']['id'], $groups( array( 'per_page' => 1, 'page' => 2 ) )['groups'] ), 'Pages count entries.' );
+	$check( array( 3, 1 ) === array_column( $groups( array( 'sort' => 'oldest' ) )['groups'], 'count' ), 'Oldest first goes by the first note of a group.' );
+	$key  = $page['groups'][0]['source']['key'];
+	$rows = $list( array( 'source_key' => $key, 'sort' => 'reading' ) )['notes'];
+	$check( array( $whole, $first, $second ) === array_column( $rows, 'id' ), 'Reading order starts with the note on the whole text.' );
+	$check( array( '', 'First passage', '' ) === array_column( $rows, 'quote' ), 'A passage is shown beside a remark, once.' );
+	$check( array( $second, $first ) === array_slice( array_column( $list( array( 'source_key' => $key, 'sort' => 'newest' ) )['notes'], 'id' ), 1 ), 'Newest first goes by creation.' );
+	$check( is_wp_error( $reader->list_groups( array( 'sort' => 'title' ), $actor ) ) && is_wp_error( $reader->list_notes( array( 'source_key' => 'x' ), $actor ) ), 'Unknown order and malformed group are refused.' );
+	$check( 0 === $reader->list_groups( array( 'search' => 'groups ' . $marker ), $other_id )['total'], 'Someone else sees neither the notes nor their number.' );
 	$trash = $make_note( 'trash-category', array( 'trashed_at' => '2026-01-02 00:00:00', 'category_id' => 87654321 ) );
 	$check( 0 === $list( array( 'category_id' => 87654321 ) )['total'] && 1 === $list( array( 'category_id' => 87654321, 'state' => 'trash' ) )['total'], 'Category and state filters remain exact.' );
 	$check( 0 === $list( array( 'category_id' => 87654321, 'state' => 'all', 'unfiled' => true ) )['total'], 'Categorized notes are not unfiled.' );

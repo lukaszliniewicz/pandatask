@@ -10,7 +10,7 @@ use Pandatask\Infrastructure\Persistence\DatabaseContext;
 
 final class DatabaseLifecycle {
 
-	private const DB_VERSION = '1.0.34';
+	private const DB_VERSION = '1.0.35';
 
     public static function activate() {
 		OAuthScopeSetting::install_default();
@@ -553,6 +553,7 @@ final class DatabaseLifecycle {
 
         if ( ! version_compare( $current_version, self::DB_VERSION, '<' ) ) {
 			self::advance_note_title_cleanup();
+			self::advance_note_source_backfill();
             return;
         }
 
@@ -561,6 +562,21 @@ final class DatabaseLifecycle {
         }
 		self::advance_note_title_cleanup();
     }
+
+	/**
+	 * Group earlier notes by source once the group columns exist.
+	 *
+	 * Failure leaves the cursor untouched so a later load retries safely.
+	 *
+	 * @return void
+	 */
+	private static function advance_note_source_backfill() {
+		try {
+			( new \Pandatask\Application\Note\NoteSourceBackfill() )->advance();
+		} catch ( Throwable $exception ) {
+			return;
+		}
+	}
 
 	/**
 	 * Run the bounded legacy Note title cleanup until its one-time pass finishes.

@@ -1,0 +1,92 @@
+import React, { useEffect, useId, useState } from 'react';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { formatDateTimeWithZone } from '../../dateFormat.mjs';
+import { useNotes } from '../../hooks/useNotes';
+import { safeNoteSourceUrl } from '../../notes/captureNote.mjs';
+import Icon from '../Icon';
+import Button from '../ui/Button';
+import NoteListRow from './NoteListRow';
+
+const SHOWN = 100;
+
+/** Notes from one text: a single row that unfolds into them, in reading order. */
+const NoteListGroup = ( { group, filters, selectedNoteId, boardDisplayName, onOpen, onAdd } ) => {
+	const panelId = useId();
+	const latestSelected = group.latest.id === selectedNoteId;
+	const [ open, setOpen ] = useState( latestSelected );
+	useEffect( () => {
+		if ( latestSelected ) {
+			setOpen( true );
+		}
+	}, [ latestSelected ] );
+	const query = useNotes(
+		{ ...filters, source_key: group.source.key, sort: 'reading', page: 1, per_page: SHOWN },
+		open
+	);
+	const notes = query.isError ? [] : query.data?.notes || [];
+	const url = safeNoteSourceUrl( group.source.url );
+	const facts = [
+		sprintf(
+			/* translators: %d: number of notes from one source. */
+			_n( '%d note', '%d notes', group.count, 'pandatask' ),
+			group.count
+		),
+		url && new URL( url ).hostname.replace( /^www\./, '' ),
+		formatDateTimeWithZone( group.updated_at ),
+	].filter( Boolean );
+	return (
+		<li className="pandat69-note-group">
+			<button
+				type="button"
+				className="pandat69-note-list-button"
+				aria-expanded={ open }
+				aria-controls={ panelId }
+				onClick={ () => setOpen( ! open ) }
+			>
+				<span className="pandat69-note-list-title">
+					<Icon name={ open ? 'chevron-down' : 'chevron-right' } size={ 18 } />
+					<span>{ group.source.title }</span>
+				</span>
+				<small>{ facts.join( ' · ' ) }</small>
+			</button>
+			<div id={ panelId } className="pandat69-note-group-notes" hidden={ ! open }>
+				{ open && query.isPending && <p role="status">{ __( 'Loading notes…', 'pandatask' ) }</p> }
+				{ query.isError && (
+					<p className="pandat69-error" role="alert">
+						{ __( 'These notes could not be loaded.', 'pandatask' ) }{ ' ' }
+						<button type="button" onClick={ () => query.refetch() }>{ __( 'Try again', 'pandatask' ) }</button>
+					</p>
+				) }
+				<ul className="pandat69-note-list">
+					{ notes.map( ( note ) => (
+						<NoteListRow
+							key={ note.id }
+							grouped
+							note={ note }
+							selected={ note.id === selectedNoteId }
+							boardDisplayName={ boardDisplayName }
+							onOpen={ onOpen }
+						/>
+					) ) }
+				</ul>
+				{ query.data?.total > notes.length && notes.length > 0 && (
+					<p className="pandat69-ui-field-hint">
+						{ sprintf(
+							/* translators: %d: number of notes shown. */
+							__( 'These are the first %d. Search, or arrange by date, to find the others.', 'pandatask' ),
+							notes.length
+						) }
+					</p>
+				) }
+				<div className="pandat69-note-actions">
+					<Button onClick={ () => onAdd( group ) }>
+						<Icon name="plus" size={ 16 } /> { __( 'Add a note to this source', 'pandatask' ) }
+					</Button>
+					{ url && <a href={ url } target="_blank" rel="noopener noreferrer">{ __( 'Open the source', 'pandatask' ) }</a> }
+				</div>
+			</div>
+		</li>
+	);
+};
+
+export default NoteListGroup;

@@ -15,6 +15,20 @@ export const useNotes = ( filters = {}, enabled = true ) => {
 	} );
 };
 
+// Notes grouped by the text they come from; the filters are those of the plain list.
+export const useNoteGroups = ( filters = {}, enabled = true ) => {
+	const { apiClient, currentUser } = useConfig();
+	return useQuery( {
+		queryKey: [ 'notes', currentUser?.id, 'groups', filters ],
+		queryFn: ( { signal } ) =>
+			notesApi( apiClient ).groups( filters, signal ),
+		enabled: enabled && Boolean( currentUser?.id ),
+		staleTime: 0,
+		gcTime: 0,
+		refetchOnWindowFocus: 'always',
+	} );
+};
+
 export const useNote = ( noteId ) => {
 	const { apiClient, currentUser } = useConfig();
 	return useQuery( {

@@ -12,6 +12,8 @@ import NoteHistory from './NoteHistory';
 import NotePublication from './NotePublication';
 import NoteTaskAction from './NoteTaskAction';
 import NoteLinks from './NoteLinks';
+import NoteSourceMove from './NoteSourceMove';
+import {safeNoteSourceUrl} from '../../notes/captureNote.mjs';
 import '../../../assets/scss/components/_notes.scss';
 import Button from '../ui/Button';
 import TextInput from '../ui/TextInput';
@@ -24,7 +26,7 @@ import {formatDateTimeWithZone} from '../../dateFormat.mjs';
 import { __, sprintf } from '@wordpress/i18n';
 import { interpolateTextParts } from '../../utils.js';
 
-const NoteDialog=({noteId=null,initialCapture=null,defaults={},onClose,onSaved,onShowSavedNote})=>{
+const NoteDialog=({noteId=null,initialCapture=null,defaults={},keepWith=null,onClose,onSaved,onShowSavedNote})=>{
   const {apiClient,currentUser}=useConfig();
   const queryClient=useQueryClient();
   const initialKind=initialCapture?.payload?.kind;
@@ -32,7 +34,7 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},onClose,onSaved,o
   const [editing,setEditing]=useState(!activeId),[editNote,setEditNote]=useState(null);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[locked,setLocked]=useState(['publish','action'].includes(initialKind)?initialKind:null);
   const [confirmation,setConfirmation]=useState('');
-  const [justSaved,setJustSaved]=useState(null);
+  const [justSaved,setJustSaved]=useState(null),[moving,setMoving]=useState(false);
   const [assetCapture,setAssetCapture]=useState(initialKind==='assets'?initialCapture:null);
   const [deletedId,setDeletedId]=useState(null);
   const beforeClose=useRef(null), registerClose=useCallback((callback)=>{beforeClose.current=callback;},[]);
@@ -52,7 +54,15 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},onClose,onSaved,o
     catch(error){setNotice(error.message || __( 'The change was not confirmed. Reload before trying again.', 'pandatask' ));}
     finally{setBusy(false);}
   };
-  const openNote=(value)=>{setActiveId(value);setEditNote(null);setEditing(false);setConfirmation('');setJustSaved(null);history.clear();};
+  const openNote=(value)=>{setActiveId(value);setEditNote(null);setEditing(false);setConfirmation('');setJustSaved(null);setMoving(false);history.clear();};
+  // A source without an address is only known by its notes, so the new note joins them once it is saved.
+  const keepTogether=async(saved)=>{
+    if(!keepWith || saved.source_group?.key===keepWith.source.key)return true;
+    try{await notesApi(apiClient).moveToSource(saved.id,saved.version,keepWith.latest.id);await refresh();return true;}catch{return false;}
+  };
+  const move=async(likeNoteId)=>{setMoving(false);await mutate('post',`notes/${note.id}/source`,{expected_version:note.version,like_note_id:likeNoteId});};
+  const keepWithUrl=safeNoteSourceUrl(keepWith?.source.url);
+  const formDefaults=keepWithUrl?{...defaults,sources:[{kind:'web',namespace:'web',url:keepWithUrl,title:keepWith.source.title}]}:defaults;
   const exportNote=async()=>{
     setBusy(true);setNotice('');setJustSaved(null);
     try{
@@ -83,7 +93,12 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},onClose,onSaved,o
     {activeId && !deletedId && query.isPending && <p role="status">{__( 'Opening note…', 'pandatask' )}</p>}
     {activeId && !deletedId && query.isError && <p className="pandat69-error" role="alert">{__( 'This note is unavailable. It may have been removed or your access may have changed.', 'pandatask' )}{' '}<button type="button" onClick={()=>query.refetch()}>{__( 'Try again', 'pandatask' )}</button></p>}
     {editing && note && (!note.can_edit || note.trashed_at) && <p role="alert">{__( 'This note can no longer be edited. Reload before continuing.', 'pandatask' )}</p>}
-    {editing && (!activeId || (note?.can_edit && !note.trashed_at)) && <NoteForm key={activeId || initialCapture?.captureId || 'new'} note={editNote} initialCapture={activeId?null:initialCapture} defaults={defaults} registerClose={registerClose} onSaved={(saved,options)=>{setAssetCapture(options?.capture || null);openNote(saved.id);setJustSaved(saved);setNotice(saved.scope==='private'?__( 'Saved to notes only you can see.', 'pandatask' ):__( 'Saved to the board.', 'pandatask' ));onSaved?.(saved);}}/>}
+    {keepWith && !activeId && <p className="pandat69-ui-field-hint">{sprintf(
+      /* translators: %s: title of the page or document the note is about. */
+      __( 'Kept with your notes from “%s”.', 'pandatask' ),
+      keepWith.source.title
+    )}</p>}
+    {editing && (!activeId || (note?.can_edit && !note.trashed_at)) && <NoteForm key={activeId || initialCapture?.captureId || 'new'} note={editNote} initialCapture={activeId?null:initialCapture} defaults={formDefaults} registerClose={registerClose} onSaved={async(saved,options)=>{const kept=await keepTogether(saved);setAssetCapture(options?.capture || null);openNote(saved.id);setJustSaved(saved);setNotice(!kept?__( 'Saved, but not next to the other notes from this source. Use More, then Move to another source.', 'pandatask' ):saved.scope==='private'?__( 'Saved to notes only you can see.', 'pandatask' ):__( 'Saved to the board.', 'pandatask' ));onSaved?.(saved);}}/>}
     {note && !editing && <article className="pandat69-note-detail"><header><NoteHeading note={note} as="h2"/><p className="pandat69-ui-field-hint">{interpolateTextParts(
         note.trashed_at ? (
             /* translators: 1: note visibility or destination, 2: note version number, 3: date the note was moved to trash. */
@@ -105,9 +120,10 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},onClose,onSaved,o
       <div className="pandat69-note-actions">
         {note.can_edit && !note.trashed_at && <Button disabled={disabled} onClick={()=>{setEditNote(note);setEditing(true);}}>{__( 'Edit note', 'pandatask' )}</Button>}
         <Button disabled={busy || history.busy} onClick={()=>history.load()}>{__( 'History', 'pandatask' )}</Button>
-        <Menu label={__( 'More', 'pandatask' )} trigger={<Button disabled={busy}>{__( 'More', 'pandatask' )}{' '}<Icon name="chevron-down" size={16}/></Button>}><MenuItem icon="download" disabled={busy} onClick={exportNote}>{__( 'Export JSON', 'pandatask' )}</MenuItem></Menu>
+        <Menu label={__( 'More', 'pandatask' )} trigger={<Button disabled={busy}>{__( 'More', 'pandatask' )}{' '}<Icon name="chevron-down" size={16}/></Button>}><MenuItem icon="download" disabled={busy} onClick={exportNote}>{__( 'Export JSON', 'pandatask' )}</MenuItem>{note.can_edit && !note.trashed_at && <MenuItem icon="link" disabled={disabled} onClick={()=>setMoving(true)}>{__( 'Move to another source', 'pandatask' )}</MenuItem>}</Menu>
         {note.can_edit && <Button disabled={disabled} onClick={()=>mutate('post',`notes/${note.id}/${note.trashed_at?'restore':'trash'}`,{expected_version:note.version})}>{note.trashed_at?__( 'Restore note', 'pandatask' ):__( 'Move to trash', 'pandatask' )}</Button>}
       </div></header>
+      {moving && note.can_edit && !note.trashed_at && <NoteSourceMove note={note} disabled={disabled} onMove={move} onClose={()=>setMoving(false)}/>}
       <NoteSnapshot note={note} showAssets={false}><NoteAssets key={note.id} note={note} disabled={disabled} onBusyChange={setBusy} onChanged={changed} initialCapture={assetCapture?.payload.savedNoteId===note.id?assetCapture:null}/></NoteSnapshot>
       <NoteLinks note={note} disabled={disabled} onOpen={openNote} onMutation={mutate}/>
       {note.can_edit && !note.trashed_at && <NoteTaskAction key={`action-${note.id}`} note={note} initialCapture={initialKind==='action' && initialCapture.payload.sourceNoteId===note.id?initialCapture:null} onChanged={changed} onBusyChange={setBusy} onLockChange={(value)=>setLocked(value?'action':null)} disabled={busy || Boolean(locked && locked!=='action')}/>}

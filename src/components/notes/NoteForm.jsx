@@ -61,6 +61,8 @@ const NoteForm = ({
   const [board, setBoard] = useState(initial.board_name || boardName);
   const [category, setCategory] = useState(initial.category_id || "");
   const [sources, setSources] = useState(initial.sources || []);
+  // A source filled in for the user is not yet something they wrote.
+  const [givenSources] = useState(initialCapture ? null : sources);
   const [sourceUrl, setSourceUrl] = useState(
     initialCapture?.payload?.sourceUrl || "",
   );
@@ -153,7 +155,7 @@ const NoteForm = ({
     content ||
     title ||
     instructions ||
-    sources.length ||
+    (sources.length && sources !== givenSources) ||
     assets.length ||
     sourceUrl,
   );

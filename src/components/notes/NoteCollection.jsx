@@ -2,25 +2,42 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { createPendingCaptureStore } from '../../../shared/notes/pending-captures.js';
 import { useConfig } from '../../context/ConfigContext';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { useNotes } from '../../hooks/useNotes';
+import { useNoteGroups, useNotes } from '../../hooks/useNotes';
 import { useCategories } from '../../hooks/useCategories';
 import { useUserBoards } from '../../hooks/useUserBoards';
 import Icon from '../Icon';
 import { EmptyState } from '../ui';
 import { Checkbox } from '../ui';
 import NoteDialog from './NoteDialog';
-import { htmlText, isNamedByText, noteName } from '../../notes/noteName.mjs';
-import NoteListImage from './NoteListImage';
+import { htmlText } from '../../notes/noteName.mjs';
+import NoteListGroup from './NoteListGroup';
+import NoteListRow from './NoteListRow';
 import Button from '../ui/Button';
 import { useConfirm } from '../ui';
 import Field from '../ui/Field';
 import SearchInput from '../ui/SearchInput';
 import Select from '../ui/Select';
-import { formatDateTimeWithZone } from '../../dateFormat.mjs';
 import { createInterpolateElement } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 const store = createPendingCaptureStore();
+const ARRANGEMENTS = [ 'source', 'updated', 'newest', 'oldest' ];
+const arrangementKey = ( userId ) => `pandatask:notes-arrangement:${ userId || 'viewer' }`;
+const readArrangement = ( userId ) => {
+	try {
+		const saved = window.localStorage.getItem( arrangementKey( userId ) );
+		return ARRANGEMENTS.includes( saved ) ? saved : 'source';
+	} catch {
+		return 'source';
+	}
+};
+const writeArrangement = ( userId, value ) => {
+	try {
+		window.localStorage.setItem( arrangementKey( userId ), value );
+	} catch {
+		// Kept for this visit only when storage is unavailable.
+	}
+};
 const NoteCollection = ( {
 	targetType = null,
 	targetId = null,
@@ -54,21 +71,25 @@ const NoteCollection = ( {
 	const [ state, setState ] = useState( 'active' );
 	const [ unfiled, setUnfiled ] = useState( false );
 	const [ page, setPage ] = useState( 1 );
+	const [ arrangement, setArrangement ] = useState( () => readArrangement( currentUser?.id ) );
 	const [ dialog, setDialog ] = useState( null );
 	const [ pending, setPending ] = useState( [] );
 	const [ storageError, setStorageError ] = useState( '' );
 	const querySearch = useDebouncedValue( search );
-	const query = useNotes( {
+	const filters = {
 		scope,
 		state,
 		search: querySearch,
-		page,
-		per_page: 30,
 		unfiled,
 		...(scope !== 'private' && filterBoard ? {board_name:filterBoard} : {}),
 		...(category ? {category_id:Number(category)} : {}),
 		...( targetId ? { target_type: targetType, target_id: targetId } : {} ),
-	} );
+	};
+	const bySource = arrangement === 'source';
+	const paged = { ...filters, page, per_page: 30 };
+	const list = useNotes( { ...paged, sort: bySource ? 'updated' : arrangement }, ! bySource );
+	const groups = useNoteGroups( paged, bySource );
+	const query = bySource ? groups : list;
 	useEffect(() => {setPage(1);},[boardName,targetId,targetType]);
 	useEffect(() => {
 		if(query.data && !query.isFetching && Number(query.data.page)===page && page>Math.max(1,query.data.total_pages))setPage(Math.max(1,query.data.total_pages));
@@ -153,7 +174,16 @@ const NoteCollection = ( {
 		setScope( 'board' );
 		setFilterBoard( value === 'board' ? '' : value );
 	};
-	const rows = query.isError ? [] : query.data?.notes || [];
+	const openNote = ( noteId ) => {
+		setSelectedNoteId( noteId );
+		setDialog( { noteId } );
+	};
+	// A plain list is a list of single notes.
+	const entries = query.isError
+		? []
+		: bySource
+			? query.data?.groups || []
+			: ( query.data?.notes || [] ).map( ( latest ) => ( { count: 1, latest } ) );
 	return (
 		<section
 			className="pandat69-notes"
@@ -214,6 +244,22 @@ const NoteCollection = ( {
 						<option value="trash">{__( 'Trash', 'pandatask' )}</option>
 					</Select>
 				</Field>
+				<Field label={__( 'Arrange', 'pandatask' )} controlId={ `${ id }-arrange` }>
+					<Select
+						id={ `${ id }-arrange` }
+						value={ arrangement }
+						onChange={ ( event ) => {
+							setArrangement( event.target.value );
+							writeArrangement( currentUser?.id, event.target.value );
+							setPage( 1 );
+						} }
+					>
+						<option value="source">{__( 'By source', 'pandatask' )}</option>
+						<option value="updated">{__( 'Last changed first', 'pandatask' )}</option>
+						<option value="newest">{__( 'Newest first', 'pandatask' )}</option>
+						<option value="oldest">{__( 'Oldest first', 'pandatask' )}</option>
+					</Select>
+				</Field>
 				{ ! targetId && (
 					<Checkbox
 						label={__( 'Unfiled', 'pandatask' )}
@@ -272,7 +318,7 @@ const NoteCollection = ( {
 					)}
 				</p>
 			) }
-			{ ! query.isPending && ! query.isError && rows.length === 0 && (
+			{ ! query.isPending && ! query.isError && entries.length === 0 && (
 				<EmptyState>
 					{ search || unfiled
 						? __( 'No notes match these filters.', 'pandatask' )
@@ -282,49 +328,27 @@ const NoteCollection = ( {
 				</EmptyState>
 			) }
 			<ul className="pandat69-note-list">
-				{ rows.map( ( note ) => (
-					<li key={ note.id } className={ note.image ? 'pandat69-note-list-with-image' : undefined }>
-						<button
-							type="button"
-							className="pandat69-note-list-button"
-							aria-current={ note.id === selectedNoteId ? 'true' : undefined }
-							onClick={ () => {
-								setSelectedNoteId( note.id );
-								setDialog( { noteId: note.id } );
-							} }
-						>
-							{ isNamedByText( note, note.excerpt ) ? (
-								<span className="pandat69-note-list-text">{ note.excerpt }</span>
-							) : (
-								<>
-									<span className="pandat69-note-list-title">{ noteName( note ) }</span>
-									{ note.excerpt && <span className="pandat69-note-list-excerpt">{ note.excerpt }</span> }
-								</>
-							) }
-							<small>
-								{ note.scope === 'private'
-									? sprintf(
-											/* translators: %s: note update date and time. */
-											__( 'Only me · %s', 'pandatask' ),
-											formatDateTimeWithZone( note.updated_at )
-									  )
-									: boardDisplayName( note.board_name )
-										? sprintf(
-												/* translators: 1: board name, 2: note update date and time. */
-												__( 'Board · %1$s · %2$s', 'pandatask' ),
-												boardDisplayName( note.board_name ),
-												formatDateTimeWithZone( note.updated_at )
-										  )
-										: sprintf(
-												/* translators: %s: note update date and time. */
-												__( 'Board · %s', 'pandatask' ),
-												formatDateTimeWithZone( note.updated_at )
-										  ) }
-							</small>
-						</button>
-						{ note.image && <NoteListImage note={ note } /> }
-					</li>
-				) ) }
+				{ entries.map( ( { source, count, latest, ...group } ) =>
+					count > 1 ? (
+						<NoteListGroup
+							key={ source.key }
+							group={ { ...group, source, count, latest } }
+							filters={ filters }
+							selectedNoteId={ selectedNoteId }
+							boardDisplayName={ boardDisplayName }
+							onOpen={ openNote }
+							onAdd={ ( chosen ) => setDialog( { create: true, keepWith: chosen } ) }
+						/>
+					) : (
+						<NoteListRow
+							key={ latest.id }
+							note={ latest }
+							selected={ latest.id === selectedNoteId }
+							boardDisplayName={ boardDisplayName }
+							onOpen={ openNote }
+						/>
+					)
+				) }
 			</ul>
 			{ (query.data?.total_pages > 1 || page>1) && ! query.isError && (
 				<nav
@@ -359,6 +383,7 @@ const NoteCollection = ( {
 				<NoteDialog
 					noteId={ dialog.noteId }
 					initialCapture={ dialog.capture }
+					keepWith={ dialog.keepWith }
 					defaults={
 						targetId
 							? {

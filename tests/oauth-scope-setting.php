@@ -218,7 +218,7 @@ namespace {
 		oauth_setting_assert( array() === $GLOBALS['oauth_setting_option_writes'], 'Activation writes no option when the setting is already stored.' );
 	}
 
-	$GLOBALS['oauth_setting_options']       = array( 'pandat69_db_version' => '1.0.34' );
+	$GLOBALS['oauth_setting_options']       = array( 'pandat69_db_version' => '1.0.35' );
 	$GLOBALS['oauth_setting_option_writes'] = array();
 	DatabaseLifecycle::updateDbCheck();
 	oauth_setting_assert( 'all' === ( $GLOBALS['oauth_setting_options'][ OAuthScopeSetting::OPTION ] ?? null ), 'Load-time backfill on an existing installation seeds all before the version check.' );
@@ -236,13 +236,13 @@ namespace {
 	$GLOBALS['oauth_setting_options']       = array();
 	$GLOBALS['oauth_setting_option_writes'] = array();
 	DatabaseLifecycle::updateDbCheck();
-	$GLOBALS['oauth_setting_options']['pandat69_db_version'] = '1.0.34';
+	$GLOBALS['oauth_setting_options']['pandat69_db_version'] = '1.0.35';
 	DatabaseLifecycle::updateDbCheck();
 	oauth_setting_assert( 'read_write' === ( $GLOBALS['oauth_setting_options'][ OAuthScopeSetting::OPTION ] ?? null ), 'A fresh install without activation stays read_write on its second load.' );
 	oauth_setting_assert( 1 === count( array_filter( $GLOBALS['oauth_setting_option_writes'], static fn( $write ) => OAuthScopeSetting::OPTION === $write[1] ) ), 'The setting is written once across both loads.' );
 
 	$GLOBALS['oauth_setting_options']       = array(
-		'pandat69_db_version'     => '1.0.34',
+		'pandat69_db_version'     => '1.0.35',
 		OAuthScopeSetting::OPTION => 'read_write',
 	);
 	$GLOBALS['oauth_setting_option_writes'] = array();

@@ -7,6 +7,7 @@
 
 namespace Pandatask\Infrastructure\Persistence;
 
+use Pandatask\Domain\Note\NoteSourceGroup;
 use WP_Error;
 
 /** Fixed-table SQL operations; callers own ordinary transaction boundaries. */
@@ -156,7 +157,7 @@ final class NoteRepository {
 			'created_at'     => $now,
 			'updated_at'     => $now,
 			'trashed_at'     => null,
-		);
+		) + NoteSourceGroup::from_sources( $sources );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Transactional fixed-table persistence.
 		if ( false === $wpdb->insert( $this->notes, $fields ) ) {
 			return self::storage_error();
@@ -326,7 +327,7 @@ final class NoteRepository {
 	 */
 	public function update_note( int $id, array $fields, int $actor, bool $bump_version = true ): bool {
 		global $wpdb;
-		$allowed = array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at' );
+		$allowed = array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at', 'source_key', 'source_title', 'source_url' );
 		if ( array_diff( array_keys( $fields ), $allowed ) ) {
 			return false;
 		}
