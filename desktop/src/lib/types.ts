@@ -301,10 +301,16 @@ interface ToolbarPassage {
 export interface ToolbarApi {
   startWidgetDrag(): Promise<void>;
   setToolbarMenu(open: boolean): Promise<void>;
+  /** How far the visible part of the toolbar goes, and to which side. The rest takes no clicks. */
+  setToolbarReach(width: number, left: boolean): Promise<void>;
   /** `passage` is the number of the one on show, so that a late press never reaches the next. */
   requestPanelAction(action: ToolbarAction, passage?: number): Promise<void>;
   getToolbarState(): Promise<ToolbarState | null>;
   onToolbarState(handler: (state: ToolbarState) => void): Promise<() => void>;
+  /** Whether the pointer is over the visible part. */
+  onToolbarPointer(handler: (over: boolean) => void): Promise<() => void>;
+  /** Whether the buttons have to unfold to the left where the toolbar stands now. */
+  onToolbarSide(handler: (left: boolean) => void): Promise<() => void>;
 }
 
 export interface CaptureApi {

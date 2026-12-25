@@ -10,6 +10,29 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 pub(crate) const TOOLBAR: &str = "main";
 pub(crate) const PANEL: &str = "panel";
 
+/// The toolbar is a circle in the middle of a window that takes no clicks
+/// around it. The buttons unfold from the circle to whichever side has room, so
+/// the window itself never has to move for them.
+pub(crate) const TOOLBAR_CIRCLE: i32 = 40;
+/// From the far side of the circle to the end of the longest row.
+pub(crate) const TOOLBAR_REACH: i32 = 320;
+pub(crate) const TOOLBAR_WIDTH: i32 = 2 * TOOLBAR_REACH - TOOLBAR_CIRCLE;
+/// The empty part on either side of the circle.
+pub(crate) const TOOLBAR_MARGIN: i32 = TOOLBAR_REACH - TOOLBAR_CIRCLE;
+
+/// Where the visible part begins, and its width, for a row of `width`.
+pub(crate) fn visible_toolbar(width: u32, unfolds_left: bool) -> (i32, i32) {
+    let width = i32::try_from(width)
+        .unwrap_or(TOOLBAR_REACH)
+        .clamp(TOOLBAR_CIRCLE, TOOLBAR_REACH);
+    let start = if unfolds_left {
+        TOOLBAR_REACH - width
+    } else {
+        TOOLBAR_MARGIN
+    };
+    (start, width)
+}
+
 pub(crate) fn toolbar<R: Runtime>(app: &AppHandle<R>) -> Result<WebviewWindow<R>> {
     app.get_webview_window(TOOLBAR)
         .ok_or(CaptureError::StorageUnavailable)
@@ -92,6 +115,22 @@ pub struct ToolbarPassage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_begins_at_the_circle_on_either_side() {
+        let circle = (TOOLBAR_MARGIN, TOOLBAR_CIRCLE);
+        assert_eq!(visible_toolbar(0, false), circle);
+        assert_eq!(visible_toolbar(0, true), circle);
+        assert_eq!(visible_toolbar(240, false), (TOOLBAR_MARGIN, 240));
+        let (start, width) = visible_toolbar(240, true);
+        assert_eq!(
+            (start, start + width),
+            (80, TOOLBAR_MARGIN + TOOLBAR_CIRCLE)
+        );
+        assert_eq!(visible_toolbar(u32::MAX, true), (0, TOOLBAR_REACH));
+        let (start, width) = visible_toolbar(9999, false);
+        assert_eq!(start + width, TOOLBAR_WIDTH);
+    }
 
     #[test]
     fn toolbar_actions_use_the_names_the_interface_sends() {

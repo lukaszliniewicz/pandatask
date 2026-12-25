@@ -22,6 +22,9 @@ if (target) {
     // afterwards, so it stays where it is dragged.
     const beside = capturePolicy.beside && toolbar && toolbar !== target ? toolbar : null;
     const frame = target.frameGeometry;
+    // The toolbar shows only its middle. The rest may hang over a screen edge.
+    const empty = capturePolicy.toolbarMargin;
+    const margin = target === toolbar ? empty : 0;
     const place = capturePolicy.place;
     // The display it stood on may be gone by now.
     const screen = place ? workspace.screens.find((candidate) => {
@@ -34,13 +37,14 @@ if (target) {
         ? workspace.clientArea(KWin.MaximizeArea, screen, workspace.currentDesktop)
         : workspace.clientArea(KWin.MaximizeArea, beside || target);
     if (area.width > 0 && area.height > 0 && frame.width > 0 && frame.height > 0) {
-        const width = Math.min(frame.width, area.width);
+        const width = Math.min(frame.width, area.width + 2 * margin);
         const height = Math.min(frame.height, area.height);
         let x = screen ? place.x : frame.x;
         let y = screen ? place.y : frame.y;
         if (beside) {
             const gap = 8;
-            const anchor = beside.frameGeometry;
+            const around = beside.frameGeometry;
+            const anchor = { x: around.x + empty, y: around.y, width: around.width - 2 * empty, height: around.height };
             const below = anchor.y + anchor.height + gap;
             const above = anchor.y - gap - height;
             const right = anchor.x + anchor.width + gap;
@@ -55,7 +59,7 @@ if (target) {
                 y = anchor.y;
             }
         }
-        x = Math.max(area.x, Math.min(x, area.x + area.width - width));
+        x = Math.max(area.x - margin, Math.min(x, area.x + area.width - width + margin));
         y = Math.max(area.y, Math.min(y, area.y + area.height - height));
         if (x !== frame.x || y !== frame.y || width !== frame.width || height !== frame.height) {
             target.frameGeometry = { x, y, width, height };

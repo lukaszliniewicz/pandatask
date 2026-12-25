@@ -2,10 +2,15 @@
 
 ## 0.5.0 (25 December 2026)
 
+- The toolbar is a small circle with the pencil. The other buttons unfold beside
+  it while the pointer rests on it, to whichever side has room. While a voice
+  note is recorded, the circle is red, shows the time and stops the recording.
+  Drag the circle to move it, up to the very edge of the screen. The space around
+  it takes no clicks.
 - Selected text becomes a note at once: press the pencil or the selection
   shortcut, and the passage is saved with its source while the panel stays
-  closed and the keyboard goes back to what you were reading. The toolbar says
-  "Saved" for seven seconds and offers Undo and Comment. Comment moves the
+  closed and the keyboard goes back to what you were reading. For seven
+  seconds the toolbar says "Saved" and offers Undo and Comment. Comment moves the
   passage into the panel, where you can write about it. If a note is already
   started there, it reads "Add to draft". The pencil stays in its place for the
   next passage.

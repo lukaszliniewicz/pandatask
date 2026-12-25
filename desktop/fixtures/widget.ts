@@ -66,12 +66,12 @@ let activeProfile: ConnectionProfile | null = null;
 let lifecycle: ((kind: 'hide' | 'quit' | 'close') => void) | null = null;
 const panelRoot = document.querySelector<HTMLElement>('#panel')!;
 function resizeFixture() {
-  const toolbarHeight = 44;
+  const [toolbarWidth, toolbarHeight] = [600, 40];
   const style = document.documentElement.style;
   style.setProperty('--fixture-toolbar-height', `${toolbarHeight}px`);
   style.setProperty('--fixture-width', `${expandedSize[0]}px`);
   style.setProperty('--fixture-height', `${expandedSize[1]}px`);
-  const size = panelRoot.hidden ? [272, toolbarHeight] : [Math.max(272, expandedSize[0]), toolbarHeight + 8 + expandedSize[1]];
+  const size = panelRoot.hidden ? [toolbarWidth, toolbarHeight] : [Math.max(toolbarWidth, expandedSize[0]), toolbarHeight + 8 + expandedSize[1]];
   if (window.parent !== window) window.parent.postMessage({ resize: size }, location.origin);
 }
 const report = (receipt: string) => {
@@ -277,9 +277,33 @@ const api: CaptureApi = {
   saveAnnotationText: async (_id, text) => { annotation = null; return accepted(undefined, text); },
   discardAnnotationIntent: async () => { annotation = null; },
 };
+// Stand in for the compositor: only the visible part of the toolbar has a pointer.
+const toolbarRoot = document.querySelector<HTMLElement>('#toolbar')!;
+let visible = { width: 40, left: false };
 const windows = joinWindows(api, {
-  setToolbarMenu: async () => undefined,
+  setToolbarReach: async (width, left) => { visible = { width: Math.max(40, width), left }; },
+  onToolbarPointer: async (handler) => {
+    let over = false;
+    const follow = (event: PointerEvent) => {
+      const box = toolbarRoot.getBoundingClientRect();
+      const [x, y] = [event.clientX - box.left, event.clientY - box.top];
+      const start = visible.left ? 320 - visible.width : 280;
+      const now = y >= 0 && y < 40 && x >= start && x < start + visible.width;
+      if (now !== over) handler(over = now);
+    };
+    const leave = () => { if (over) handler(over = false); };
+    window.addEventListener('pointermove', follow);
+    document.documentElement.addEventListener('pointerleave', leave);
+    return () => {
+      window.removeEventListener('pointermove', follow);
+      document.documentElement.removeEventListener('pointerleave', leave);
+    };
+  },
+  onToolbarSide: async (handler) => {
+    handler(new URLSearchParams(location.search).has('left'));
+    return () => undefined;
+  },
 });
-mount(Toolbar, { target: document.querySelector('#toolbar')!, props: { api: windows.toolbar } });
+mount(Toolbar, { target: toolbarRoot, props: { api: windows.toolbar } });
 mount(App, { target: panelRoot, props: { api: windows.panel } });
 resizeFixture();

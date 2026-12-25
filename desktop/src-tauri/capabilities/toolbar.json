@@ -10,6 +10,7 @@
     "core:event:allow-unlisten",
     "allow-start-widget-drag",
     "allow-set-toolbar-menu",
+    "allow-set-toolbar-reach",
     "allow-request-panel-action",
     "allow-get-toolbar-state"
   ]

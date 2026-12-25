@@ -131,6 +131,7 @@ fn main() {
                 "set_panel_open",
                 "set_panel_markup",
                 "set_toolbar_menu",
+                "set_toolbar_reach",
                 "request_panel_action",
                 "publish_toolbar_state",
                 "get_toolbar_state",

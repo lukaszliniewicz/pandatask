@@ -9,6 +9,9 @@ const script = readFileSync(path.resolve('src-tauri/src/kwin_policy.js'), 'utf8'
 const appId = (JSON.parse(readFileSync(path.resolve('identity.json'), 'utf8')) as { appId: string }).appId;
 const PANEL = 'Pandatask Capture panel';
 const TOOLBAR = 'Pandatask Capture';
+// The toolbar is a circle of 40 in the middle of a window of 600.
+const MARGIN = 280;
+const around = (x: number, y: number) => ({ x: x - MARGIN, y, width: 40 + 2 * MARGIN, height: 40 });
 const main = (overrides = {}) => ({
   pid: 1234, resourceClass: appId, caption: PANEL,
   frameGeometry: { x: 400, y: 100, width: 380, height: 420 },
@@ -17,7 +20,7 @@ const main = (overrides = {}) => ({
 
 function apply(windows: ReturnType<typeof main>[], { above = true, activate = true, beside = false, caption = PANEL, area = { x: 0, y: 28, width: 1920, height: 1052 } } = {}) {
   const workspace = { stackingOrder: windows, activeWindow: { pid: 9999 } as { pid: number }, clientArea: () => area };
-  vm.runInNewContext(script, { workspace, KWin: { MaximizeArea: 2 }, capturePolicy: { pid: 1234, appId, caption, toolbarCaption: TOOLBAR, above, activate, beside } });
+  vm.runInNewContext(script, { workspace, KWin: { MaximizeArea: 2 }, capturePolicy: { pid: 1234, appId, caption, toolbarCaption: TOOLBAR, toolbarMargin: MARGIN, above, activate, beside } });
   return workspace;
 }
 
@@ -82,24 +85,24 @@ describe('KDE Capture window policy isolation', () => {
   describe('opening the panel against the toolbar', () => {
     const place = (x: number, y: number, size = { width: 440, height: 480 }, area?: { x: number; y: number; width: number; height: number }) => {
       const panel = main({ frameGeometry: { x: 5, y: 5, ...size } });
-      const toolbar = main({ caption: TOOLBAR, frameGeometry: { x, y, width: 238, height: 44 } });
+      const toolbar = main({ caption: TOOLBAR, frameGeometry: around(x, y) });
       apply([toolbar, panel], { beside: true, ...(area ? { area } : {}) });
-      expect(toolbar.frameGeometry).toEqual({ x, y, width: 238, height: 44 });
+      expect(toolbar.frameGeometry).toEqual(around(x, y));
       return panel.frameGeometry;
     };
     it('opens below it, in line with its outer edge', () => {
-      expect(place(100, 100)).toEqual({ x: 100, y: 152, width: 440, height: 480 });
-      expect(place(1600, 100)).toEqual({ x: 1398, y: 152, width: 440, height: 480 });
+      expect(place(100, 100)).toEqual({ x: 100, y: 148, width: 440, height: 480 });
+      expect(place(1600, 100)).toEqual({ x: 1200, y: 148, width: 440, height: 480 });
     });
     it('opens above it near the bottom of the display', () => {
       expect(place(100, 1000)).toEqual({ x: 100, y: 512, width: 440, height: 480 });
     });
     it('stands next to it when neither fits', () => {
-      expect(place(100, 500, { width: 440, height: 900 })).toEqual({ x: 346, y: 180, width: 440, height: 900 });
+      expect(place(100, 500, { width: 440, height: 900 })).toEqual({ x: 148, y: 180, width: 440, height: 900 });
       expect(place(1600, 500, { width: 440, height: 900 })).toEqual({ x: 1152, y: 180, width: 440, height: 900 });
     });
     it('stays on the display the toolbar is on', () => {
-      expect(place(-300, 60, undefined, { x: -1920, y: 0, width: 1920, height: 1080 })).toEqual({ x: -502, y: 112, width: 440, height: 480 });
+      expect(place(-300, 60, undefined, { x: -1920, y: 0, width: 1920, height: 1080 })).toEqual({ x: -700, y: 108, width: 440, height: 480 });
     });
     it('is left where it is when the toolbar is not there', () => {
       const panel = main();
@@ -107,6 +110,17 @@ describe('KDE Capture window policy isolation', () => {
       apply([panel], { beside: true });
       expect(panel.frameGeometry).toBe(geometry);
     });
+  });
+
+  it('lets the circle reach every edge while its empty part hangs over, and no further', () => {
+    const settle = (x: number, y: number) => {
+      const toolbar = main({ caption: TOOLBAR, frameGeometry: around(x, y) });
+      apply([toolbar], { caption: TOOLBAR, activate: false });
+      return toolbar.frameGeometry;
+    };
+    for (const [x, y] of [[0, 28], [1880, 1040], [0, 1040], [1880, 28], [900, 500]]) expect(settle(x, y)).toEqual(around(x, y));
+    expect(settle(-30, 10)).toEqual(around(0, 28));
+    expect(settle(1915, 1075)).toEqual(around(1880, 1040));
   });
 
   it('keeps an already contained widget in place', () => {

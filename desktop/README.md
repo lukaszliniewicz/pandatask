@@ -82,10 +82,11 @@ XDG profile with disposable data, never against personal storage.
 
 ## First run and pairing
 
-1. Launch Pandatask Capture. A small toolbar appears. Its buttons open the
-   panel to write a note, take a screenshot, record audio and hide
-   Capture; the cog opens the settings. The panel is a window of its own
-   that opens next to the toolbar, with the Write, Recent and Settings
+1. Launch Pandatask Capture. A small circle with a pencil appears. The
+   pencil opens the panel to write a note. Hold the pointer over the circle,
+   and buttons to add a task, take a screenshot, record audio, open the
+   settings and hide Capture unfold beside it. Drag the circle to move it.
+   The panel is a window of its own that opens next to the circle, with the Write, Recent and Settings
    views. Closing it keeps your draft.
 2. Pairing is optional. To connect an account, open Settings and use
    "Connect or renew an account". Enter:

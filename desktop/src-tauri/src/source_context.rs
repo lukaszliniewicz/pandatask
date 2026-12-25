@@ -12,7 +12,7 @@ use std::{
     path::PathBuf,
     time::Duration,
 };
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Emitter, Runtime};
 
 const INTERFACE: &str = crate::identity::DBUS_SOURCE_INTERFACE;
 const LIMIT: usize = 4096;
@@ -128,12 +128,13 @@ pub(crate) async fn observe<R: Runtime>(
         .and_then(|window| window.title().ok())
         .unwrap_or_default();
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    let handle = app.clone();
     app.run_on_main_thread(move || {
         if !crate::kwin::begin_source_query() {
             let _ = sender.try_send(Err(SourceUnavailableReason::Busy));
             return;
         }
-        match start(reference, details, &toolbar, sender.clone()) {
+        match start(&handle, reference, details, &toolbar, sender.clone()) {
             Ok(flight) => {
                 ACTIVE.with_borrow_mut(|active| *active = Some((operation.clone(), flight)));
                 glib::timeout_add_local_once(
@@ -268,16 +269,25 @@ fn parse_script_reply(
     })
 }
 
-/// Every reply also says where our own toolbar stands, if it is on screen.
-fn toolbar_place(json: &str) -> Option<crate::kwin::Place> {
+/// Every reply also says where our own toolbar stands, if it is on screen, and
+/// whether its buttons have to unfold to the left there.
+#[derive(Debug, PartialEq, Deserialize)]
+struct ToolbarStand {
+    #[serde(flatten)]
+    place: crate::kwin::Place,
+    left: bool,
+}
+
+fn toolbar_stand(json: &str) -> Option<ToolbarStand> {
     #[derive(Deserialize)]
     struct Reply {
-        toolbar: Option<crate::kwin::Place>,
+        toolbar: Option<ToolbarStand>,
     }
     serde_json::from_str::<Reply>(json).ok()?.toolbar
 }
 
-fn start(
+fn start<R: Runtime>(
+    app: &AppHandle<R>,
     reference: Option<WindowReference>,
     details: bool,
     toolbar: &str,
@@ -304,6 +314,7 @@ fn start(
     let interface = node.lookup_interface(INTERFACE).ok_or(Failed)?;
     let requested = reference.clone();
     let expected = reference.clone();
+    let app = app.clone();
     let registration = bus
         .register_object(
             &path,
@@ -312,8 +323,13 @@ fn start(
                 // Only KWin's current unique owner may supply this private callback.
                 let value = if caller == owner && method == "Record" && params.size() <= 16 * 1024 {
                     params.get::<(String,)>().and_then(|(json,)| {
-                        if let Some(place) = toolbar_place(&json) {
-                            crate::kwin::remember_toolbar_place(place);
+                        if let Some(stand) = toolbar_stand(&json) {
+                            crate::kwin::remember_toolbar_place(stand.place);
+                            let _ = app.emit_to(
+                                crate::capture_windows::TOOLBAR,
+                                "capture-toolbar-side",
+                                stand.left,
+                            );
                         }
                         parse_script_reply(&json, expected.as_ref(), details)
                     })
@@ -460,7 +476,7 @@ mod tests {
         let reference = own_reference();
         let json = serde_json::json!({
             "reference": { "id": reference.id, "pid": reference.pid },
-            "toolbar": { "x": -12, "y": 940 },
+            "toolbar": { "x": -12, "y": 940, "left": true },
         })
         .to_string();
         assert!(matches!(
@@ -468,17 +484,20 @@ mod tests {
             Some(Ok(_))
         ));
         assert_eq!(
-            toolbar_place(&json),
-            Some(crate::kwin::Place { x: -12, y: 940 })
+            toolbar_stand(&json),
+            Some(ToolbarStand {
+                place: crate::kwin::Place { x: -12, y: 940 },
+                left: true
+            })
         );
-        let own = r#"{"unavailable":"own_window","toolbar":{"x":4,"y":8}}"#;
+        let own = r#"{"unavailable":"own_window","toolbar":{"x":4,"y":8,"left":false}}"#;
         assert_eq!(
             parse_script_reply(own, None, false),
             Some(Err(SourceUnavailableReason::OwnWindow))
         );
-        assert_eq!(toolbar_place(own), Some(crate::kwin::Place { x: 4, y: 8 }));
-        assert_eq!(toolbar_place(r#"{"unavailable":"no_window"}"#), None);
-        assert_eq!(toolbar_place("null"), None);
+        assert!(toolbar_stand(own).is_some_and(|stand| !stand.left));
+        assert_eq!(toolbar_stand(r#"{"unavailable":"no_window"}"#), None);
+        assert_eq!(toolbar_stand("null"), None);
     }
 
     #[test]

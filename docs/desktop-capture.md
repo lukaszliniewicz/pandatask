@@ -1,11 +1,11 @@
 # Pandatask Capture
 
 Pandatask Capture is the independent Linux desktop companion for private Notes.
-Its small floating toolbar offers writing, explicit selection capture, screenshots
+Its toolbar, a small floating circle, offers writing, explicit selection capture, screenshots
 and voice notes without opening the task board. Pandatask's WordPress plugin is
 the backend. No separate Python backend or browser extension is needed.
 
-**Capture 0.4.1 with Pandatask 1.7.5+** uses ingest protocol 1 and database
+**Capture 0.5.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
 schema 1.0.35. Account pairing and native workstation acceptance remain
 separate from the source checks and the bounded native focus/selection tests.
 The capture service also accepts optional capture titles, client names and task
@@ -28,8 +28,18 @@ reconciliation, which removes no Note, task or media.
 
 ## Capture and connection
 
-The compact **cog** opens Settings directly without reading selected text. Drag
-the blank toolbar background or the expanded title bar to move Capture.
+The toolbar rests as a **circle with a pencil**. Hold the pointer over it for a
+moment and the other buttons unfold beside it: task, screenshot, voice note,
+settings and hide. They unfold to the right, or to the left where the screen
+ends, and fold up when the pointer has gone. The circle itself never
+moves, so it can be pressed at once. While a voice note is recorded, it is red,
+shows the time and stops the recording. A dot on it means that something needs
+attention; the unfolded row says what.
+
+Drag the circle, or the title bar of the panel, to move Capture. The window
+around the circle is larger than what is visible, but its empty part takes no
+clicks: they reach whatever is underneath. The **cog** opens Settings directly
+without reading selected text.
 
 Writing works offline and without an account. Drafts and accepted captures are
 encrypted locally with a key kept in the system vault. Enter saves; Shift+Enter
@@ -64,10 +74,10 @@ Settings has a **name of this computer**, by default the name the system uses.
 It travels with each new capture and is shown as "Computer" with the Note, so
 that captures from several computers can be told apart.
 
-Select text anywhere and click the **note/pencil button** on the compact toolbar,
+Select text anywhere and click the **pencil** on the toolbar,
 or press the selection shortcut, to **save the passage as a note of its own**.
 The panel stays closed, and on KDE/Wayland the keyboard goes back to the source
-application. For seven seconds the toolbar shows "Saved" with two buttons, and
+application. For seven seconds the toolbar unfolds and shows "Saved" with two buttons, and
 longer while the pointer moves over it. The pencil keeps its place, so the next
 passage can be saved at once:
 
@@ -82,8 +92,8 @@ about where it is from. Notes from the same page or document are kept together i
 Recent, and in Pandatask since 1.10.0.
 
 Clicking the pencil again while the same passage is still selected opens an empty
-note and says why. With nothing selected it opens an empty note too. The shortcut answers "Already saved"
-instead, with Undo and Comment for as long as they are still possible, or saves
+note and says why. With nothing selected it opens an empty note too. The
+shortcut answers "Already saved" instead, with Undo and Comment for as long as they are still possible, or saves
 the passage again if it was undone or moved into a draft. Capture knows the last
 passage only by a hash of its text and address, until it is closed. If Capture
 is closed or crashes during the seven seconds, the passage stays saved and is
@@ -247,7 +257,7 @@ or unauthenticated tail is not invented as audio. Recovered/finalized recordings
 remain available for explicit Save or Discard. Several recovered recordings are
 presented in turn. Keep a backup of material you need before clearing local data.
 
-The camera button shows its choices in the toolbar's row: **Save**, **Mark up**,
+The camera button shows its choices in the same row: **Save**, **Mark up**,
 **+ Text** and **+ Audio**. It does not open the editor until a saved screenshot needs an
 annotation. Use Left/Right, Home/End and Enter to choose; Escape closes the
 palette and returns focus to the camera. Clicking elsewhere or leaving Capture
