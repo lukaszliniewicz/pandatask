@@ -38,7 +38,7 @@ $check = static function ( bool $ok, string $message ) use ( &$checks ): void {
 	if ( ! $ok ) { throw new RuntimeException( $message ); }
 };
 $repository = new NoteListRepository();
-$base = array( 'scope' => 'visible', 'state' => 'active', 'search' => '', 'unfiled' => false, 'page' => 1, 'per_page' => 1 );
+$base = array( 'scope' => 'visible', 'state' => 'active', 'search' => '', 'unfiled' => false, 'page' => 1, 'per_page' => 1, 'sort' => 'updated' );
 $boards = $repository->board_names();
 $check( in_array( 'custom_project_only', $boards, true ), 'Project-only board inventory survives.' );
 $result = $repository->list_notes( 3, $boards, $base );
@@ -57,7 +57,7 @@ foreach ( array( array(), $boards ) as $readable ) {
 			$repository->list_notes( 3, $readable, $filters );
 			[$sql, $args] = $wpdb->prepared[count( $wpdb->prepared ) - 1];
 			$check( ! str_contains( $sql, 'IN ()' ) && str_contains( $sql, 'NOT EXISTS' ), 'Empty lists and unfiled use valid SQL.' );
-			$check( 5 === count( array_filter( $args, static fn( mixed $arg ): bool => '%100\\%\\_\\\\%' === $arg ) ), 'Every LIKE search binds escaped literal metacharacters.' );
+			$check( 6 === count( array_filter( $args, static fn( mixed $arg ): bool => '%100\\%\\_\\\\%' === $arg ) ), 'Every LIKE search binds escaped literal metacharacters.' );
 			$check( array( 2, 4 ) === array_slice( $args, -2 ), 'Pagination binds requested page.' );
 			$check( str_contains( $sql, "d.role = 'triager'" ) && str_contains( $sql, 'fixture_users' ) && ! str_contains( $sql, 't.archived' ) && ! str_contains( $sql, 't.status' ), 'Inbox owner existence/triager and archived task semantics survive.' );
 		}

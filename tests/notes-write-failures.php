@@ -189,6 +189,8 @@ namespace Pandatask\Application\Note {
 }
 
 namespace {
+	function wp_parse_url( string $url ): array|false { return parse_url( $url ); }
+	require_once dirname( __DIR__ ) . '/src/Domain/Note/NoteSourceGroup.php';
 	require_once dirname( __DIR__ ) . '/src/Application/Note/NoteTitleCleanup.php';
 	require_once dirname( __DIR__ ) . '/src/Application/Note/NoteWriter.php';
 

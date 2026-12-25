@@ -12,6 +12,7 @@ use Pandatask\Application\Task\TaskDescriptionService;
 use Pandatask\Application\Task\TaskMutationService;
 use Pandatask\Domain\Capture\CaptureManifest;
 use Pandatask\Domain\Note\NoteInput;
+use Pandatask\Domain\Note\NoteSourceGroup;
 use Pandatask\Infrastructure\Media\CaptureStagingStore;
 use Pandatask\Infrastructure\Media\NoteAssetStorage;
 use Pandatask\Infrastructure\Notifications\TaskBoardUrlResolver;
@@ -1170,7 +1171,7 @@ final class CaptureIngestService {
 					)
 				);
 				return array(
-					'fields'  => array_intersect_key( $body, array_flip( array( 'content', 'content_text', 'format_version' ) ) ),
+					'fields'  => array_intersect_key( $body, array_flip( array( 'content', 'content_text', 'format_version' ) ) ) + NoteSourceGroup::follow( $locked, $sources ),
 					'changed' => true,
 				);
 			}

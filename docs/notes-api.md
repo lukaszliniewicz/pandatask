@@ -67,12 +67,39 @@ empty array; the handler restores that known field to an object. PHP cannot
 distinguish an empty nested JSON object from an empty array after decoding, so
 that distinction is not preserved for nested empty values.
 
+## Notes from the same source
+
+Every note carries the text it was taken from, read-only: `source` in a summary
+and `source_group` in a full note, `{key,title,url}` or `null`. Notes with the
+same `key` belong together. The first source that names a text decides, by its
+web address, otherwise its file, otherwise its title. A source from another
+program without an address is known by its `namespace` and `external_id`, so two
+of them stay apart even under one title. An address is compared
+without its scheme, `www.`, tracking parameters, a trailing slash and the place
+on the page. A window title is used without the name of its application.
+
+A reader who may see several boards finds their notes from one source together;
+`board_name` narrows the list to one of them.
+
+The group follows the sources when they are edited, until someone chooses the
+note's place by hand. `POST /notes/{id}/source` keeps a note with another source, named by any
+readable note from it in `like_note_id`; `null` leaves the note on its own. A
+board note can only join notes on its own board, since the title of a group
+comes from its notes. Moving changes neither the note's own sources nor its
+version. A published snapshot is grouped by the sources it was published with.
+
+A summary's `quote` holds the start of the passage behind the note, at most 300
+characters, and is empty when the note's own text already shows it.
+`sort=reading` puts notes without a passage first, as thoughts on the whole
+text, then the others in the order they were made.
+
 ## Routes
 
 | Method and route | Input and result |
 | --- | --- |
 | `POST /notes` | Capture fields above, optional `references`; returns `{note, replayed, persisted:true}` (201, or 200 for replay). |
-| `GET /notes` | `scope=visible\|private\|board`, optional `board_name`, `search`, `category_id`, `target_type`, `target_id`, `unfiled`, `state=active\|trash\|all`, `page`, `per_page`; returns `{notes,total,page,per_page,total_pages}`. |
+| `GET /notes` | `scope=visible\|private\|board`, optional `board_name`, `search`, `category_id`, `target_type`, `target_id`, `unfiled`, `state=active\|trash\|all`, `source_key`, `sort=updated\|newest\|oldest\|reading`, `page`, `per_page`; returns `{notes,total,page,per_page,total_pages}`. |
+| `GET /notes/groups` | The same filters; returns `{groups,total,page,per_page,total_pages}`, one entry per source and one per note without a source: `{source,count,updated_at,latest}`. Counts cover only notes the reader can see and the filters match. |
 | `GET /notes/{id}` | Returns `{note}` with current sources and visible references. |
 | `PATCH /notes/{id}` | `expected_version` and supplied title/content/instructions/category/sources/origin; returns `{note}`. |
 | `POST /notes/{id}/actions` | `expected_version`, durable actor-scoped `capture_id`, `board_name`, and nonempty task `name`; optional `description` (HTML on REST), `project_id`, `priority` (1–10, default 5), `deadline` (strict `YYYY-MM-DD` or null), and `origin`; creates one task and a related note reference atomically, returning `{note,task,persisted:true,replayed}`. |
@@ -83,6 +110,7 @@ that distinction is not preserved for nested empty values.
 | `GET /notes/{id}/revisions` | Bounded metadata list, same pagination shape with `revisions`. |
 | `GET /notes/{id}/revisions/{version}` | Returns `{revision}` containing a permission-filtered snapshot. |
 | `POST /notes/{id}/revisions/{version}/restore` | Current `expected_version`, optional `origin`; returns `{note}` with a new version. |
+| `POST /notes/{id}/source` | `expected_version`, `like_note_id` (a note from the source to join, or `null`), optional `origin`; returns `{note}`. |
 | `POST /notes/{id}/trash` | `expected_version`, optional `origin`; returns `{note}`. |
 | `POST /notes/{id}/restore` | `expected_version`, optional `origin`; returns `{note}`. |
 | `DELETE /notes/{id}` | Permanently deletes only a trashed note. Requires current `expected_version` and `confirmation:"delete_permanently"`; returns `{deleted:true,id,scope,board_name,persisted:true}`. |

@@ -11,6 +11,7 @@ use Pandatask\Application\Security\BoardAccessPolicy;
 use Pandatask\Application\Security\NoteAccessPolicy;
 use Pandatask\Domain\Note\NoteDisplayTitle;
 use Pandatask\Domain\Note\NoteInput;
+use Pandatask\Domain\Note\NoteSourceGroup;
 use Pandatask\Infrastructure\Persistence\NoteRepository;
 use Pandatask\Infrastructure\Persistence\NoteListRepository;
 use Pandatask\Infrastructure\Persistence\NoteAssetRepository;
@@ -75,6 +76,47 @@ final class NoteReader {
 	 * @return array|WP_Error Result.
 	 */
 	public function list_notes( array $filters, int $actor ): array|WP_Error {
+		$result = $this->list_page( $filters, $actor, false );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$result['notes'] = array_map( fn( array $note ): array => $this->summary( $note ), $result['notes'] );
+		return $result;
+	}
+
+	/**
+	 * List notes grouped by the text they come from, each group with its latest note.
+	 *
+	 * @param array $filters Filters, as for the plain list.
+	 * @param int   $actor Actor.
+	 * @return array|WP_Error Result.
+	 */
+	public function list_groups( array $filters, int $actor ): array|WP_Error {
+		$result = $this->list_page( $filters, $actor, true );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$result['groups'] = array_map(
+			fn( array $group ): array => array(
+				'source'     => NoteSourceGroup::project( $group['latest'] ),
+				'count'      => (int) $group['notes'],
+				'updated_at' => $group['changed_at'],
+				'latest'     => $this->summary( $group['latest'] ),
+			),
+			$result['groups']
+		);
+		return $result;
+	}
+
+	/**
+	 * Read one permission-filtered page.
+	 *
+	 * @param array $filters Filters.
+	 * @param int   $actor Actor.
+	 * @param bool  $grouped Whether to group by source.
+	 * @return array|WP_Error Rows with their page.
+	 */
+	private function list_page( array $filters, int $actor, bool $grouped ): array|WP_Error {
 		if ( $actor <= 0 ) {
 			return NoteAccessPolicy::auth_error( $actor );
 		}
@@ -93,13 +135,11 @@ final class NoteReader {
 				$boards[] = $board;
 			}
 		}
-		$result = $lists->list_notes( $actor, $boards, $parsed );
+		$result = $grouped ? $lists->list_groups( $actor, $boards, $parsed ) : $lists->list_notes( $actor, $boards, $parsed );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
-		return array(
-			'notes'       => array_map( fn( array $note ): array => $this->summary( $note ), $result['notes'] ),
-			'total'       => $result['total'],
+		return $result + array(
 			'page'        => $parsed['page'],
 			'per_page'    => $parsed['per_page'],
 			'total_pages' => (int) ceil( $result['total'] / $parsed['per_page'] ),
@@ -188,7 +228,8 @@ final class NoteReader {
 		$note['can_purge']     = ( new NoteLifecyclePolicy( $this->policy, $this->boards ) )->can_purge( $note, $actor );
 		$frontend_url          = TaskBoardUrlResolver::resolve_note( $note['board_name'], (int) $note['id'] );
 		$note['frontend_url']  = $frontend_url ? $frontend_url : null;
-		unset( $note['capture_hash'], $note['content_text'] );
+		$note['source_group']  = NoteSourceGroup::project( $note );
+		unset( $note['capture_hash'], $note['content_text'], $note['source_key'], $note['source_title'], $note['source_url'], $note['source_moved'] );
 		foreach ( array( 'id', 'created_by', 'updated_by', 'format_version', 'version' ) as $field ) {
 			$note[ $field ] = (int) $note[ $field ];
 		}
@@ -251,6 +292,8 @@ final class NoteReader {
 				(string) $note['created_at']
 			),
 			'excerpt'       => $excerpt,
+			'quote'         => self::quote( (string) ( $note['quote'] ?? '' ), (string) ( $note['own_text'] ?? '' ) ),
+			'source'        => NoteSourceGroup::project( $note ),
 			'category_id'   => null === $note['category_id'] ? null : (int) $note['category_id'],
 			'version'       => (int) $note['version'],
 			'created_at'    => $note['created_at'],
@@ -268,6 +311,19 @@ final class NoteReader {
 	}
 
 	/**
+	 * Passage a note was made from, unless the note's own text already shows it.
+	 *
+	 * @param string $quote Beginning of the passage.
+	 * @param string $text Beginning of the note's text.
+	 * @return string Passage, or an empty string.
+	 */
+	private static function quote( string $quote, string $text ): string {
+		$quote = trim( (string) preg_replace( '/\s+/u', ' ', $quote ) );
+		$text  = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
+		return '' === $text || '' === $quote || str_contains( $text, $quote ) ? '' : $quote;
+	}
+
+	/**
 	 * Parse filters.
 	 *
 	 * @param array $filters Filters.
@@ -279,6 +335,10 @@ final class NoteReader {
 		$page     = $filters['page'] ?? 1;
 		$per_page = $filters['per_page'] ?? 30;
 		$search   = $filters['search'] ?? '';
+		$sort     = $filters['sort'] ?? 'updated';
+		if ( ! in_array( $sort, array( 'updated', 'newest', 'oldest', 'reading' ), true ) ) {
+			return NoteInput::invalid( 'sort' );
+		}
 		if ( ! in_array( $scope, array( 'visible', 'private', 'board' ), true ) || ! in_array( $state, array( 'active', 'trash', 'all' ), true ) || ! NoteInput::positive_id( $page ) || ! NoteInput::positive_id( $per_page ) || (int) $per_page > 100 || ! is_string( $search ) || 1 !== preg_match( '//u', $search ) || ( function_exists( 'mb_strlen' ) ? mb_strlen( $search, 'UTF-8' ) : strlen( $search ) ) > 200 ) {
 			return NoteInput::invalid( 'filters' );
 		}
@@ -288,6 +348,7 @@ final class NoteReader {
 			'page'     => (int) $page,
 			'per_page' => (int) $per_page,
 			'search'   => $search,
+			'sort'     => $sort,
 			'unfiled'  => $filters['unfiled'] ?? false,
 		);
 		if ( ! is_bool( $parsed['unfiled'] ) ) {
@@ -298,6 +359,12 @@ final class NoteReader {
 				return NoteInput::invalid( 'board_name' );
 			}
 			$parsed['board_name'] = $filters['board_name'];
+		}
+		if ( isset( $filters['source_key'] ) ) {
+			if ( ! is_string( $filters['source_key'] ) || 1 !== preg_match( '/' . NoteSourceGroup::KEY_PATTERN . '/D', $filters['source_key'] ) ) {
+				return NoteInput::invalid( 'source_key' );
+			}
+			$parsed['source_key'] = $filters['source_key'];
 		}
 		if ( isset( $filters['category_id'] ) ) {
 			if ( ! NoteInput::positive_id( $filters['category_id'] ) ) {

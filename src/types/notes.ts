@@ -48,6 +48,12 @@ interface NoteSummaryImage {
 	bytes: number;
 	download_url: string;
 }
+/** The text a note was taken from, shared by every note from it. */
+interface NoteSourceGroup {
+	key: string;
+	title: string;
+	url: string;
+}
 interface NoteSummary {
 	id: number;
 	scope: NoteScope;
@@ -61,13 +67,17 @@ interface NoteSummary {
 	updated_at: string;
 	trashed_at: string | null;
 	excerpt: string;
+	/** Passage behind the note, empty when its text already shows it. */
+	quote: string;
+	/** Null for a note that stands on its own. */
+	source: NoteSourceGroup | null;
 	/** First current image; null when the note has none. */
 	image: NoteSummaryImage | null;
 	image_count: number;
 }
 export interface Note extends Omit<
 	NoteSummary,
-	'excerpt' | 'image' | 'image_count'
+	'excerpt' | 'quote' | 'source' | 'image' | 'image_count'
 > {
 	content: string;
 	instructions: string;
@@ -77,6 +87,7 @@ export interface Note extends Omit<
 	can_edit: boolean;
 	can_purge: boolean;
 	frontend_url: string | null;
+	source_group: NoteSourceGroup | null;
 	sources: NoteSource[];
 	references: NoteReference[];
 	assets: NoteAsset[];
@@ -90,6 +101,9 @@ export interface NoteFilters {
 	target_type?: NoteReference[ 'target_type' ];
 	target_id?: number;
 	unfiled?: boolean;
+	source_key?: string;
+	/** "reading": notes on the whole text first, then in the order taken. */
+	sort?: 'updated' | 'newest' | 'oldest' | 'reading';
 	page?: number;
 	per_page?: number;
 }
@@ -99,6 +113,14 @@ export interface NotePage {
 	page: number;
 	per_page: number;
 	total_pages: number;
+}
+export interface NoteGroupPage extends Omit< NotePage, 'notes' > {
+	groups: {
+		source: NoteSourceGroup | null;
+		count: number;
+		updated_at: string;
+		latest: NoteSummary;
+	}[];
 }
 export interface NotePatch {
 	expected_version: number;
