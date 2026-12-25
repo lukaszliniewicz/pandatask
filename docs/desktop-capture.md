@@ -6,7 +6,7 @@ and voice notes without opening the task board. Pandatask's WordPress plugin is
 the backend. No separate Python backend or browser extension is needed.
 
 **Capture 0.4.1 with Pandatask 1.7.5+** uses ingest protocol 1 and database
-schema 1.0.34. Account pairing and native workstation acceptance remain
+schema 1.0.35. Account pairing and native workstation acceptance remain
 separate from the source checks and the bounded native focus/selection tests.
 The capture service also accepts optional capture titles, client names and task
 destinations; clients that do not send them see no change. A task capture goes

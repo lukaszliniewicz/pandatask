@@ -123,6 +123,7 @@ Yes. All operations are available via the `pandatask/v1` REST API, including a b
 = 1.10.0 =
 * Notes are grouped by source. Everything you keep from one article, page or document is a single row that opens into your notes, with thoughts on the whole text first and the rest in the order you made them. You can still arrange notes by date, and the choice is remembered on the device.
 * A remark on a passage shows the passage under it in the list.
+* An opened note no longer repeats a passage under Sources when its own text holds it.
 * You can add a note to a source from its group, and move a note to another source or keep it on its own.
 * Searching notes also finds them by the title of the source they are kept with.
 

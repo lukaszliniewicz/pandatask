@@ -4,18 +4,26 @@ import RichTaskDescription from '../rich-text/RichTaskDescription';
 import NoteAssets from './NoteAssets';
 import NoteDesktopSource from './NoteDesktopSource';
 import { formatDateTimeWithZone } from '../../dateFormat.mjs';
+import { htmlText } from '../../notes/noteName.mjs';
 import { __, sprintf } from '@wordpress/i18n';
 import { interpolateTextParts } from '../../utils.js';
 
 const isDesktopCapture = (source) => source.namespace === 'pandatask-capture:v1';
 
-/** Words typed or pasted into Capture are the note itself. Only a selection in another application is a quotation. */
-const quotation = (source) => !isDesktopCapture(source) || [ 'accessibility', 'primary' ].includes(source.locator?.observation?.method) ? source.excerpt : '';
+/**
+ * Words typed or pasted into Capture are the note itself. Only a selection in another application is a quotation,
+ * and it is not repeated when the note already holds it.
+ */
+const quotation = (source, text) => {
+  const quoted = !isDesktopCapture(source) || [ 'accessibility', 'primary' ].includes(source.locator?.observation?.method) ? source.excerpt : '';
+  return quoted && text.includes(quoted.replace(/\s+/gu, ' ').trim()) ? '' : quoted;
+};
 
 /** One complete presentation for current, historical and conflict snapshots. */
 const NoteSnapshot = ({ note, children, showAssets = true }) => {
   const categories = useCategories(note.board_name);
   const category = categories.data?.find((row) => Number(row.id) === Number(note.category_id));
+  const text = htmlText(note.content);
   return <div className="pandat69-note-snapshot">
     {note.category_id && <p className="pandat69-ui-field-hint">{interpolateTextParts(
       /* translators: %s: category name or number. */
@@ -27,7 +35,7 @@ const NoteSnapshot = ({ note, children, showAssets = true }) => {
     {children}
     {note.sources?.length > 0 && <section aria-label={__( 'Sources', 'pandatask' )}><h3>{__( 'Sources', 'pandatask' )}</h3>
       {note.sources.map((source,index) => <blockquote key={source.id || index}>
-        {quotation(source) && <p className="pandat69-note-plain-text">{quotation(source)}</p>}
+        {quotation(source, text) && <p className="pandat69-note-plain-text">{quotation(source, text)}</p>}
         <cite>{source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a> : source.title || (isDesktopCapture(source) ? __( 'Desktop capture', 'pandatask' ) : source.external_id)}</cite>
         {(source.source_version || source.captured_at) && <p className="pandat69-ui-field-hint">{source.source_version}{source.source_version && source.captured_at ? ' · ' : ''}{formatDateTimeWithZone(source.captured_at)}</p>}
         {isDesktopCapture(source) ? <NoteDesktopSource source={source}/> : source.locator && Object.keys(source.locator).length > 0 && <details><summary>{__( 'Source location', 'pandatask' )}</summary><pre>{JSON.stringify(source.locator,null,2)}</pre></details>}

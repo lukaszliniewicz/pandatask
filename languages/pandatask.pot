@@ -1256,7 +1256,7 @@ msgstr ""
 #: src/Application/Capture/CaptureIngestService.php:959
 #: src/components/notes/NoteDesktopSource.jsx:37
 #: src/components/notes/NoteDesktopSource.jsx:39
-#: src/components/notes/NoteSnapshot.jsx:31
+#: src/components/notes/NoteSnapshot.jsx:39
 msgid "Desktop capture"
 msgstr ""
 
@@ -4447,8 +4447,8 @@ msgstr ""
 #: src/components/KanbanCard.jsx:65
 #: src/components/notes/NoteLinks.jsx:11
 #: src/components/notes/NoteReferencePicker.jsx:95
-#: src/components/notes/NoteSnapshot.jsx:40
-#: src/components/notes/NoteSnapshot.jsx:45
+#: src/components/notes/NoteSnapshot.jsx:48
+#: src/components/notes/NoteSnapshot.jsx:53
 msgid "task"
 msgstr ""
 
@@ -6440,7 +6440,7 @@ msgstr ""
 #. translators: 1: work type origin (Built in or Custom), 2: availability (Available or Archived).
 #: src/components/notes/NoteDesktopSource.jsx:36
 #: src/components/notes/NoteLinks.jsx:10
-#: src/components/notes/NoteSnapshot.jsx:39
+#: src/components/notes/NoteSnapshot.jsx:47
 #: src/components/work/WorkTypeManager.jsx:240
 #, js-format
 msgid "%1$s · %2$s"
@@ -6493,7 +6493,7 @@ msgid "Kept with your notes from “%s”."
 msgstr ""
 
 #: src/components/notes/NoteDialog.jsx:101
-msgid "Saved, but not next to the other notes from this source. Use More, then Move to another source."
+msgid "The note is saved, but it is not grouped with the others from this source. You can move it from the note’s menu."
 msgstr ""
 
 #: src/components/notes/NoteDialog.jsx:101
@@ -6673,7 +6673,7 @@ msgid "Unlink"
 msgstr ""
 
 #: src/components/notes/NoteForm.jsx:568
-#: src/components/notes/NoteSnapshot.jsx:48
+#: src/components/notes/NoteSnapshot.jsx:56
 msgid "Instructions for an agent"
 msgstr ""
 
@@ -6779,15 +6779,15 @@ msgstr ""
 
 #: src/components/notes/NoteLinks.jsx:11
 #: src/components/notes/NoteReferencePicker.jsx:95
-#: src/components/notes/NoteSnapshot.jsx:40
-#: src/components/notes/NoteSnapshot.jsx:45
+#: src/components/notes/NoteSnapshot.jsx:48
+#: src/components/notes/NoteSnapshot.jsx:53
 msgid "project"
 msgstr ""
 
 #: src/components/notes/NoteLinks.jsx:11
 #: src/components/notes/NoteReferencePicker.jsx:95
-#: src/components/notes/NoteSnapshot.jsx:40
-#: src/components/notes/NoteSnapshot.jsx:45
+#: src/components/notes/NoteSnapshot.jsx:48
+#: src/components/notes/NoteSnapshot.jsx:53
 msgid "note"
 msgstr ""
 
@@ -6993,30 +6993,30 @@ msgid "Linking a note only you can see keeps it that way."
 msgstr ""
 
 #. translators: %s: category name or number.
-#: src/components/notes/NoteSnapshot.jsx:22
+#: src/components/notes/NoteSnapshot.jsx:30
 #, js-format
 msgid "Category: %s"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:28
+#: src/components/notes/NoteSnapshot.jsx:36
 #: src/components/notes/NoteSourceMove.jsx:40
 msgid "Sources"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:33
+#: src/components/notes/NoteSnapshot.jsx:41
 msgid "Source location"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:36
+#: src/components/notes/NoteSnapshot.jsx:44
 msgid "Linked material"
 msgstr ""
 
-#: src/components/notes/NoteSnapshot.jsx:42
+#: src/components/notes/NoteSnapshot.jsx:50
 msgid "Original note"
 msgstr ""
 
 #. translators: %s: linked item type.
-#: src/components/notes/NoteSnapshot.jsx:44
+#: src/components/notes/NoteSnapshot.jsx:52
 #, js-format
 msgid "Open %s"
 msgstr ""
