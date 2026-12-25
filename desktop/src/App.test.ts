@@ -715,10 +715,27 @@ describe('Capture capture surface', () => {
     expect(api.commitOrdinaryDraft).not.toHaveBeenCalled();
     await fireEvent.input(editor, { target: { value: `${selected.text}\nMy comment.` } });
     expect(panel().getByLabelText('Selection source URL or document').textContent).toBe('https://example.test/article');
-    expect(panel().getByText(/original passage and source stay saved as you edit/)).toBeDefined();
+    expect(panel().getByText('Source: Firefox · Disposable article')).toBeDefined();
     expect(editor.value).toContain('My comment.');
     await fireEvent.input(editor, { target: { value: '' } });
     expect(panel().queryByLabelText('Selection source URL or document')).toBeNull();
+  });
+
+  it.each([
+    ['Firefox', 'Example article — Mozilla Firefox', 'Example article', 'Source: Example article — Mozilla Firefox'],
+    ['Reader', 'Reading room', 'Example article', 'Source: Reader · Reading room · Example article'],
+  ])('names a source without saying the same thing twice (%s)', async (application, window, title, line) => {
+    const api = apiWith();
+    vi.mocked(api.loadOrdinaryDraft).mockResolvedValue({
+      draftId: receipt.captureId, revision: 1, text: 'Passage', pasteHint: null,
+      selectionSource: { action: 'save', source: {
+        method: 'desktop_accessibility_selection', observedAtMs: 1, availability: 'available', confidence: 'exact',
+        producer: { kind: 'desktop', identity: 'pandatask-capture', version: '0.4.1' }, application, window, title,
+      } },
+    });
+    await renderCapture(api);
+    await openPanel();
+    await waitFor(() => expect(panel().getByText(line)).toBeDefined());
   });
 
   it('counts as open until the native close has finished', async () => {

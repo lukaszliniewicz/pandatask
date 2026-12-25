@@ -1,5 +1,10 @@
 # Pandatask Capture changelog
 
+## Unreleased
+
+- The line under a note names its source once, without a sentence about what
+  stays saved.
+
 ## 0.4.1 (23 December 2026)
 
 - Selected text is added to the note every time again. Since 0.2.0 the pencil and

@@ -632,7 +632,9 @@
     if (record.screenshot?.attachment.attachmentId !== draftScreenshot?.attachment.attachmentId) pasteWouldReplace = false;
     draftScreenshot = record.screenshot ?? null;
     const source = record.selectionSource?.source;
-    const label = source ? [...new Set([source.application, source.window, source.title].filter(Boolean))].join(' · ') : '';
+    // A window title usually names the document and the app already.
+    const names = [...new Set([source?.application, source?.window, source?.title])].filter((name): name is string => Boolean(name));
+    const label = names.filter((name) => !names.some((other) => other !== name && other.includes(name))).join(' · ');
     draftSelectionSource = source ? { label: label || 'application selection', location: source.url ?? source.fileLocator, unverified: source.confidence === 'low' } : null;
   }
 
@@ -2012,7 +2014,7 @@
         <p class="capture-paste-hint" role="note">Paste includes {pasteHintSummary()}. These unverified hints are not the source.</p>
       {/if}
       {#if draftSelectionSource}
-        <p class="capture-selection-hint">Source: {draftSelectionSource.label}{draftSelectionSource.unverified ? ' (unverified)' : ''}. The original passage and source stay saved as you edit.</p>
+        <p class="capture-selection-hint">Source: {draftSelectionSource.label}{draftSelectionSource.unverified ? ' (unverified)' : ''}</p>
         {#if draftSelectionSource.location}
           <p class="capture-selection-location" aria-label="Selection source URL or document">{draftSelectionSource.location}</p>
         {/if}
