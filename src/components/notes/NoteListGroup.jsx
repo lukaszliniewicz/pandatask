@@ -12,21 +12,22 @@ import NoteListRow from './NoteListRow';
 const SHOWN = 100;
 
 /** Notes from one text: a single row that unfolds into them, in reading order. */
-const NoteListGroup = ( { group, filters, selectedNoteId, boardDisplayName, onOpen, onAdd, onCombine } ) => {
+const NoteListGroup = ( { group, filters, selectedNoteId, holdsSelected, boardDisplayName, onOpen, onAdd, onCombine } ) => {
 	const { apiClient } = useConfig();
 	const panelId = useId();
-	const latestSelected = group.latest.id === selectedNoteId;
-	const [ open, setOpen ] = useState( latestSelected );
+	const [ open, setOpen ] = useState( holdsSelected );
 	useEffect( () => {
-		if ( latestSelected ) {
+		if ( holdsSelected ) {
 			setOpen( true );
 		}
-	}, [ latestSelected ] );
+	}, [ holdsSelected ] );
 	const query = useNotes(
 		{ ...filters, source_key: group.source.key, sort: 'reading', page: 1, per_page: SHOWN },
 		open
 	);
 	const notes = query.isError ? [] : query.data?.notes || [];
+	// A search or another filter hides notes that would silently be left out.
+	const complete = filters.state === 'active' && ! filters.search && ! filters.unfiled && ! filters.category_id && query.data?.total <= notes.length;
 	const [ combining, setCombining ] = useState( false );
 	const [ combineError, setCombineError ] = useState( '' );
 	const combine = async () => {
@@ -104,7 +105,7 @@ const NoteListGroup = ( { group, filters, selectedNoteId, boardDisplayName, onOp
 					<Button onClick={ () => onAdd( group ) }>
 						<Icon name="plus" size={ 16 } /> { __( 'Add a note to this source', 'pandatask' ) }
 					</Button>
-					{ notes.length > 1 && query.data.total <= notes.length && (
+					{ notes.length > 1 && complete && (
 						<Button onClick={ combine } disabled={ combining } aria-busy={ combining }>
 							{ __( 'Combine into one note', 'pandatask' ) }
 						</Button>

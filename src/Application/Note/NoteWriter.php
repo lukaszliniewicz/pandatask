@@ -201,7 +201,7 @@ final class NoteWriter {
 						if ( ! $repo->replace_sources( $id, $normalized['sources'] ) ) {
 							return NoteRepository::storage_error();
 						}
-						$fields += NoteSourceGroup::follow( $locked, $current_sources, $normalized['sources'] );
+						$fields += NoteSourceGroup::follow( $locked, $normalized['sources'] );
 					}
 					return array(
 						'fields'  => $fields,
@@ -440,7 +440,7 @@ final class NoteWriter {
 								'instructions'   => $old['instructions'],
 								'format_version' => 1,
 								'category_id'    => $category,
-							) + NoteSourceGroup::follow( $locked, $existing_sources, $sources ),
+							) + NoteSourceGroup::follow( $locked, $sources ),
 							'changed' => true,
 						);
 					}
@@ -534,8 +534,8 @@ final class NoteWriter {
 					return NoteInput::invalid( 'like_note_id' );
 				}
 				return array(
-					'fields'  => $group,
-					'changed' => NoteSourceGroup::of_note( $locked ) !== $group,
+					'fields'  => $group + array( 'source_moved' => 1 ),
+					'changed' => empty( $locked['source_moved'] ) || NoteSourceGroup::of_note( $locked ) !== $group,
 				);
 			}
 		);
@@ -584,7 +584,7 @@ final class NoteWriter {
 				DatabaseContext::rollback();
 				return is_wp_error( $result ) ? $result : NoteRepository::storage_error();
 			}
-			if ( array_diff( array_keys( $result['fields'] ), array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at', 'source_key', 'source_title', 'source_url' ) ) ) {
+			if ( array_diff( array_keys( $result['fields'] ), array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at', 'source_key', 'source_title', 'source_url', 'source_moved' ) ) ) {
 				DatabaseContext::rollback();
 				return NoteInput::invalid( 'fields' );
 			}

@@ -1140,7 +1140,6 @@ final class CaptureIngestService {
 				if ( NoteRepository::query_failed() ) {
 					return CaptureManifest::error( 'storage', 500 );
 				}
-				$stored      = $sources;
 				$current_ids = array_column( $sources, 'id' );
 				$current_ids = array_map( 'intval', $current_ids );
 				foreach ( $sources as &$source ) {
@@ -1172,7 +1171,7 @@ final class CaptureIngestService {
 					)
 				);
 				return array(
-					'fields'  => array_intersect_key( $body, array_flip( array( 'content', 'content_text', 'format_version' ) ) ) + NoteSourceGroup::follow( $locked, $stored, $sources ),
+					'fields'  => array_intersect_key( $body, array_flip( array( 'content', 'content_text', 'format_version' ) ) ) + NoteSourceGroup::follow( $locked, $sources ),
 					'changed' => true,
 				);
 			}

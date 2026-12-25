@@ -825,6 +825,13 @@ try {
 	$edited = pandatask_notes_integration_rest( $owner, 'PATCH', '/notes/' . $moved['id'], array( 'expected_version' => 1, 'sources' => array( $web_source( 'https://elsewhere.example.test/' . $suffix ) ) ), 200, 'edit a moved note' )['body']['note'];
 	pandatask_notes_integration_assert( $edited['source_group'] === $grouped_one['source_group'], 'Editing sources undid a move by hand.' );
 	pandatask_notes_integration_assert( null === $move( (int) $edited['id'], 2, null, 200, 'stand alone' )['note']['source_group'] && array( 1, 2 ) === $group_counts(), 'A note could not be taken out of its group.' );
+	// A place chosen by hand holds even when the note's own source once agreed with it.
+	$chosen = $make_grouped( 'chosen', array( $web_source( 'https://first.example.test/' . $suffix ) ) );
+	$move( (int) $chosen['id'], 1, (int) $grouped_one['id'], 200, 'choose a place' );
+	foreach ( array( $source_article, 'https://third.example.test/' . $suffix ) as $edit => $address ) {
+		$chosen = pandatask_notes_integration_rest( $owner, 'PATCH', '/notes/' . $chosen['id'], array( 'expected_version' => $edit + 1, 'sources' => array( $web_source( $address ) ) ), 200, 'edit the source of a placed note' )['body']['note'];
+		pandatask_notes_integration_assert( $chosen['source_group'] === $grouped_one['source_group'] && ! isset( $chosen['source_moved'] ), 'A chosen place was given up after an edit.' );
+	}
 	$followed = pandatask_notes_integration_rest( $owner, 'PATCH', '/notes/' . $grouped_two['id'], array( 'expected_version' => 1, 'sources' => array( $web_source( 'https://elsewhere.example.test/' . $suffix ) ) ), 200, 'correct a source' )['body']['note'];
 	pandatask_notes_integration_assert( $followed['source_group']['url'] === 'https://elsewhere.example.test/' . $suffix, 'A corrected source did not take its note along.' );
 	$move( (int) $followed['id'], 1, null, 409, 'move with a stale version' );
@@ -838,12 +845,14 @@ try {
 	$stored  = static fn(): array => (array) $wpdb->get_results( $wpdb->prepare( "SELECT source_key, source_title, source_url, version, updated_at, updated_by FROM `{$prefix}notes` WHERE id IN (%d, %d) ORDER BY id", ...$earlier ), ARRAY_A );
 	$before  = $stored();
 	$wpdb->query( $wpdb->prepare( "UPDATE `{$prefix}notes` SET source_key = '', source_title = '', source_url = '' WHERE id IN (%d, %d)", ...$earlier ) );
+	$taken_out = $move( (int) $chosen['id'], 3, null, 200, 'take a note with a source out' )['note'];
 	delete_option( \Pandatask\Application\Note\NoteSourceBackfill::OPTION );
 	for ( $pass = 0, $progress = array( 'done' => false ); $pass < 50 && ! $progress['done']; ++$pass ) {
 		$progress = ( new \Pandatask\Application\Note\NoteSourceBackfill() )->advance();
 		pandatask_notes_integration_assert( is_array( $progress ), 'Grouping earlier notes failed.' );
 	}
 	pandatask_notes_integration_assert( $progress['done'] && $before === $stored() && '' !== $before[0]['source_key'], 'Earlier notes were not grouped, or were marked as changed.' );
+	pandatask_notes_integration_assert( null === pandatask_notes_integration_rest( $owner, 'GET', '/notes/' . $taken_out['id'], null, 200, 'note kept on its own' )['body']['note']['source_group'], 'Grouping earlier notes undid a choice by hand.' );
 	pandatask_notes_integration_assert( 'done' === get_option( \Pandatask\Application\Note\NoteSourceBackfill::OPTION ) && 0 === ( new \Pandatask\Application\Note\NoteSourceBackfill() )->advance()['grouped'], 'Grouping earlier notes did not finish for good.' );
 	$passed[] = 'notes from one source form a group, follow their sources, move by hand, and earlier notes join without looking edited';
 

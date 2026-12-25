@@ -8,7 +8,7 @@ import NoteCollection from '../../src/components/notes/NoteCollection';
 import {ConfirmProvider} from '../../src/components/ui/ConfirmDialog';
 import ToastProvider from '../../src/components/ui/Toast';
 
-const mode=new URLSearchParams(location.search).get('mode') || 'new';
+const query=new URLSearchParams(location.search),mode=query.get('mode') || 'new';
 const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
 let note={id:101,scope:'private',board_name:'user_1',owner_user_id:1,created_by:1,updated_by:1,title:'Original title',content:'<p>Original body</p>',instructions:'Private instructions',category_id:8,format_version:1,version:1,can_edit:true,can_purge:true,trashed_at:mode==='trash'?'2026-10-15':null,sources:[],references:[],assets:[],frontend_url:'/?note=101'};
 if(mode==='rich')note.content='<h2>Code and tabular material</h2><pre><code>'+('very_long_identifier_'.repeat(60))+'</code></pre><table><tbody><tr>'+Array.from({length:8},(_,i)=>'<th>Column '+i+'</th>').join('')+'</tr><tr>'+Array.from({length:8},()=>'<td>Useful material</td>').join('')+'</tr></tbody></table>';
@@ -37,6 +37,8 @@ const readingNotes=mode==='groups'?[
  fragment(303,article,'This is the move I missed in the seminar.','The dream belongs to the matrix before it belongs to the dreamer, and is told there for the first time.','2026-10-15T09:31:00Z'),
  fragment(304,paper,'“She arrived late, and nobody mentioned it.”','','2026-10-14T16:00:00Z'),
  {...fragment(305,null,'Ring the printer about the folded programme before Thursday.','','2026-10-15T10:00:00Z')},
+ ...(query.has('paper')?[fragment(306,paper,'The silence comes back on page nine.','','2026-10-15T14:00:00Z')]:[]),
+ ...(query.has('many')?Array.from({length:25},(_,index)=>fragment(400+index,{key:String(index).padStart(64,'c'),title:`Paper ${index+1}`,url:''},`Remark ${index+1}`,'','2026-10-01T08:00:00Z')):[]),
 ]:null;
 if(readingNotes)note=readingNotes[0];
 window.notesFixture={calls:[],failAsset:mode==='partial',conflict:mode==='conflict',listTotal:31,noteDelay:0};
@@ -56,7 +58,7 @@ async function listNotes(config){
  }
  if(untitledNotes)return {notes:untitledNotes,total:3,page:1,per_page:30,total_pages:1};
  if(pictureNotes)return {notes:pictureNotes,total:3,page:1,per_page:30,total_pages:1};
- if(readingNotes){let rows=[...readingNotes];if(filters.source_key)rows=rows.filter((row)=>row.source?.key===filters.source_key);rows.sort((a,b)=>filters.sort==='newest'||filters.sort==='updated'?b.created_at.localeCompare(a.created_at):a.created_at.localeCompare(b.created_at));if(filters.sort==='reading')rows.sort((a,b)=>Number(b.id===301)-Number(a.id===301));return {notes:rows,total:rows.length,page:1,per_page:filters.per_page,total_pages:1};}
+ if(readingNotes){let rows=[...readingNotes];if(filters.search)rows=rows.filter((row)=>JSON.stringify(row).toLowerCase().includes(filters.search.toLowerCase()));if(filters.source_key)rows=rows.filter((row)=>row.source?.key===filters.source_key);rows.sort((a,b)=>filters.sort==='newest'||filters.sort==='updated'?b.created_at.localeCompare(a.created_at):a.created_at.localeCompare(b.created_at));if(filters.sort==='reading')rows.sort((a,b)=>Number(b.id===301)-Number(a.id===301));return {notes:rows,total:rows.length,page:1,per_page:filters.per_page,total_pages:1};}
  const total=window.notesFixture.listTotal;
  return {notes:page===1 || total>30?[{...note,title:'Collection note',excerpt:filters.category_id?'Category result':'Source passage',updated_at:'2026-10-15'}]:[],total,page,per_page:30,total_pages:Math.ceil(total/30)};
 }
@@ -68,8 +70,8 @@ const apiClient={
   if(path.endsWith('/projects'))return {projects:[]};
   if(path==='notes/groups'){
    if(!readingNotes){const listed=await listNotes(config);return {...listed,notes:undefined,groups:listed.notes.map((latest)=>({source:latest.source||null,count:1,updated_at:latest.updated_at,latest}))};}
-   const entries=new Map();for(const row of [...readingNotes].sort((a,b)=>b.created_at.localeCompare(a.created_at))){const key=row.source?.key||row.id,entry=entries.get(key);if(entry)entry.count++;else entries.set(key,{source:row.source,count:1,updated_at:row.updated_at,latest:row});}
-   return {groups:[...entries.values()],total:entries.size,page:1,per_page:30,total_pages:1};
+   const entries=new Map();for(const row of [...readingNotes].sort((a,b)=>b.created_at.localeCompare(a.created_at))){if(config.params?.search&&!JSON.stringify(row).toLowerCase().includes(config.params.search.toLowerCase()))continue;const key=row.source?.key||row.id,entry=entries.get(key);if(entry)entry.count++;else entries.set(key,{source:row.source,count:1,updated_at:row.updated_at,latest:row});}
+   return {groups:[...entries.values()].slice(0,config.params?.per_page||30),total:entries.size,page:1,per_page:30,total_pages:1};
   }
   if(path==='notes')return listNotes(config);
   if(path.endsWith('/export'))return {format:'pandatask-note',format_version:1,exported_at:'2026-10-15T10:00:00Z',note};
@@ -104,6 +106,6 @@ const rejectedKind=mode==='rejected-action'?'action':mode==='rejected-publicatio
 if(rejectedKind)note.version=2;
 const initialCapture=rejectedKind?{account:'notes-ui-synthetic|1',captureId:'rejected-previous-request',payload:{kind:rejectedKind,phase:'pending',sourceNoteId:101,failure:{definitive:true,status:409,stage:rejectedKind==='action'?'capture':'publish'},...(rejectedKind==='action'?{actionRequest:{capture_id:'rejected-previous-request',expected_version:1,board_name:'user_1',name:'A task'}}:{publicationRequest:{capture_id:'rejected-previous-request',expected_version:1,board_name:'group_7',include_instructions:false}})}}:null;
 function BoardCaptureApp(){const [tab,setTab]=useState('tasks'),[captureOpen,setCaptureOpen]=useState(false),[noteFocus,setNoteFocus]=useState(null);const focusNote=useCallback((id)=>{const noteId=Number(id);if(Number.isInteger(noteId)&&noteId>0)setNoteFocus({noteId});},[]),clearNoteFocus=useCallback(()=>setNoteFocus(null),[]);return <><div><button type="button" onClick={()=>setTab('tasks')}>Board tasks tab</button><button type="button" onClick={()=>setTab('notes')}>Board notes tab</button></div>{tab==='tasks'?<div><p>Tasks on the Committee board</p><button type="button" onClick={()=>setCaptureOpen(true)}>+ Create note</button></div>:<NoteCollection showPending focusNoteId={noteFocus?.noteId||null} onFocusConsumed={clearNoteFocus} />}{captureOpen&&<NoteDialog onClose={()=>setCaptureOpen(false)} onSaved={(saved)=>focusNote(saved.id)} onShowSavedNote={(saved)=>{focusNote(saved.id);setCaptureOpen(false);setTab('notes');}} />}</>;}
-function App(){const [open,setOpen]=useState(true);return <ConfigProvider config={{apiClient,boardName:'group_7',currentUser:{id:1},captureAccount:'notes-ui-synthetic|1'}}><QueryClientProvider client={client}><ToastProvider><ConfirmProvider><div className="pandat69-container">{mode==='board-capture'?<BoardCaptureApp/>:['collection','untitled','images','groups'].includes(mode)?<NoteCollection/>:open?<NoteDialog noteId={['new','partial'].includes(mode)?null:101} initialCapture={initialCapture} onClose={()=>setOpen(false)}/>:<p>Dialog closed</p>}</div></ConfirmProvider></ToastProvider></QueryClientProvider></ConfigProvider>;}
+function App(){const [open,setOpen]=useState(true);return <ConfigProvider config={{apiClient,boardName:'group_7',currentUser:{id:1},captureAccount:'notes-ui-synthetic|1'}}><QueryClientProvider client={client}><ToastProvider><ConfirmProvider><div className="pandat69-container">{mode==='board-capture'?<BoardCaptureApp/>:['collection','untitled','images','groups'].includes(mode)?<NoteCollection showPending={mode==='groups'} focusNoteId={Number(query.get('focus'))||null}/>:open?<NoteDialog noteId={['new','partial'].includes(mode)?null:101} initialCapture={initialCapture} onClose={()=>setOpen(false)}/>:<p>Dialog closed</p>}</div></ConfirmProvider></ToastProvider></QueryClientProvider></ConfigProvider>;}
 const owner=document.getElementById('root');
 createRoot(owner).render(<AppearanceProvider owner={owner}><App/></AppearanceProvider>);

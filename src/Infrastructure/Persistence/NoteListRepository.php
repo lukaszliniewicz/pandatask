@@ -116,8 +116,14 @@ final class NoteListRepository {
 				return $rows;
 			}
 			$latest = array_column( $rows, null, 'id' );
-			// A note that left the list between the two reads takes its entry along.
-			$groups = array_filter( $groups, static fn( array $group ): bool => isset( $latest[ $group['latest_id'] ] ) );
+			// A note that left the list or its group between the two reads takes its entry along.
+			$groups = array_filter(
+				$groups,
+				static function ( array $group ) use ( $latest ): bool {
+					$note = $latest[ $group['latest_id'] ] ?? null;
+					return null !== $note && ( '' === $note['source_key'] ? '#' . $note['id'] : $note['source_key'] ) === $group['entry'];
+				}
+			);
 			$groups = array_map( static fn( array $group ): array => $group + array( 'latest' => $latest[ $group['latest_id'] ] ), $groups );
 		}
 		return array(
@@ -196,7 +202,7 @@ final class NoteListRepository {
 			)
 		);
 		$images = "{$this->prefix}note_asset_links l INNER JOIN {$this->prefix}note_assets a ON a.id = l.asset_id AND a.note_id = l.note_id WHERE l.note_id = n.id AND a.kind <> 'audio'";
-		$page   = "SELECT n.id,n.scope,n.board_name,n.owner_user_id,n.title,n.category_id,n.version,n.created_at,n.updated_at,n.trashed_at,n.source_key,n.source_title,n.source_url,LEFT(n.content_text,4000) AS own_text,(SELECT LEFT(s.excerpt,300) FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.excerpt <> '' ORDER BY s.position ASC,s.id ASC LIMIT 1) AS quote,NOT EXISTS (SELECT 1 FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.excerpt <> '') AS about_whole,LEFT(COALESCE(NULLIF(n.content_text,''),(SELECT s.excerpt FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.excerpt <> '' ORDER BY s.position ASC,s.id ASC LIMIT 1),''),240) AS excerpt,(SELECT a.id FROM {$images} ORDER BY l.position ASC,a.id ASC LIMIT 1) AS image_id,(SELECT COUNT(*) FROM {$images}) AS image_count,LEFT(n.content_text,400) AS display_text,(SELECT s.title FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.title REGEXP '[^[:space:]]' ORDER BY s.position ASC,s.id ASC LIMIT 1) AS display_source_title,(SELECT a.kind FROM {$this->prefix}note_asset_links l INNER JOIN {$this->prefix}note_assets a ON a.id = l.asset_id AND a.note_id = l.note_id WHERE l.note_id = n.id ORDER BY l.position ASC,a.id ASC LIMIT 1) AS display_asset_kind FROM {$this->prefix}notes n WHERE {$predicate} ORDER BY {$inner} LIMIT %d OFFSET %d";
+		$page   = "SELECT n.id,n.scope,n.board_name,n.owner_user_id,n.title,n.category_id,n.version,n.created_at,n.updated_at,n.trashed_at,n.source_key,n.source_title,n.source_url,LEFT(n.content_text,4000) AS own_text,(SELECT IF(LOCATE(LEFT(TRIM(s.excerpt),300),n.content_text) > 0,'',LEFT(s.excerpt,300)) FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.excerpt <> '' ORDER BY s.position ASC,s.id ASC LIMIT 1) AS quote,NOT EXISTS (SELECT 1 FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.excerpt <> '') AS about_whole,LEFT(COALESCE(NULLIF(n.content_text,''),(SELECT s.excerpt FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.excerpt <> '' ORDER BY s.position ASC,s.id ASC LIMIT 1),''),240) AS excerpt,(SELECT a.id FROM {$images} ORDER BY l.position ASC,a.id ASC LIMIT 1) AS image_id,(SELECT COUNT(*) FROM {$images}) AS image_count,LEFT(n.content_text,400) AS display_text,(SELECT s.title FROM {$this->prefix}note_sources s WHERE s.note_id = n.id AND s.title REGEXP '[^[:space:]]' ORDER BY s.position ASC,s.id ASC LIMIT 1) AS display_source_title,(SELECT a.kind FROM {$this->prefix}note_asset_links l INNER JOIN {$this->prefix}note_assets a ON a.id = l.asset_id AND a.note_id = l.note_id WHERE l.note_id = n.id ORDER BY l.position ASC,a.id ASC LIMIT 1) AS display_asset_kind FROM {$this->prefix}notes n WHERE {$predicate} ORDER BY {$inner} LIMIT %d OFFSET %d";
 		$sql    = "SELECT p.*,i.kind AS image_kind,i.bytes AS image_bytes,COALESCE(il.alt_override,i.alt) AS image_alt FROM ({$page}) p LEFT JOIN {$this->prefix}note_assets i ON i.id = p.image_id LEFT JOIN {$this->prefix}note_asset_links il ON il.note_id = p.id AND il.asset_id = p.image_id ORDER BY {$order}";
 		array_push( $args, $limit, $offset );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Fixed order and generated predicate; bound limit and offset.

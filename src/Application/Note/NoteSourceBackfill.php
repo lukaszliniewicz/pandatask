@@ -42,27 +42,12 @@ final class NoteSourceBackfill {
 		$repository = new NoteRepository();
 		$grouped    = 0;
 		foreach ( $ids as $id ) {
-			$sources = $repository->sources( (int) $id );
-			if ( NoteRepository::query_failed() ) {
-				return NoteRepository::storage_error();
+			$result = $this->group( $repository, (int) $id );
+			if ( is_wp_error( $result ) ) {
+				return $result;
 			}
-			$group = NoteSourceGroup::from_sources( $sources );
-			if ( '' !== $group['source_key'] ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Fixed plugin table; only empty group columns change, so a repeated batch is harmless.
-				$updated = $wpdb->update(
-					$prefix . 'notes',
-					$group,
-					array(
-						'id'         => (int) $id,
-						'source_key' => '',
-					)
-				);
-				if ( false === $updated ) {
-					return NoteRepository::storage_error();
-				}
-				$grouped += $updated;
-			}
-			$after = (int) $id;
+			$grouped += (int) $result;
+			$after    = (int) $id;
 		}
 		$done = count( $ids ) < self::BATCH_SIZE;
 		update_option( self::OPTION, $done ? self::DONE : $after, true );
@@ -70,5 +55,35 @@ final class NoteSourceBackfill {
 			'grouped' => $grouped,
 			'done'    => $done,
 		);
+	}
+
+	/**
+	 * Group one note from its current sources, unless it has a place already.
+	 *
+	 * @param NoteRepository $repository Repository.
+	 * @param int            $id Note.
+	 * @return bool|WP_Error Whether the note was grouped, or a storage error.
+	 */
+	private function group( NoteRepository $repository, int $id ): bool|WP_Error {
+		if ( ! DatabaseContext::beginTransaction() ) {
+			return NoteRepository::storage_error();
+		}
+		// An edit of the sources takes the same lock, so neither can miss the other.
+		$note  = $repository->lock_note( $id );
+		$group = NoteSourceGroup::NONE;
+		if ( ! NoteRepository::query_failed() && null !== $note && '' === $note['source_key'] && empty( $note['source_moved'] ) ) {
+			$group = NoteSourceGroup::from_sources( $repository->sources( $id ) );
+		}
+		$failed = NoteRepository::query_failed();
+		if ( ! $failed && '' !== $group['source_key'] ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Fixed plugin table; the row is locked above.
+			$failed = false === $wpdb->update( DatabaseContext::getDbPrefix() . 'notes', $group, array( 'id' => $id ) );
+		}
+		if ( $failed || ! DatabaseContext::commit() ) {
+			DatabaseContext::rollback();
+			return NoteRepository::storage_error();
+		}
+		return '' !== $group['source_key'];
 	}
 }

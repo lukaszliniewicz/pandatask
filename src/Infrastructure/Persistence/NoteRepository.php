@@ -327,7 +327,7 @@ final class NoteRepository {
 	 */
 	public function update_note( int $id, array $fields, int $actor, bool $bump_version = true ): bool {
 		global $wpdb;
-		$allowed = array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at', 'source_key', 'source_title', 'source_url' );
+		$allowed = array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at', 'source_key', 'source_title', 'source_url', 'source_moved' );
 		if ( array_diff( array_keys( $fields ), $allowed ) ) {
 			return false;
 		}

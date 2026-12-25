@@ -49,11 +49,11 @@ $check( 255 === mb_strlen( $group( $web( 'https://example.test/long', str_repeat
 $one   = $web( 'https://example.test/one', 'One' );
 $two   = $web( 'https://example.test/two', 'Two' );
 $note  = array( 'id' => 1 ) + $group( $one );
-$check( $group( $two ) === NoteSourceGroup::follow( $note, array( $one ), array( $two ) ), 'An edited source takes the note along.' );
-$check( array() === NoteSourceGroup::follow( $note, array( $one ), array( $one, $two ) ), 'A further source changes nothing.' );
-$check( NoteSourceGroup::NONE === NoteSourceGroup::follow( $note, array( $one ), array() ), 'Without its source the note stands alone.' );
-$check( array() === NoteSourceGroup::follow( array( 'id' => 1 ) + $group( $two ), array( $one ), array() ), 'A note moved by hand stays where it was put.' );
-$check( array() === NoteSourceGroup::follow( array( 'id' => 1 ) + NoteSourceGroup::NONE, array( $one ), array( $two ) ), 'A note taken out by hand stays out.' );
+$check( $group( $two ) === NoteSourceGroup::follow( $note, array( $two ) ), 'An edited source takes the note along.' );
+$check( array() === NoteSourceGroup::follow( $note, array( $one, $two ) ), 'A further source changes nothing.' );
+$check( NoteSourceGroup::NONE === NoteSourceGroup::follow( $note, array() ), 'Without its source the note stands alone.' );
+$check( array() === NoteSourceGroup::follow( array( 'source_moved' => 1 ) + $group( $two ), array() ), 'A note moved by hand stays where it was put.' );
+$check( array() === NoteSourceGroup::follow( array( 'source_moved' => '1' ) + NoteSourceGroup::NONE, array( $two ) ), 'A note taken out by hand stays out.' );
 $check( null === NoteSourceGroup::project( array( 'id' => 1 ) ) && 'One' === NoteSourceGroup::project( $note )['title'], 'Notes saved before groups existed can still be read.' );
 
 echo 'notes-source-groups: ' . $checks . " checks passed\n";

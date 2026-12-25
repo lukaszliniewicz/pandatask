@@ -36,6 +36,7 @@ const NoteForm = ({
   note = null,
   initialCapture = null,
   defaults = {},
+  keepWith = null,
   onSaved,
   registerClose,
 }) => {
@@ -177,6 +178,8 @@ const NoteForm = ({
       payload: {
         phase: "draft",
         sourceUrl,
+        // A draft taken up again still belongs with the notes it was started from.
+        keepWith,
         noteRequest: {
           capture_id: captureId,
           scope,
@@ -203,6 +206,7 @@ const NoteForm = ({
       category,
       content,
       instructions,
+      keepWith,
       references,
       scope,
       sources,
@@ -254,7 +258,7 @@ const NoteForm = ({
       const saved = (await apiClient.get(`notes/${pending.payload.savedNoteId}`)).note;
       if (discard) await queueWrite(() => pendingStore.remove(captureAccount, pending.captureId));
       await refresh();
-      onSaved(saved);
+      await onSaved(saved);
       focusAfterSave();
     } catch (err) { setError(err.message || __( 'The saved note could not be opened.', 'pandatask' )); }
     finally { setBusy(false); }
@@ -267,7 +271,7 @@ const NoteForm = ({
       await queueWrite(() => pendingStore.replace(captureAccount, pending.captureId, replacement));
       if (saved) {
         await refresh();
-        onSaved(saved, {capture:replacement});
+        await onSaved(saved, {capture:replacement});
         focusAfterSave();
       } else {
         setCaptureId(replacement.captureId);
@@ -324,7 +328,7 @@ const NoteForm = ({
       }
       registerClose?.(null);
       await refresh();
-      onSaved(saved);
+      await onSaved(saved);
       focusAfterSave();
     } catch (err) {
       const status = err.status || err.response?.status;

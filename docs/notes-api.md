@@ -72,12 +72,17 @@ that distinction is not preserved for nested empty values.
 Every note carries the text it was taken from, read-only: `source` in a summary
 and `source_group` in a full note, `{key,title,url}` or `null`. Notes with the
 same `key` belong together. The first source that names a text decides, by its
-web address, otherwise its file, otherwise its title. An address is compared
+web address, otherwise its file, otherwise its title. A source from another
+program without an address is known by its `namespace` and `external_id`, so two
+of them stay apart even under one title. An address is compared
 without its scheme, `www.`, tracking parameters, a trailing slash and the place
 on the page. A window title is used without the name of its application.
 
-The group follows the sources when they are edited, until the note is moved by
-hand. `POST /notes/{id}/source` keeps a note with another source, named by any
+A reader who may see several boards finds their notes from one source together;
+`board_name` narrows the list to one of them.
+
+The group follows the sources when they are edited, until someone chooses the
+note's place by hand. `POST /notes/{id}/source` keeps a note with another source, named by any
 readable note from it in `like_note_id`; `null` leaves the note on its own. A
 board note can only join notes on its own board, since the title of a group
 comes from its notes. Moving changes neither the note's own sources nor its

@@ -6,15 +6,19 @@ import Button from '../ui/Button';
 import Field from '../ui/Field';
 import SearchInput from '../ui/SearchInput';
 
+const STEP = 20;
+const MOST = 100;
+
 /** Choose the source whose notes a note should be kept with. */
 const NoteSourceMove = ( { note, disabled, onMove, onClose } ) => {
 	const id = useId();
 	const field = useRef( null );
 	const [ search, setSearch ] = useState( '' );
+	const [ shown, setShown ] = useState( STEP );
 	useEffect( () => field.current?.focus(), [] );
 	const query = useNoteGroups( {
 		search: useDebouncedValue( search ),
-		per_page: 20,
+		per_page: shown,
 		// A note on a board can only join notes its readers see too.
 		...( note.scope === 'board' ? { scope: 'board', board_name: note.board_name } : {} ),
 	} );
@@ -51,6 +55,7 @@ const NoteSourceMove = ( { note, disabled, onMove, onClose } ) => {
 				) ) }
 			</ul>
 			<div className="pandat69-note-actions">
+				{ shown < MOST && query.data?.total > shown && <Button onClick={ () => setShown( shown + STEP ) }>{ __( 'Show more', 'pandatask' ) }</Button> }
 				{ note.source_group && <Button disabled={ disabled } onClick={ () => onMove( null ) }>{ __( 'Keep on its own', 'pandatask' ) }</Button> }
 				<Button variant="quiet" onClick={ onClose }>{ __( 'Cancel', 'pandatask' ) }</Button>
 			</div>

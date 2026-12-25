@@ -229,7 +229,7 @@ final class NoteReader {
 		$frontend_url          = TaskBoardUrlResolver::resolve_note( $note['board_name'], (int) $note['id'] );
 		$note['frontend_url']  = $frontend_url ? $frontend_url : null;
 		$note['source_group']  = NoteSourceGroup::project( $note );
-		unset( $note['capture_hash'], $note['content_text'], $note['source_key'], $note['source_title'], $note['source_url'] );
+		unset( $note['capture_hash'], $note['content_text'], $note['source_key'], $note['source_title'], $note['source_url'], $note['source_moved'] );
 		foreach ( array( 'id', 'created_by', 'updated_by', 'format_version', 'version' ) as $field ) {
 			$note[ $field ] = (int) $note[ $field ];
 		}

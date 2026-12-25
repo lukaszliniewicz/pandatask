@@ -110,7 +110,7 @@ msgid "Work area"
 msgstr ""
 
 #: src/components/work/workLogExport.mjs:35
-#: src/components/notes/NoteForm.jsx:466
+#: src/components/notes/NoteForm.jsx:470
 #: src/components/rich-text/MermaidEditorDialog.jsx:82
 #: src/components/work/WorkEntryForm.jsx:356
 msgid "Title"
@@ -285,8 +285,8 @@ msgstr ""
 #: src/inboxModel.mjs:29
 #: src/components/board/BoardDialogLayer.jsx:37
 #: src/components/InboxView.jsx:254
-#: src/components/notes/NoteDialog.jsx:91
-#: src/components/notes/NoteForm.jsx:369
+#: src/components/notes/NoteDialog.jsx:101
+#: src/components/notes/NoteForm.jsx:373
 #: src/components/notes/NoteReferencePicker.jsx:72
 msgid "Note"
 msgstr ""
@@ -761,12 +761,12 @@ msgstr ""
 
 #: src/workLogExplorerModel.mjs:68
 #: src/components/FilterBar.jsx:27
-#: src/components/notes/NoteCollection.jsx:260
+#: src/components/notes/NoteCollection.jsx:263
 msgid "Newest first"
 msgstr ""
 
 #: src/workLogExplorerModel.mjs:69
-#: src/components/notes/NoteCollection.jsx:261
+#: src/components/notes/NoteCollection.jsx:264
 msgid "Oldest first"
 msgstr ""
 
@@ -851,7 +851,7 @@ msgid "Private board"
 msgstr ""
 
 #: src/workLogModel.mjs:109
-#: src/components/notes/NoteDialog.jsx:115
+#: src/components/notes/NoteDialog.jsx:129
 #: src/components/work/WorkAllocationRow.jsx:47
 msgid "Board"
 msgstr ""
@@ -2722,7 +2722,7 @@ msgstr ""
 
 #: src/Bootstrap/AssetRegistrar.php:278
 #: src/components/CategoryManager.jsx:81
-#: src/components/notes/NoteSourceMove.jsx:55
+#: src/components/notes/NoteSourceMove.jsx:60
 #: src/components/ProjectForm.jsx:147
 #: src/components/projects/ProjectFlowView.jsx:484
 #: src/components/projects/ProjectReferenceDialog.jsx:306
@@ -4081,8 +4081,8 @@ msgid "Start date"
 msgstr ""
 
 #: src/Infrastructure/Notifications/EmailNotifier.php:444
-#: src/components/notes/NoteCollection.jsx:234
-#: src/components/notes/NoteForm.jsx:474
+#: src/components/notes/NoteCollection.jsx:237
+#: src/components/notes/NoteForm.jsx:478
 #: src/components/task-detail/taskDetailFormatters.jsx:15
 #: src/components/task-detail/TaskDetailMetadata.jsx:46
 #: src/components/task-form/TaskGeneralFields.jsx:181
@@ -4554,7 +4554,7 @@ msgstr ""
 #: src/Integration/BuddyPress/GroupBugTrackerExtension.php:179
 #: src/Integration/BuddyPress/GroupTasksExtension.php:269
 #: src/Integration/BuddyPress/GroupWorkLogsExtension.php:197
-#: src/components/notes/NoteForm.jsx:649
+#: src/components/notes/NoteForm.jsx:653
 #: src/components/ProjectForm.jsx:153
 #: src/components/ReasonModal.jsx:73
 #: src/components/task-form/TaskFormActions.jsx:38
@@ -4850,7 +4850,7 @@ msgid "Upload file"
 msgstr ""
 
 #: src/components/AttachmentControl.jsx:272
-#: src/components/notes/NoteForm.jsx:497
+#: src/components/notes/NoteForm.jsx:501
 #: src/components/task-form/TaskGeneralFields.jsx:96
 msgid "https://…"
 msgstr ""
@@ -4881,8 +4881,8 @@ msgid "Loading projects…"
 msgstr ""
 
 #: src/components/board/BoardContent.jsx:75
-#: src/components/notes/NoteCollection.jsx:312
-#: src/components/notes/NoteListGroup.jsx:75
+#: src/components/notes/NoteCollection.jsx:315
+#: src/components/notes/NoteListGroup.jsx:76
 msgid "Loading notes…"
 msgstr ""
 
@@ -5094,8 +5094,8 @@ msgstr ""
 
 #: src/components/CategoryManager.jsx:62
 #: src/components/GroupWorkLogsView.jsx:81
-#: src/components/notes/NoteDialog.jsx:94
-#: src/components/notes/NoteListGroup.jsx:79
+#: src/components/notes/NoteDialog.jsx:104
+#: src/components/notes/NoteListGroup.jsx:80
 #: src/components/TaskCalendarExport.jsx:34
 #: src/components/TaskForm.jsx:146
 #: src/components/TaskForm.jsx:232
@@ -5874,8 +5874,8 @@ msgstr ""
 
 #: src/components/InboxView.jsx:301
 #: src/components/Modal.jsx:505
-#: src/components/notes/NoteCollection.jsx:131
-#: src/components/notes/NoteCollection.jsx:304
+#: src/components/notes/NoteCollection.jsx:134
+#: src/components/notes/NoteCollection.jsx:307
 #: src/hooks/useProjectFlowDraft.js:86
 msgid "Discard"
 msgstr ""
@@ -5913,7 +5913,7 @@ msgid "Triager · read and classify"
 msgstr ""
 
 #: src/components/InboxView.jsx:344
-#: src/components/notes/NoteForm.jsx:645
+#: src/components/notes/NoteForm.jsx:649
 #: src/components/ProjectForm.jsx:153
 #: src/components/projects/ProjectFlowView.jsx:491
 #: src/components/ReasonModal.jsx:73
@@ -6124,7 +6124,7 @@ msgid "Tasks on %s"
 msgstr ""
 
 #: src/components/notes/NoteAssets.jsx:19
-#: src/components/notes/NoteForm.jsx:444
+#: src/components/notes/NoteForm.jsx:448
 msgid "Alternative text"
 msgstr ""
 
@@ -6172,8 +6172,8 @@ msgstr ""
 
 #: src/components/notes/NoteAssets.jsx:86
 #: src/components/notes/NoteAssets.jsx:88
-#: src/components/notes/NoteForm.jsx:456
-#: src/components/notes/NoteForm.jsx:520
+#: src/components/notes/NoteForm.jsx:460
+#: src/components/notes/NoteForm.jsx:524
 #: src/components/projects/ProjectWorkspaceList.jsx:197
 msgid "Remove"
 msgstr ""
@@ -6233,134 +6233,134 @@ msgstr ""
 msgid "Continue without remaining images"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:105
+#: src/components/notes/NoteCollection.jsx:108
 msgid "Draft storage is unavailable on this device."
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:129
+#: src/components/notes/NoteCollection.jsx:132
 msgid "Discard this unfinished capture?"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:130
+#: src/components/notes/NoteCollection.jsx:133
 msgid "Any part already saved on the server will remain."
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:140
+#: src/components/notes/NoteCollection.jsx:143
 msgid "The draft could not be removed."
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:200
-#: src/components/notes/NoteForm.jsx:650
+#: src/components/notes/NoteCollection.jsx:203
+#: src/components/notes/NoteForm.jsx:654
 #: src/components/projects/ProjectIndex.jsx:29
 #: src/components/projects/ProjectWorkspace.jsx:130
 #: src/components/QuickAddMenu.jsx:9
 msgid "Create note"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:204
+#: src/components/notes/NoteCollection.jsx:207
 msgid "Search"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:213
+#: src/components/notes/NoteCollection.jsx:216
 msgid "Search text or a source"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:216
+#: src/components/notes/NoteCollection.jsx:219
 msgid "Audience"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:224
+#: src/components/notes/NoteCollection.jsx:227
 msgid "All I can see"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:225
-#: src/components/notes/NoteDialog.jsx:111
-#: src/components/notes/NoteForm.jsx:144
-#: src/components/notes/NoteForm.jsx:624
-#: src/components/notes/NoteForm.jsx:633
+#: src/components/notes/NoteCollection.jsx:228
+#: src/components/notes/NoteDialog.jsx:125
+#: src/components/notes/NoteForm.jsx:145
+#: src/components/notes/NoteForm.jsx:628
+#: src/components/notes/NoteForm.jsx:637
 #: src/components/task-detail/TaskPrivateNote.jsx:148
 msgid "Only me"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:226
+#: src/components/notes/NoteCollection.jsx:229
 msgid "All boards"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:234
+#: src/components/notes/NoteCollection.jsx:237
 msgid "All categories"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:234
+#: src/components/notes/NoteCollection.jsx:237
 msgid "Choose a board first"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:235
-#: src/components/notes/NoteDialog.jsx:92
+#: src/components/notes/NoteCollection.jsx:238
+#: src/components/notes/NoteDialog.jsx:102
 #: src/components/TaskItem.jsx:151
 msgid "Show"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:244
+#: src/components/notes/NoteCollection.jsx:247
 msgid "Current notes"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:245
+#: src/components/notes/NoteCollection.jsx:248
 msgid "Trash"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:248
+#: src/components/notes/NoteCollection.jsx:251
 #: src/components/projects/ProjectFlowView.jsx:497
 msgid "Arrange"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:258
+#: src/components/notes/NoteCollection.jsx:261
 msgid "By source"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:259
+#: src/components/notes/NoteCollection.jsx:262
 msgid "Last changed first"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:266
+#: src/components/notes/NoteCollection.jsx:269
 msgid "Unfiled"
 msgstr ""
 
 #. translators: %s: number of unfinished captures.
-#: src/components/notes/NoteCollection.jsx:280
+#: src/components/notes/NoteCollection.jsx:283
 #, js-format
 msgid "Unfinished captures on this device · %s"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:297
+#: src/components/notes/NoteCollection.jsx:300
 msgid "Note draft"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:298
+#: src/components/notes/NoteCollection.jsx:301
 msgid "Unconfirmed note capture"
 msgstr ""
 
 #. translators: <button> is the Try again button.
-#: src/components/notes/NoteCollection.jsx:317
+#: src/components/notes/NoteCollection.jsx:320
 msgid "Notes could not be loaded. <button>Try again</button>"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:325
+#: src/components/notes/NoteCollection.jsx:328
 msgid "No notes match these filters."
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:327
+#: src/components/notes/NoteCollection.jsx:330
 msgid "No notes in trash."
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:328
+#: src/components/notes/NoteCollection.jsx:331
 msgid "A place for ideas, sources and things to come back to."
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:368
+#: src/components/notes/NoteCollection.jsx:383
 msgid "Note pages"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:375
+#: src/components/notes/NoteCollection.jsx:390
 #: src/components/notes/NoteHistory.jsx:35
 #: src/components/task-form/TaskFormActions.jsx:24
 #: src/components/ui/DateNavigator.jsx:18
@@ -6370,14 +6370,14 @@ msgid "Previous"
 msgstr ""
 
 #. translators: 1: current page number, 2: total number of pages.
-#: src/components/notes/NoteCollection.jsx:380
+#: src/components/notes/NoteCollection.jsx:395
 #: src/components/notes/NoteHistory.jsx:37
 #: src/components/work/WorkReportBreakdown.jsx:162
 #, js-format
 msgid "Page %1$s of %2$s"
 msgstr ""
 
-#: src/components/notes/NoteCollection.jsx:390
+#: src/components/notes/NoteCollection.jsx:405
 #: src/components/notes/NoteHistory.jsx:40
 #: src/components/task-form/TaskFormActions.jsx:29
 #: src/components/ui/DateNavigator.jsx:19
@@ -6450,211 +6450,215 @@ msgstr ""
 msgid "The full captured text is in the note; this source excerpt is shortened."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:47
+#: src/components/notes/NoteDialog.jsx:48
 msgid "Wait for the current request to finish before closing."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:54
+#: src/components/notes/NoteDialog.jsx:55
 msgid "The change was not confirmed. Reload before trying again."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:72
+#: src/components/notes/NoteDialog.jsx:70
+msgid "The note is saved, but it is not grouped with the others from this source. You can move it from the note’s menu."
+msgstr ""
+
+#: src/components/notes/NoteDialog.jsx:70
+msgid "Saved to notes only you can see."
+msgstr ""
+
+#: src/components/notes/NoteDialog.jsx:70
+msgid "Saved to the board."
+msgstr ""
+
+#: src/components/notes/NoteDialog.jsx:82
 msgid "Current note exported. The JSON includes image metadata; original image files and history are in your backups."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:73
+#: src/components/notes/NoteDialog.jsx:83
 msgid "The note could not be exported."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:89
+#: src/components/notes/NoteDialog.jsx:99
 msgid "Permanent deletion was not confirmed. Reload to check the note."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:91
+#: src/components/notes/NoteDialog.jsx:101
 msgid "Capture a note"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:93
+#: src/components/notes/NoteDialog.jsx:103
 msgid "Opening note…"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:94
+#: src/components/notes/NoteDialog.jsx:104
 msgid "This note is unavailable. It may have been removed or your access may have changed."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:95
+#: src/components/notes/NoteDialog.jsx:105
 msgid "This note can no longer be edited. Reload before continuing."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:96
-msgid "A draft made from the notes you keep from this source. They stay as they are; their images and files are not copied."
-msgstr ""
+#. translators: %d: number of notes put together.
+#: src/components/notes/NoteDialog.jsx:108
+#, js-format
+msgid "A draft made from %d note. It stays as it is; its images and files are not copied."
+msgid_plural "A draft made from %d notes. They stay as they are; their images and files are not copied."
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: %s: title of the page or document the note is about.
-#: src/components/notes/NoteDialog.jsx:98
+#: src/components/notes/NoteDialog.jsx:112
 #, js-format
 msgid "Kept with your notes from “%s”."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:101
-msgid "The note is saved, but it is not grouped with the others from this source. You can move it from the note’s menu."
-msgstr ""
-
-#: src/components/notes/NoteDialog.jsx:101
-msgid "Saved to notes only you can see."
-msgstr ""
-
-#: src/components/notes/NoteDialog.jsx:101
-msgid "Saved to the board."
-msgstr ""
-
 #. translators: 1: note visibility or destination, 2: note version number, 3: date the note was moved to trash.
-#: src/components/notes/NoteDialog.jsx:105
+#: src/components/notes/NoteDialog.jsx:119
 #, js-format
 msgid "%1$s · version %2$s · in trash since %3$s"
 msgstr ""
 
 #. translators: 1: note visibility or destination, 2: note version number.
-#: src/components/notes/NoteDialog.jsx:108
+#: src/components/notes/NoteDialog.jsx:122
 #, js-format
 msgid "%1$s · version %2$s"
 msgstr ""
 
 #. translators: %s: board name.
 #. translators: %s: note update date and time.
-#: src/components/notes/NoteDialog.jsx:113
+#: src/components/notes/NoteDialog.jsx:127
 #: src/components/notes/NoteListRow.jsx:45
 #, js-format
 msgid "Board · %s"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:121
-#: src/components/notes/NoteForm.jsx:108
+#: src/components/notes/NoteDialog.jsx:135
+#: src/components/notes/NoteForm.jsx:109
 msgid "Edit note"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:122
+#: src/components/notes/NoteDialog.jsx:136
 #: src/components/notes/NoteHistory.jsx:10
 msgid "History"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:123
+#: src/components/notes/NoteDialog.jsx:137
 #: src/components/rich-text/RichTaskDescriptionEditor.jsx:255
 msgid "More"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:123
+#: src/components/notes/NoteDialog.jsx:137
 msgid "Export JSON"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:123
-#: src/components/notes/NoteSourceMove.jsx:25
-#: src/components/notes/NoteSourceMove.jsx:35
+#: src/components/notes/NoteDialog.jsx:137
+#: src/components/notes/NoteSourceMove.jsx:29
+#: src/components/notes/NoteSourceMove.jsx:39
 msgid "Move to another source"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:124
+#: src/components/notes/NoteDialog.jsx:138
 msgid "Restore note"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:124
+#: src/components/notes/NoteDialog.jsx:138
 msgid "Move to trash"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:130
+#: src/components/notes/NoteDialog.jsx:144
 msgid "Board snapshot saved. Your original note is kept."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:132
+#: src/components/notes/NoteDialog.jsx:146
 msgid "Delete permanently"
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:132
+#: src/components/notes/NoteDialog.jsx:146
 msgid "This removes the note, its history and its links. Tasks created from it are kept. This cannot be undone."
 msgstr ""
 
-#: src/components/notes/NoteDialog.jsx:132
+#: src/components/notes/NoteDialog.jsx:146
 msgid "Type DELETE to confirm"
 msgstr ""
 
 #. translators: %s: note destination.
 #. translators: %s: board name.
-#: src/components/notes/NoteForm.jsx:143
-#: src/components/notes/NoteForm.jsx:149
+#: src/components/notes/NoteForm.jsx:144
+#: src/components/notes/NoteForm.jsx:150
 #, js-format
 msgid "Saving to: %s"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:152
+#: src/components/notes/NoteForm.jsx:153
 msgid "Saving to: a board"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:223
+#: src/components/notes/NoteForm.jsx:227
 msgid "A note can contain up to 20 images."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:237
+#: src/components/notes/NoteForm.jsx:241
 msgid "Enter an HTTP or HTTPS link without login details."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:241
+#: src/components/notes/NoteForm.jsx:245
 msgid "A note can contain up to 20 sources."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:259
+#: src/components/notes/NoteForm.jsx:263
 msgid "The saved note could not be opened."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:276
+#: src/components/notes/NoteForm.jsx:280
 msgid "Rejected capture reopened. Review your edits before saving."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:278
+#: src/components/notes/NoteForm.jsx:282
 msgid "The rejected capture could not be reopened."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:289
+#: src/components/notes/NoteForm.jsx:293
 msgid "Enter a valid source link, with no more than 20 sources."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:333
+#: src/components/notes/NoteForm.jsx:337
 msgid "The note changed. Your edits are still here. Compare the saved version below before trying again."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:335
+#: src/components/notes/NoteForm.jsx:339
 msgid "The save was not confirmed. Your capture is kept for retry."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:371
-#: src/components/notes/NoteForm.jsx:380
+#: src/components/notes/NoteForm.jsx:375
+#: src/components/notes/NoteForm.jsx:384
 msgid "Note content"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:373
+#: src/components/notes/NoteForm.jsx:377
 msgid "Type / after a space for category, links or agent instructions."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:424
+#: src/components/notes/NoteForm.jsx:428
 msgid "Images or screenshots"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:424
+#: src/components/notes/NoteForm.jsx:428
 msgid "Paste an image, or choose files up to 5 MiB each."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:463
+#: src/components/notes/NoteForm.jsx:467
 msgid "Organise and sources"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:465
+#: src/components/notes/NoteForm.jsx:469
 msgid "Organise, sources and instructions"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:466
+#: src/components/notes/NoteForm.jsx:470
 msgid "Optional. Without a title, the note is listed by its text."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:481
+#: src/components/notes/NoteForm.jsx:485
 #: src/components/task-detail/TaskDetailMetadata.jsx:46
 #: src/components/task-detail/TaskQuickField.jsx:62
 #: src/components/task-form/TaskGeneralFields.jsx:185
@@ -6662,62 +6666,62 @@ msgstr ""
 msgid "No category"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:489
+#: src/components/notes/NoteForm.jsx:493
 msgid "Source link"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:503
+#: src/components/notes/NoteForm.jsx:507
 #: src/components/rich-text/RichTaskDescriptionEditor.jsx:323
 msgid "Add link"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:560
+#: src/components/notes/NoteForm.jsx:564
 #: src/components/notes/NoteLinks.jsx:13
 msgid "Unlink"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:568
+#: src/components/notes/NoteForm.jsx:572
 #: src/components/notes/NoteSnapshot.jsx:46
 msgid "Instructions for an agent"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:569
+#: src/components/notes/NoteForm.jsx:573
 msgid "Instructions are kept separately. Saving does not run an agent."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:577
+#: src/components/notes/NoteForm.jsx:581
 msgid "For example: connect this with my article project and suggest related notes."
 msgstr ""
 
 #. translators: %s: note version number.
-#: src/components/notes/NoteForm.jsx:592
+#: src/components/notes/NoteForm.jsx:596
 #, js-format
 msgid "Current saved version · %s"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:597
+#: src/components/notes/NoteForm.jsx:601
 msgid "Your next save replaces title, content, category, sources and instructions. Compare all of them before keeping your edits."
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:605
+#: src/components/notes/NoteForm.jsx:609
 msgid "Keep my edits and use this version for the next save"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:616
+#: src/components/notes/NoteForm.jsx:620
 msgid "Saving to"
 msgstr ""
 
 #. translators: %s: board name.
-#: src/components/notes/NoteForm.jsx:635
+#: src/components/notes/NoteForm.jsx:639
 #, js-format
 msgid "Shared with %s"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:637
+#: src/components/notes/NoteForm.jsx:641
 msgid "Shared with a board"
 msgstr ""
 
-#: src/components/notes/NoteForm.jsx:647
+#: src/components/notes/NoteForm.jsx:651
 msgid "Retry capture"
 msgstr ""
 
@@ -6799,38 +6803,38 @@ msgstr ""
 msgid "Open note"
 msgstr ""
 
-#: src/components/notes/NoteListGroup.jsx:44
+#: src/components/notes/NoteListGroup.jsx:45
 msgid "These notes could not be loaded. Nothing was changed."
 msgstr ""
 
 #. translators: %d: number of notes from one source.
-#: src/components/notes/NoteListGroup.jsx:53
-#: src/components/notes/NoteSourceMove.jsx:46
+#: src/components/notes/NoteListGroup.jsx:54
+#: src/components/notes/NoteSourceMove.jsx:50
 #, js-format
 msgid "%d note"
 msgid_plural "%d notes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/notes/NoteListGroup.jsx:78
+#: src/components/notes/NoteListGroup.jsx:79
 msgid "These notes could not be loaded."
 msgstr ""
 
 #. translators: %d: number of notes shown.
-#: src/components/notes/NoteListGroup.jsx:98
+#: src/components/notes/NoteListGroup.jsx:99
 #, js-format
 msgid "These are the first %d. Search, or arrange by date, to find the others."
 msgstr ""
 
-#: src/components/notes/NoteListGroup.jsx:105
+#: src/components/notes/NoteListGroup.jsx:106
 msgid "Add a note to this source"
 msgstr ""
 
-#: src/components/notes/NoteListGroup.jsx:109
+#: src/components/notes/NoteListGroup.jsx:110
 msgid "Combine into one note"
 msgstr ""
 
-#: src/components/notes/NoteListGroup.jsx:112
+#: src/components/notes/NoteListGroup.jsx:113
 msgid "Open the source"
 msgstr ""
 
@@ -7011,7 +7015,7 @@ msgid "Category: %s"
 msgstr ""
 
 #: src/components/notes/NoteSnapshot.jsx:26
-#: src/components/notes/NoteSourceMove.jsx:40
+#: src/components/notes/NoteSourceMove.jsx:44
 msgid "Sources"
 msgstr ""
 
@@ -7034,24 +7038,28 @@ msgid "Open %s"
 msgstr ""
 
 #. translators: %s: title of the page or document the note is kept with.
-#: src/components/notes/NoteSourceMove.jsx:30
+#: src/components/notes/NoteSourceMove.jsx:34
 #, js-format
 msgid "Now kept with “%s”."
 msgstr ""
 
-#: src/components/notes/NoteSourceMove.jsx:36
+#: src/components/notes/NoteSourceMove.jsx:40
 msgid "Search sources"
 msgstr ""
 
-#: src/components/notes/NoteSourceMove.jsx:38
+#: src/components/notes/NoteSourceMove.jsx:42
 msgid "Sources could not be loaded."
 msgstr ""
 
-#: src/components/notes/NoteSourceMove.jsx:39
+#: src/components/notes/NoteSourceMove.jsx:43
 msgid "No other source found."
 msgstr ""
 
-#: src/components/notes/NoteSourceMove.jsx:54
+#: src/components/notes/NoteSourceMove.jsx:58
+msgid "Show more"
+msgstr ""
+
+#: src/components/notes/NoteSourceMove.jsx:59
 msgid "Keep on its own"
 msgstr ""
 

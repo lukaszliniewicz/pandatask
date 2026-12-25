@@ -36,17 +36,15 @@ final class NoteSourceGroup {
 	}
 
 	/**
-	 * Follow edited sources, unless the note was moved to another group.
+	 * Follow edited sources, unless someone chose the note's place by hand.
 	 *
 	 * @param array $note Stored note.
-	 * @param array $before Sources before the edit.
-	 * @param array $after Sources after the edit.
+	 * @param array $sources Sources after the edit.
 	 * @return array Changed note columns.
 	 */
-	public static function follow( array $note, array $before, array $after ): array {
-		$group = self::from_sources( $after );
-		$moved = (string) ( $note['source_key'] ?? '' ) !== self::from_sources( $before )['source_key'];
-		return $moved || self::of_note( $note ) === $group ? array() : $group;
+	public static function follow( array $note, array $sources ): array {
+		$group = self::from_sources( $sources );
+		return ! empty( $note['source_moved'] ) || self::of_note( $note ) === $group ? array() : $group;
 	}
 
 	/**

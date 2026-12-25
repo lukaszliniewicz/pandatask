@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { createPendingCaptureStore } from '../../../shared/notes/pending-captures.js';
 import { useConfig } from '../../context/ConfigContext';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { useNoteGroups, useNotes } from '../../hooks/useNotes';
+import { useNote, useNoteGroups, useNotes } from '../../hooks/useNotes';
 import { useCategories } from '../../hooks/useCategories';
 import { useUserBoards } from '../../hooks/useUserBoards';
 import Icon from '../Icon';
@@ -91,6 +91,9 @@ const NoteCollection = ( {
 	const list = useNotes( { ...paged, sort: bySource ? 'updated' : arrangement }, ! bySource );
 	const groups = useNoteGroups( paged, bySource );
 	const query = bySource ? groups : list;
+	// The selected note can lie inside a closed group.
+	const selected = useNote( bySource ? selectedNoteId : null );
+	const selectedSource = selected.data?.note.source_group?.key;
 	useEffect(() => {setPage(1);},[boardName,targetId,targetType]);
 	useEffect(() => {
 		if(query.data && !query.isFetching && Number(query.data.page)===page && page>Math.max(1,query.data.total_pages))setPage(Math.max(1,query.data.total_pages));
@@ -336,14 +339,26 @@ const NoteCollection = ( {
 							group={ { ...group, source, count, latest } }
 							filters={ filters }
 							selectedNoteId={ selectedNoteId }
+							holdsSelected={ source.key === selectedSource }
 							boardDisplayName={ boardDisplayName }
 							onOpen={ openNote }
-							onAdd={ ( chosen ) => setDialog( { create: true, keepWith: chosen } ) }
+							onAdd={ ( chosen ) =>
+								// A note can always join one with the same audience.
+								setDialog( {
+									create: true,
+									keepWith: chosen,
+									defaults: {
+										scope: chosen.latest.scope,
+										...( chosen.latest.scope === 'board' ? { board_name: chosen.latest.board_name } : {} ),
+									},
+								} )
+							}
 							onCombine={ ( chosen, notes ) =>
 								setDialog( {
 									create: true,
 									keepWith: chosen,
-									combined: {
+									defaults: {
+										combined: notes.length,
 										title: chosen.source.title,
 										content: combinedContent( notes ),
 										...combinedAudience( notes ),
@@ -397,7 +412,7 @@ const NoteCollection = ( {
 					initialCapture={ dialog.capture }
 					keepWith={ dialog.keepWith }
 					defaults={ {
-						...dialog.combined,
+						...dialog.defaults,
 						...( targetId
 							? {
 									references: [

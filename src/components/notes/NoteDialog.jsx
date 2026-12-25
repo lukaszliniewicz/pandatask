@@ -23,13 +23,14 @@ import Icon from '../Icon';
 import NoteHeading from './NoteHeading';
 import {useQueryClient} from '@tanstack/react-query';
 import {formatDateTimeWithZone} from '../../dateFormat.mjs';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { interpolateTextParts } from '../../utils.js';
 
-const NoteDialog=({noteId=null,initialCapture=null,defaults={},keepWith=null,onClose,onSaved,onShowSavedNote})=>{
+const NoteDialog=({noteId=null,initialCapture=null,defaults={},keepWith:chosenSource=null,onClose,onSaved,onShowSavedNote})=>{
   const {apiClient,currentUser}=useConfig();
   const queryClient=useQueryClient();
   const initialKind=initialCapture?.payload?.kind;
+  const keepWith=chosenSource || initialCapture?.payload?.keepWith || null;
   const [activeId,setActiveId]=useState(noteId || (initialKind==='assets'?initialCapture.payload.savedNoteId:['publish','action'].includes(initialKind)?initialCapture.payload.sourceNoteId:null));
   const [editing,setEditing]=useState(!activeId),[editNote,setEditNote]=useState(null);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[locked,setLocked]=useState(['publish','action'].includes(initialKind)?initialKind:null);
@@ -59,6 +60,15 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},keepWith=null,onC
   const keepTogether=async(saved)=>{
     if(!keepWith || saved.source_group?.key===keepWith.source.key)return true;
     try{await notesApi(apiClient).moveToSource(saved.id,saved.version,keepWith.latest.id);await refresh();return true;}catch{return false;}
+  };
+  const showSaved=async(saved,options)=>{
+    // Closing now would leave the note outside its group without a word.
+    setBusy(true);
+    const kept=await keepTogether(saved);
+    setBusy(false);
+    setAssetCapture(options?.capture || null);openNote(saved.id);setJustSaved(saved);
+    setNotice(!kept?__( 'The note is saved, but it is not grouped with the others from this source. You can move it from the note’s menu.', 'pandatask' ):saved.scope==='private'?__( 'Saved to notes only you can see.', 'pandatask' ):__( 'Saved to the board.', 'pandatask' ));
+    onSaved?.(saved);
   };
   const move=async(likeNoteId)=>{setMoving(false);await mutate('post',`notes/${note.id}/source`,{expected_version:note.version,like_note_id:likeNoteId});};
   const keepWithUrl=safeNoteSourceUrl(keepWith?.source.url);
@@ -93,12 +103,16 @@ const NoteDialog=({noteId=null,initialCapture=null,defaults={},keepWith=null,onC
     {activeId && !deletedId && query.isPending && <p role="status">{__( 'Opening note…', 'pandatask' )}</p>}
     {activeId && !deletedId && query.isError && <p className="pandat69-error" role="alert">{__( 'This note is unavailable. It may have been removed or your access may have changed.', 'pandatask' )}{' '}<button type="button" onClick={()=>query.refetch()}>{__( 'Try again', 'pandatask' )}</button></p>}
     {editing && note && (!note.can_edit || note.trashed_at) && <p role="alert">{__( 'This note can no longer be edited. Reload before continuing.', 'pandatask' )}</p>}
-    {keepWith && !activeId && <p className="pandat69-ui-field-hint">{defaults.content ? __( 'A draft made from the notes you keep from this source. They stay as they are; their images and files are not copied.', 'pandatask' ) : sprintf(
+    {keepWith && !activeId && <p className="pandat69-ui-field-hint">{defaults.combined ? sprintf(
+      /* translators: %d: number of notes put together. */
+      _n( 'A draft made from %d note. It stays as it is; its images and files are not copied.', 'A draft made from %d notes. They stay as they are; their images and files are not copied.', defaults.combined, 'pandatask' ),
+      defaults.combined
+    ) : sprintf(
       /* translators: %s: title of the page or document the note is about. */
       __( 'Kept with your notes from “%s”.', 'pandatask' ),
       keepWith.source.title
     )}</p>}
-    {editing && (!activeId || (note?.can_edit && !note.trashed_at)) && <NoteForm key={activeId || initialCapture?.captureId || 'new'} note={editNote} initialCapture={activeId?null:initialCapture} defaults={formDefaults} registerClose={registerClose} onSaved={async(saved,options)=>{const kept=await keepTogether(saved);setAssetCapture(options?.capture || null);openNote(saved.id);setJustSaved(saved);setNotice(!kept?__( 'The note is saved, but it is not grouped with the others from this source. You can move it from the note’s menu.', 'pandatask' ):saved.scope==='private'?__( 'Saved to notes only you can see.', 'pandatask' ):__( 'Saved to the board.', 'pandatask' ));onSaved?.(saved);}}/>}
+    {editing && (!activeId || (note?.can_edit && !note.trashed_at)) && <NoteForm key={activeId || initialCapture?.captureId || 'new'} note={editNote} initialCapture={activeId?null:initialCapture} defaults={formDefaults} registerClose={registerClose} keepWith={keepWith} onSaved={showSaved}/>}
     {note && !editing && <article className="pandat69-note-detail"><header><NoteHeading note={note} as="h2"/><p className="pandat69-ui-field-hint">{interpolateTextParts(
         note.trashed_at ? (
             /* translators: 1: note visibility or destination, 2: note version number, 3: date the note was moved to trash. */
