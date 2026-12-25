@@ -6,7 +6,7 @@ and voice notes without opening the task board. Pandatask's WordPress plugin is
 the backend. No separate Python backend or browser extension is needed.
 
 **Capture 0.5.0 with Pandatask 1.7.5+** uses ingest protocol 1 and database
-schema 1.0.34. Account pairing and native workstation acceptance remain
+schema 1.0.35. Account pairing and native workstation acceptance remain
 separate from the source checks and the bounded native focus/selection tests.
 The capture service also accepts optional capture titles, client names and task
 destinations; clients that do not send them see no change. A task capture goes
@@ -223,7 +223,7 @@ stored in the system vault and cleared from the form. Redirects are refused.
 No network plugin or companion theme is required for a standalone WordPress
 site. If your host applies its own REST route policy, ask its integrator to
 classify the Note and Capture routes in that policy before delivery. The
-complete surface is 25 route records and 26 method/path pairs, including
+complete surface is 27 route records and 28 method/path pairs, including
 audio content GET/HEAD and the five ingest routes.
 
 After installing the accepted plugin, reconnect long-lived MCP clients and

@@ -1,6 +1,6 @@
 <?php
 /**
- * Disposable-only acceptance of an upgrade from work schema 1.0.31 to 1.0.34.
+ * Disposable-only acceptance of an upgrade from work schema 1.0.31 to 1.0.35.
  *
  * This test deliberately removes a feature table and column. Never run it
  * against a real site: both the database name and environment guard are required.
@@ -36,7 +36,7 @@ $has_index = static function () use ( $wpdb, $entries_table ) {
     return (bool) $wpdb->get_var( "SHOW INDEX FROM {$entries_table} WHERE Key_name = 'work_area_id'" );
 };
 
-$assert( '1.0.34' === get_option( 'pandat69_db_version' ), 'Fixture must start on work schema 1.0.34.' );
+$assert( '1.0.35' === get_option( 'pandat69_db_version' ), 'Fixture must start on work schema 1.0.35.' );
 $assert( $has_column() && $has_index(), 'Current work-entry schema is incomplete before upgrade test.' );
 $assert( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $areas_table ) ) === $areas_table, 'Current work-area table missing.' );
 $initial_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$entries_table}" );
@@ -50,7 +50,7 @@ update_option( 'pandat69_db_version', '1.0.31' );
 $assert( '1.0.31' === get_option( 'pandat69_db_version' ), 'Could not pin the fixture to schema 1.0.31.' );
 
 DatabaseLifecycle::updateDbCheck();
-$assert( '1.0.34' === get_option( 'pandat69_db_version' ), 'Upgrade did not reach schema 1.0.34.' );
+$assert( '1.0.35' === get_option( 'pandat69_db_version' ), 'Upgrade did not reach schema 1.0.35.' );
 $assert( $has_column() && $has_index(), 'Upgrade did not restore the work-area column and index.' );
 $assert( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $areas_table ) ) === $areas_table, 'Upgrade did not create the work-area table.' );
 $assert( true === DatabaseLifecycle::verifySchema(), 'Post-upgrade schema verifier rejected the new schema.' );
@@ -85,4 +85,4 @@ if ( ! function_exists( 'wp_delete_user' ) ) {
 }
 wp_delete_user( $user_id );
 $assert( $initial_count === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$entries_table}" ), 'Upgrade fixture leaked a work entry.' );
-echo "Work-area upgrade 1.0.31 -> 1.0.34 passed: table, column, index, schema version, work insert and 420-second duration.\n";
+echo "Work-area upgrade 1.0.31 -> 1.0.35 passed: table, column, index, schema version, work insert and 420-second duration.\n";

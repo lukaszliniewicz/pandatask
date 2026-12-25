@@ -9,7 +9,7 @@ capture client for quick capture, and a native MCP endpoint so AI
 assistants and other clients can work with the same tasks over the site's
 REST API.
 
-**Version:** 1.9.15
+**Version:** 1.10.0
 **Licence:** GPL-3.0-or-later (see [LICENSE](LICENSE); third-party
 components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md))
 **Requirements:** WordPress 6.6 or later, PHP 8.2 or later (see

@@ -2,6 +2,7 @@ import type { ApiClient } from './client';
 import type {
 	Note,
 	NotePage,
+	NoteGroupPage,
 	NoteFilters,
 	NotePatch,
 	NoteActionRequest,
@@ -19,6 +20,11 @@ export const notesApi = ( client: ApiClient ) => ( {
 			params: filters,
 			...( signal ? { signal } : {} ),
 		} ),
+	groups: ( filters: NoteFilters, signal?: AbortSignal ) =>
+		client.get< NoteGroupPage >( 'notes/groups', {
+			params: filters,
+			...( signal ? { signal } : {} ),
+		} ),
 	get: ( id: number, signal?: AbortSignal ) =>
 		client.get< { note: Note } >(
 			`notes/${ id }`,
@@ -26,6 +32,21 @@ export const notesApi = ( client: ApiClient ) => ( {
 		),
 	update: ( id: number, patch: NotePatch ) =>
 		client.patch< { note: Note } >( `notes/${ id }`, patch ),
+	/**
+	 * Keep a note with the notes of another source; null leaves it on its own.
+	 * @param id
+	 * @param expectedVersion
+	 * @param likeNoteId      A note already in that group.
+	 */
+	moveToSource: (
+		id: number,
+		expectedVersion: number,
+		likeNoteId: number | null
+	) =>
+		client.post< { note: Note } >( `notes/${ id }/source`, {
+			expected_version: expectedVersion,
+			like_note_id: likeNoteId,
+		} ),
 	createTask: ( id: number, request: NoteActionRequest ) =>
 		client.post< NoteActionReceipt >( `notes/${ id }/actions`, request ),
 	export: ( id: number ) =>

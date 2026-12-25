@@ -98,6 +98,27 @@ final class NoteRouteHandler {
 	}
 
 	/**
+	 * List currently readable notes grouped by the text they come from.
+	 *
+	 * @param WP_REST_Request $request Request filters.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function list_groups( WP_REST_Request $request ) {
+		return $this->reply( $this->reader->list_groups( $request->get_query_params(), get_current_user_id() ) );
+	}
+
+	/**
+	 * Keep a note with another source, or on its own.
+	 *
+	 * @param WP_REST_Request $request Note identity, current version and a note of the group.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function move_to_source( WP_REST_Request $request ) {
+		$body = $this->body( $request );
+		return is_wp_error( $body ) ? $body : $this->reply( $this->writer->move_to_source( (int) $request['id'], $body, get_current_user_id() ) );
+	}
+
+	/**
 	 * Persist or replay a capture.
 	 *
 	 * @param WP_REST_Request $request Capture request.

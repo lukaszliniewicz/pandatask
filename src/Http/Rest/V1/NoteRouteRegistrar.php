@@ -7,6 +7,7 @@
 
 namespace Pandatask\Http\Rest\V1;
 
+use Pandatask\Domain\Note\NoteSourceGroup;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -49,6 +50,7 @@ final class NoteRouteRegistrar {
 				'GET'  => 'list_notes',
 				'POST' => 'capture',
 			),
+			'/notes/groups'                 => array( 'GET' => 'list_groups' ),
 			'/notes/(?P<id>\d+)'            => array(
 				'GET'    => 'get_note',
 				'PATCH'  => 'update_note',
@@ -62,6 +64,7 @@ final class NoteRouteRegistrar {
 			'/notes/(?P<id>\d+)/revisions'  => array( 'GET' => 'history' ),
 			'/notes/(?P<id>\d+)/revisions/(?P<version>\d+)' => array( 'GET' => 'revision' ),
 			'/notes/(?P<id>\d+)/revisions/(?P<version>\d+)/restore' => array( 'POST' => 'restore_revision' ),
+			'/notes/(?P<id>\d+)/source'     => array( 'POST' => 'move_to_source' ),
 			'/notes/(?P<id>\d+)/trash'      => array( 'POST' => 'trash' ),
 			'/notes/(?P<id>\d+)/restore'    => array( 'POST' => 'restore' ),
 		);
@@ -69,7 +72,8 @@ final class NoteRouteRegistrar {
 			$endpoints = array();
 			foreach ( $methods as $method => $callback ) {
 				$args = array();
-				if ( 'GET' === $method && '/notes' === $path ) {
+				$list = 'GET' === $method && in_array( $path, array( '/notes', '/notes/groups' ), true );
+				if ( $list ) {
 					$args = array(
 						'scope'       => array(
 							'type' => 'string',
@@ -94,9 +98,17 @@ final class NoteRouteRegistrar {
 							'enum' => array( 'project', 'task', 'note' ),
 						),
 						'unfiled'     => array( 'type' => 'boolean' ),
+						'source_key'  => array(
+							'type'    => 'string',
+							'pattern' => NoteSourceGroup::KEY_PATTERN,
+						),
+						'sort'        => array(
+							'type' => 'string',
+							'enum' => array( 'updated', 'newest', 'oldest', 'reading' ),
+						),
 					);
 				}
-				if ( 'GET' === $method && ( '/notes' === $path || str_ends_with( $path, '/revisions' ) ) ) {
+				if ( $list || ( 'GET' === $method && str_ends_with( $path, '/revisions' ) ) ) {
 					$args['page']     = $id;
 					$args['per_page'] = array(
 						'type'    => 'integer',

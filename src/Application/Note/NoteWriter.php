@@ -9,6 +9,7 @@ namespace Pandatask\Application\Note;
 
 use Pandatask\Application\Security\NoteAccessPolicy;
 use Pandatask\Domain\Note\NoteInput;
+use Pandatask\Domain\Note\NoteSourceGroup;
 use Pandatask\Infrastructure\Persistence\DatabaseContext;
 use Pandatask\Infrastructure\Persistence\NoteRepository;
 use Pandatask\Infrastructure\Persistence\NoteAssetRepository;
@@ -200,6 +201,7 @@ final class NoteWriter {
 						if ( ! $repo->replace_sources( $id, $normalized['sources'] ) ) {
 							return NoteRepository::storage_error();
 						}
+						$fields += NoteSourceGroup::follow( $locked, $normalized['sources'] );
 					}
 					return array(
 						'fields'  => $fields,
@@ -438,7 +440,7 @@ final class NoteWriter {
 								'instructions'   => $old['instructions'],
 								'format_version' => 1,
 								'category_id'    => $category,
-							),
+							) + NoteSourceGroup::follow( $locked, $sources ),
 							'changed' => true,
 						);
 					}
@@ -476,6 +478,64 @@ final class NoteWriter {
 				return array(
 					'fields'  => array( 'trashed_at' => $trashed ? current_time( 'mysql', true ) : null ),
 					'changed' => $already !== $trashed,
+				);
+			}
+		);
+	}
+
+	/**
+	 * Keep a note with the notes from another source, or on its own.
+	 *
+	 * Its own sources stay as they were captured. The group is named by a note
+	 * already in it, so only a group the actor can see can be chosen. A board
+	 * note joins notes on its own board only: the name of a group comes from
+	 * its notes, and a private one must not show there.
+	 *
+	 * @param int   $id Id.
+	 * @param array $input Input.
+	 * @param int   $actor Actor.
+	 * @return array|WP_Error Result.
+	 */
+	public function move_to_source( int $id, array $input, int $actor ): array|WP_Error {
+		$version = $this->expected_version( $input );
+		if ( is_wp_error( $version ) ) {
+			return $version;
+		}
+		$origin = $this->origin( $input );
+		if ( is_wp_error( $origin ) ) {
+			return $origin;
+		}
+		if ( ! array_key_exists( 'like_note_id', $input ) || array_diff( array_keys( $input ), array( 'expected_version', 'origin', 'like_note_id' ) ) || ( null !== $input['like_note_id'] && ! NoteInput::positive_id( $input['like_note_id'] ) ) ) {
+			return NoteInput::invalid( 'like_note_id' );
+		}
+		$group = NoteSourceGroup::NONE;
+		$like  = null;
+		if ( null !== $input['like_note_id'] ) {
+			$like = $this->repository->find_note( (int) $input['like_note_id'] );
+			if ( NoteRepository::query_failed() ) {
+				return NoteRepository::storage_error();
+			}
+			if ( null === $like || ! $this->policy->can_read_note( $like, $actor ) || '' === NoteSourceGroup::of_note( $like )['source_key'] ) {
+				return NoteInput::invalid( 'like_note_id' );
+			}
+			$group = NoteSourceGroup::of_note( $like );
+		}
+		return $this->change(
+			$id,
+			$version,
+			$actor,
+			$origin,
+			'source_moved',
+			static function ( NoteRepository $repo, array $locked ) use ( $group, $like ): array|WP_Error {
+				if ( null !== $locked['trashed_at'] ) {
+					return NoteInput::invalid( 'id' );
+				}
+				if ( null !== $like && 'board' === $locked['scope'] && ( 'board' !== $like['scope'] || $like['board_name'] !== $locked['board_name'] ) ) {
+					return NoteInput::invalid( 'like_note_id' );
+				}
+				return array(
+					'fields'  => $group + array( 'source_moved' => 1 ),
+					'changed' => empty( $locked['source_moved'] ) || NoteSourceGroup::of_note( $locked ) !== $group,
 				);
 			}
 		);
@@ -524,7 +584,7 @@ final class NoteWriter {
 				DatabaseContext::rollback();
 				return is_wp_error( $result ) ? $result : NoteRepository::storage_error();
 			}
-			if ( array_diff( array_keys( $result['fields'] ), array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at' ) ) ) {
+			if ( array_diff( array_keys( $result['fields'] ), array( 'title', 'content', 'content_text', 'instructions', 'format_version', 'category_id', 'trashed_at', 'source_key', 'source_title', 'source_url', 'source_moved' ) ) ) {
 				DatabaseContext::rollback();
 				return NoteInput::invalid( 'fields' );
 			}
@@ -532,10 +592,10 @@ final class NoteWriter {
 				DatabaseContext::rollback();
 				return NoteInput::invalid( 'format_version' );
 			}
-			// Versions count content edits only. Trash and restore change
-			// only the note row: no version bump and no revision row, so
-			// existing revisions stay immutable (I-15).
-			$counts_as_version = ! in_array( $event, array( 'trashed', 'restored' ), true );
+			// Versions count content edits only. Trash, restore and a move to
+			// another source change only the note row: no version bump and no
+			// revision row, so existing revisions stay immutable (I-15).
+			$counts_as_version = ! in_array( $event, array( 'trashed', 'restored', 'source_moved' ), true );
 			if ( $result['changed'] && ( ! $this->repository->update_note( $id, $result['fields'], $actor, $counts_as_version ) || ( $counts_as_version && ! $this->repository->record_revision( $id, $actor, $origin, $event ) ) ) ) {
 				DatabaseContext::rollback();
 				return NoteRepository::storage_error();

@@ -214,6 +214,52 @@
 	line-clamp: 3;
 }
 
+/* The passage behind a remark, set off like a quotation in the note itself. */
+.pandat69-note-list-quote {
+	display: -webkit-box;
+	overflow: hidden;
+	padding-inline-start: 12px;
+	color: var(--pandatask-secondary);
+	border-inline-start: 2px solid var(--pandatask-border);
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+/* Notes from one text: one row, then the notes under its title. */
+.pandat69-note-group {
+
+	> .pandat69-note-list-button > .pandat69-note-list-title {
+		display: flex;
+		gap: 8px;
+		align-items: flex-start;
+
+		> svg {
+			flex: none;
+			margin-block-start: 1px;
+		}
+	}
+
+	> .pandat69-note-list-button > small {
+		padding-inline-start: 26px;
+	}
+}
+
+.pandat69-note-group-notes {
+	padding-inline-start: 26px;
+
+	&[hidden] {
+		display: none;
+	}
+
+	> .pandat69-note-actions {
+		gap: 18px;
+		margin-block: 12px 18px;
+		padding-inline-start: 12px;
+	}
+}
+
 .pandat69-note-list-excerpt,
 .pandat69-note-list small {
 	color: var(--pandatask-secondary);
