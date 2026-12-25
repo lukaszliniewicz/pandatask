@@ -187,7 +187,7 @@ stored in the system vault and cleared from the form. Redirects are refused.
 No network plugin or companion theme is required for a standalone WordPress
 site. If your host applies its own REST route policy, ask its integrator to
 classify the Note and Capture routes in that policy before delivery. The
-complete surface is 25 route records and 26 method/path pairs, including
+complete surface is 27 route records and 28 method/path pairs, including
 audio content GET/HEAD and the five ingest routes.
 
 After installing the accepted plugin, reconnect long-lived MCP clients and
