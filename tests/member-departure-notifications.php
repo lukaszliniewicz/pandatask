@@ -165,7 +165,13 @@ namespace {
 		$GLOBALS['np_mail'][] = compact( 'to', 'subject', 'message', 'headers' );
 		return true;
 	}
-	function apply_filters( $hook, $value ) { unset( $hook ); return $value; }
+	function apply_filters( $hook, $value, ...$args ) {
+		// The site answers for one account only, and is asked with the account's number.
+		if ( 'pandatask_account_receives_email' === $hook ) {
+			return $value && array( $GLOBALS['np_mail_held_for'] ?? 0 ) !== $args;
+		}
+		return $value;
+	}
 	function add_query_arg( $args, $url = '' ) {
 		if ( is_array( $args ) ) {
 			return $url . ( false === strpos( (string) $url, '?' ) ? '?' : '&' ) . http_build_query( $args );
@@ -371,6 +377,26 @@ namespace {
 	} catch ( Throwable $error ) {
 		$assert( false, 'Missed deadline check threw: ' . $error->getMessage() );
 	}
+
+	// A site holds email back for one account: nobody else is affected, the notification in the site stays,
+	// and the reminder is settled instead of being tried again as a failure.
+	$GLOBALS['np_mail_held_for'] = 9;
+	foreach ( array( 'checkApproachingDeadlines' => array( 44, 'np_marked_approaching' ), 'checkMissedDeadlines' => array( 45, 'np_marked_missed' ) ) as $check => list( $held_task_id, $marked ) ) {
+		$held_task                         = 44 === $held_task_id ? $task( 44 ) : $task_45;
+		$GLOBALS['np_deadline_tasks']      = array( $held_task_id => $held_task );
+		$GLOBALS['np_deadline_recipients'] = array( $held_task_id => array( 7, 9 ) );
+		$GLOBALS['np_mail']                = array();
+		$GLOBALS['np_bp_notifications']    = array();
+		$GLOBALS[ $marked ]                = array();
+		$stats                             = DeadlineNotificationHandler::$check();
+		$assert( array( 'user7@example.test' ) === $mail_to(), $check . ': an account whose email is held back must get none; got ' . json_encode( $mail_to() ) . '.' );
+		$assert( 0 === $stats['email_failures'], $check . ': an email held back on purpose is not a failure.' );
+		$assert( array( array( $held_task_id, $held_task->deadline ) ) === $GLOBALS[ $marked ], $check . ': the reminder is settled, so it is not tried again.' );
+		if ( 44 === $held_task_id ) {
+			$assert( array( 7, 9 ) === $bp_recipients( 'task_deadline' ), 'The notification inside the site is not affected by held email.' );
+		}
+	}
+	unset( $GLOBALS['np_mail_held_for'] );
 
 	// 4. Existing BuddyPress task notifications are redacted for a former reader.
 	$GLOBALS['np_tasks'][46]      = $task( 46 );

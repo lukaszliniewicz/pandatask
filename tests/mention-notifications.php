@@ -64,6 +64,7 @@ namespace {
 	}
 	function get_userdata( $user_id ) {
 		return (object) array(
+			'ID'           => (int) $user_id,
 			'display_name' => 'User ' . (int) $user_id,
 			'user_email'   => 'user' . (int) $user_id . '@example.test',
 		);

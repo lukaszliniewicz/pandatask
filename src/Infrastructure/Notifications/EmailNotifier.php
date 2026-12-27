@@ -112,7 +112,7 @@ class EmailNotifier {
                             ($task_url ? '<p><a href="' . esc_url($task_url) . '" style="background-color: #384D68; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; display: inline-block;">' . esc_html($button_text) . '</a></p>' : '') .
                             '<p>' . esc_html($regards) . '<br>' . esc_html($site_name) . '</p>';
             
-            self::send_email($user->user_email, $subject, $text_message, $html_message);
+			self::send_email( $user, $subject, $text_message, $html_message );
         }
     }
     
@@ -217,7 +217,7 @@ class EmailNotifier {
                             ($task_url ? '<p><a href="' . esc_url($task_url) . '" style="background-color: #384D68; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; display: inline-block;">' . esc_html($button_text) . '</a></p>' : '') .
                             '<p>' . esc_html($regards) . '<br>' . esc_html($site_name) . '</p>';
             
-            self::send_email($user->user_email, $subject, $text_message, $html_message);
+			self::send_email( $user, $subject, $text_message, $html_message );
         }
     }
     
@@ -280,7 +280,7 @@ class EmailNotifier {
                         ($task_url ? '<p><a href="' . esc_url($task_url) . '" style="background-color: #384D68; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; display: inline-block;">' . esc_html($button_text) . '</a></p>' : '') .
                         '<p>' . esc_html($regards) . '<br>' . esc_html($site_name) . '</p>';
 
-        return self::send_email($user->user_email, $subject, $text_message, $html_message);
+		return self::send_email( $user, $subject, $text_message, $html_message );
     }
     
     /**
@@ -423,7 +423,7 @@ class EmailNotifier {
                             ($task_url ? '<p><a href="' . esc_url($task_url) . '" style="background-color: #384D68; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; display: inline-block;">' . esc_html($button_text) . '</a></p>' : '') .
                             '<p>' . esc_html($regards) . '<br>' . esc_html($site_name) . '</p>';
             
-            self::send_email($user->user_email, $subject, $text_message, $html_message);
+			self::send_email( $user, $subject, $text_message, $html_message );
 			$sent_user_ids[] = (int) $user_id;
         }
 
@@ -454,10 +454,29 @@ class EmailNotifier {
         return isset($labels[$field_key]) ? $labels[$field_key] : ucfirst(str_replace('_', ' ', $field_key));
     }
     
-    /**
-     * Helper function to send email with both HTML and plain text versions
-     */
-    private static function send_email($to, $subject, $text_message, $html_message) {
+	/**
+	 * Sends one email to an account, with both HTML and plain text versions.
+	 *
+	 * A site can hold email back for an account, for example while it is suspended. Such an email counts as
+	 * dealt with, so the deadline jobs do not try it again or report it as a failure.
+	 *
+	 * @param \WP_User $user         The account the email is for.
+	 * @param string   $subject      The subject.
+	 * @param string   $text_message The plain text version.
+	 * @param string   $html_message The HTML version.
+	 * @return bool Whether the email was sent or held back on purpose.
+	 */
+	private static function send_email( $user, $subject, $text_message, $html_message ) {
+		/**
+		 * Filters whether an account gets email from Pandatask. Notifications inside the site are not affected.
+		 *
+		 * @param bool $receives Whether the email goes out.
+		 * @param int  $user_id  The account the email is for.
+		 */
+		if ( ! apply_filters( 'pandatask_account_receives_email', true, (int) $user->ID ) ) {
+			return true;
+		}
+
         $admin_email = get_option('admin_email');
         $site_name = get_bloginfo('name');
         
@@ -476,7 +495,7 @@ class EmailNotifier {
         
         // Send email with error handling
         try {
-            $result = wp_mail($to, $subject, $message, $headers);
+			$result = wp_mail( $user->user_email, $subject, $message, $headers );
             return $result;
         } catch (Exception $e) {
             // error_log('Pandatask email error: ' . $e->getMessage());
@@ -581,7 +600,7 @@ class EmailNotifier {
                         ($task_url ? '<p><a href="' . esc_url($task_url) . '" style="background-color: #384D68; color: white; padding: 10px 15px; text-decoration: none; border-radius: 4px; display: inline-block;">' . esc_html($button_text) . '</a></p>' : '') .
                         '<p>' . esc_html($regards) . '<br>' . esc_html($site_name) . '</p>';
 
-        return self::send_email($user->user_email, $subject, $text_message, $html_message);
+		return self::send_email( $user, $subject, $text_message, $html_message );
     }    
     /**
      * Helper function to try and find a URL for the task board
@@ -725,7 +744,7 @@ class EmailNotifier {
             $text_message = $greeting . "\n\n" . $text_message_body;
             $html_message = '<p>' . esc_html($greeting) . '</p>' . $html_message_body;
 
-            self::send_email($user->user_email, $subject, $text_message, $html_message);
+			self::send_email( $user, $subject, $text_message, $html_message );
         }
     }
 
@@ -806,7 +825,7 @@ class EmailNotifier {
 						( '' !== $board_url ? '<p><a href="' . esc_url( $board_url ) . '">' . esc_html__( 'Open the group\'s tasks', 'pandatask' ) . '</a></p>' : '' ) .
 						'<p>' . esc_html( $regards ) . '<br>' . esc_html( $site_name ) . '</p>';
 
-		return self::send_email( $user->user_email, $subject, implode( "\n", $text_parts ), $html_message );
+		return self::send_email( $user, $subject, implode( "\n", $text_parts ), $html_message );
 	}
 
 	/**
