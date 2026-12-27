@@ -41,6 +41,7 @@ namespace {
     function home_url() { return 'https://example.test'; }
     function get_userdata( $user_id ) {
         return (object) array(
+            'ID'           => (int) $user_id,
             'display_name' => 99 === (int) $user_id ? 'Assigning Person' : 'Assigned Person',
             'user_email'   => 'person@example.test',
         );

@@ -1135,7 +1135,7 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:107
 #: src/Infrastructure/Notifications/EmailNotifier.php:277
 #: src/Infrastructure/Notifications/EmailNotifier.php:440
-#: src/Infrastructure/Notifications/EmailNotifier.php:577
+#: src/Infrastructure/Notifications/EmailNotifier.php:596
 #: src/components/task-detail/taskDetailFormatters.jsx:11
 #: src/components/task-form/TaskGeneralFields.jsx:132
 msgid "Status"
@@ -1323,13 +1323,13 @@ msgstr ""
 
 #: src/Application/Notification/GroupMemberTaskNoticeService.php:123
 #: src/Infrastructure/Notifications/BuddyPressNotifier.php:327
-#: src/Infrastructure/Notifications/EmailNotifier.php:745
+#: src/Infrastructure/Notifications/EmailNotifier.php:764
 msgid "A member"
 msgstr ""
 
 #: src/Application/Notification/GroupMemberTaskNoticeService.php:127
 #: src/Infrastructure/Notifications/BuddyPressNotifier.php:328
-#: src/Infrastructure/Notifications/EmailNotifier.php:746
+#: src/Infrastructure/Notifications/EmailNotifier.php:765
 msgid "the group"
 msgstr ""
 
@@ -1693,7 +1693,7 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:213
 #: src/Infrastructure/Notifications/EmailNotifier.php:275
 #: src/Infrastructure/Notifications/EmailNotifier.php:419
-#: src/Infrastructure/Notifications/EmailNotifier.php:575
+#: src/Infrastructure/Notifications/EmailNotifier.php:594
 #: src/components/gantt/GanttTimeline.jsx:49
 #: src/components/notes/NoteReferencePicker.jsx:71
 #: src/components/work/WorkAllocationRow.jsx:46
@@ -3859,8 +3859,8 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:53
 #: src/Infrastructure/Notifications/EmailNotifier.php:162
 #: src/Infrastructure/Notifications/EmailNotifier.php:247
-#: src/Infrastructure/Notifications/EmailNotifier.php:518
-#: src/Infrastructure/Notifications/EmailNotifier.php:622
+#: src/Infrastructure/Notifications/EmailNotifier.php:537
+#: src/Infrastructure/Notifications/EmailNotifier.php:641
 msgid "See task"
 msgstr ""
 
@@ -3871,9 +3871,9 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:186
 #: src/Infrastructure/Notifications/EmailNotifier.php:254
 #: src/Infrastructure/Notifications/EmailNotifier.php:390
-#: src/Infrastructure/Notifications/EmailNotifier.php:525
-#: src/Infrastructure/Notifications/EmailNotifier.php:724
-#: src/Infrastructure/Notifications/EmailNotifier.php:783
+#: src/Infrastructure/Notifications/EmailNotifier.php:544
+#: src/Infrastructure/Notifications/EmailNotifier.php:743
+#: src/Infrastructure/Notifications/EmailNotifier.php:802
 #, php-format
 msgid "Hello %s,"
 msgstr ""
@@ -3883,7 +3883,7 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:69
 #: src/Infrastructure/Notifications/EmailNotifier.php:189
 #: src/Infrastructure/Notifications/EmailNotifier.php:394
-#: src/Infrastructure/Notifications/EmailNotifier.php:542
+#: src/Infrastructure/Notifications/EmailNotifier.php:561
 #, php-format
 msgid "Task: %s"
 msgstr ""
@@ -3898,7 +3898,7 @@ msgstr ""
 #. translators: %s: Task status (e.g., "Pending", "In progress").
 #. translators: %s: Task status
 #: src/Infrastructure/Notifications/EmailNotifier.php:75
-#: src/Infrastructure/Notifications/EmailNotifier.php:546
+#: src/Infrastructure/Notifications/EmailNotifier.php:565
 #, php-format
 msgid "Status: %s"
 msgstr ""
@@ -3907,7 +3907,7 @@ msgstr ""
 #. translators: %s: Task priority
 #. translators: %s: priority level.
 #: src/Infrastructure/Notifications/EmailNotifier.php:77
-#: src/Infrastructure/Notifications/EmailNotifier.php:548
+#: src/Infrastructure/Notifications/EmailNotifier.php:567
 #: src/components/TaskMetaLabels.jsx:19
 #, php-format,js-format
 msgid "Priority: %s"
@@ -3916,7 +3916,7 @@ msgstr ""
 #. translators: %s: Task deadline string (e.g., "YYYY-MM-DD" or "No deadline").
 #. translators: %s: Task deadline date
 #: src/Infrastructure/Notifications/EmailNotifier.php:79
-#: src/Infrastructure/Notifications/EmailNotifier.php:544
+#: src/Infrastructure/Notifications/EmailNotifier.php:563
 #, php-format
 msgid "Deadline: %s"
 msgstr ""
@@ -3929,7 +3929,7 @@ msgid "No deadline"
 msgstr ""
 
 #: src/Infrastructure/Notifications/EmailNotifier.php:80
-#: src/Infrastructure/Notifications/EmailNotifier.php:550
+#: src/Infrastructure/Notifications/EmailNotifier.php:569
 msgid "Please login to view the task details and update its status as needed."
 msgstr ""
 
@@ -3939,8 +3939,8 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:195
 #: src/Infrastructure/Notifications/EmailNotifier.php:260
 #: src/Infrastructure/Notifications/EmailNotifier.php:401
-#: src/Infrastructure/Notifications/EmailNotifier.php:554
-#: src/Infrastructure/Notifications/EmailNotifier.php:700
+#: src/Infrastructure/Notifications/EmailNotifier.php:573
+#: src/Infrastructure/Notifications/EmailNotifier.php:719
 #: src/components/work/WorkEntryTimeline.jsx:122
 #, php-format,js-format
 msgid "%1$s: %2$s"
@@ -3950,9 +3950,9 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:197
 #: src/Infrastructure/Notifications/EmailNotifier.php:261
 #: src/Infrastructure/Notifications/EmailNotifier.php:403
-#: src/Infrastructure/Notifications/EmailNotifier.php:556
-#: src/Infrastructure/Notifications/EmailNotifier.php:701
-#: src/Infrastructure/Notifications/EmailNotifier.php:784
+#: src/Infrastructure/Notifications/EmailNotifier.php:575
+#: src/Infrastructure/Notifications/EmailNotifier.php:720
+#: src/Infrastructure/Notifications/EmailNotifier.php:803
 msgid "Regards,"
 msgstr ""
 
@@ -3970,7 +3970,7 @@ msgstr ""
 
 #: src/Infrastructure/Notifications/EmailNotifier.php:108
 #: src/Infrastructure/Notifications/EmailNotifier.php:442
-#: src/Infrastructure/Notifications/EmailNotifier.php:578
+#: src/Infrastructure/Notifications/EmailNotifier.php:597
 #: src/components/task-detail/taskDetailFormatters.jsx:13
 #: src/components/task-detail/TaskDetailMetadata.jsx:41
 #: src/components/task-form/TaskGeneralFields.jsx:147
@@ -3980,7 +3980,7 @@ msgstr ""
 #: src/Infrastructure/Notifications/EmailNotifier.php:109
 #: src/Infrastructure/Notifications/EmailNotifier.php:276
 #: src/Infrastructure/Notifications/EmailNotifier.php:441
-#: src/Infrastructure/Notifications/EmailNotifier.php:576
+#: src/Infrastructure/Notifications/EmailNotifier.php:595
 #: src/components/CompactTaskItem.jsx:102
 #: src/components/KanbanCard.jsx:135
 #: src/components/ProjectForm.jsx:115
@@ -3994,7 +3994,7 @@ msgstr ""
 #. translators: Fallback name if the user who commented cannot be found.
 #: src/Infrastructure/Notifications/EmailNotifier.php:145
 #: src/Infrastructure/Notifications/EmailNotifier.php:352
-#: src/Infrastructure/Notifications/EmailNotifier.php:619
+#: src/Infrastructure/Notifications/EmailNotifier.php:638
 msgid "A user"
 msgstr ""
 
@@ -4124,13 +4124,13 @@ msgid "Supervisor"
 msgstr ""
 
 #. translators: %s: Site name
-#: src/Infrastructure/Notifications/EmailNotifier.php:521
+#: src/Infrastructure/Notifications/EmailNotifier.php:540
 #, php-format
 msgid "Deadline approaching for task on %s"
 msgstr ""
 
 #. translators: %1$s: Task name, %2$d: Number of days.
-#: src/Infrastructure/Notifications/EmailNotifier.php:529
+#: src/Infrastructure/Notifications/EmailNotifier.php:548
 #, php-format
 msgid "The deadline for task \"%1$s\" is approaching (%2$d day remaining)."
 msgid_plural "The deadline for task \"%1$s\" is approaching (%2$d days remaining)."
@@ -4138,14 +4138,14 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: Task name
-#: src/Infrastructure/Notifications/EmailNotifier.php:625
+#: src/Infrastructure/Notifications/EmailNotifier.php:644
 #, php-format
 msgid "Task updated: %s"
 msgstr ""
 
 #. translators: %d: Number of checklist items checked.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:639
+#: src/Infrastructure/Notifications/EmailNotifier.php:658
 #: src/components/task-detail/taskDetailFormatters.jsx:91
 #, php-format,js-format
 msgid "checked %d item"
@@ -4155,7 +4155,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items unchecked.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:643
+#: src/Infrastructure/Notifications/EmailNotifier.php:662
 #: src/components/task-detail/taskDetailFormatters.jsx:95
 #, php-format,js-format
 msgid "unchecked %d item"
@@ -4165,7 +4165,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items added.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:647
+#: src/Infrastructure/Notifications/EmailNotifier.php:666
 #: src/components/task-detail/taskDetailFormatters.jsx:99
 #, php-format,js-format
 msgid "added %d item"
@@ -4175,7 +4175,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items removed.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:651
+#: src/Infrastructure/Notifications/EmailNotifier.php:670
 #: src/components/task-detail/taskDetailFormatters.jsx:103
 #, php-format,js-format
 msgid "removed %d item"
@@ -4185,7 +4185,7 @@ msgstr[1] ""
 
 #. translators: %d: Number of checklist items edited.
 #. translators: %d: number of checklist items.
-#: src/Infrastructure/Notifications/EmailNotifier.php:655
+#: src/Infrastructure/Notifications/EmailNotifier.php:674
 #: src/components/task-detail/taskDetailFormatters.jsx:107
 #, php-format,js-format
 msgid "edited %d item"
@@ -4194,89 +4194,89 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: Net effect of a burst of checklist saves, for example "checked 7 items, unchecked 3".
-#: src/Infrastructure/Notifications/EmailNotifier.php:659
+#: src/Infrastructure/Notifications/EmailNotifier.php:678
 #, php-format
 msgid "Checklist was updated: %s."
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:661
+#: src/Infrastructure/Notifications/EmailNotifier.php:680
 msgid "Checklist was updated."
 msgstr ""
 
 #. translators: %1$s: Field label (e.g., Assignee), %2$s: Name(s) of users added.
-#: src/Infrastructure/Notifications/EmailNotifier.php:666
+#: src/Infrastructure/Notifications/EmailNotifier.php:685
 #, php-format
 msgid "%1$s Added: %2$s"
 msgstr ""
 
 #. translators: %1$s: Field label (e.g., Assignee), %2$s: Name(s) of users removed.
-#: src/Infrastructure/Notifications/EmailNotifier.php:670
+#: src/Infrastructure/Notifications/EmailNotifier.php:689
 #, php-format
 msgid "%1$s Removed: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:672
-#: src/Infrastructure/Notifications/EmailNotifier.php:673
+#: src/Infrastructure/Notifications/EmailNotifier.php:691
+#: src/Infrastructure/Notifications/EmailNotifier.php:692
 msgid "not set"
 msgstr ""
 
 #. translators: %1$s: Field label, %2$s: Old value, %3$s: New value.
-#: src/Infrastructure/Notifications/EmailNotifier.php:679
+#: src/Infrastructure/Notifications/EmailNotifier.php:698
 #, php-format
 msgid "%1$s was changed from \"%2$s\" to \"%3$s\"."
 msgstr ""
 
 #. translators: %s: Comment text
-#: src/Infrastructure/Notifications/EmailNotifier.php:693
-#: src/Infrastructure/Notifications/EmailNotifier.php:694
+#: src/Infrastructure/Notifications/EmailNotifier.php:712
+#: src/Infrastructure/Notifications/EmailNotifier.php:713
 msgid "Comment:"
 msgstr ""
 
 #. translators: %1$s: Actor name, %2$s: Task name
-#: src/Infrastructure/Notifications/EmailNotifier.php:698
+#: src/Infrastructure/Notifications/EmailNotifier.php:717
 #, php-format
 msgid "%1$s has updated the following details for task \"%2$s\":"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:699
+#: src/Infrastructure/Notifications/EmailNotifier.php:718
 msgid "Please review the changes."
 msgstr ""
 
 #. translators: %s: Member display name.
-#: src/Infrastructure/Notifications/EmailNotifier.php:753
+#: src/Infrastructure/Notifications/EmailNotifier.php:772
 #, php-format
 msgid "Open tasks still assigned to %s"
 msgstr ""
 
 #. translators: 1: Member display name, 2: Group name.
-#: src/Infrastructure/Notifications/EmailNotifier.php:755
+#: src/Infrastructure/Notifications/EmailNotifier.php:774
 #, php-format
 msgid "%1$s is no longer a member of %2$s. These open tasks are still assigned to them:"
 msgstr ""
 
 #. translators: 1: Task name, 2: Task URL.
-#: src/Infrastructure/Notifications/EmailNotifier.php:764
+#: src/Infrastructure/Notifications/EmailNotifier.php:783
 #, php-format
 msgid "- %1$s: %2$s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:775
+#: src/Infrastructure/Notifications/EmailNotifier.php:794
 msgid "One more open task is not listed."
 msgstr ""
 
 #. translators: %d: Number of remaining open tasks.
-#: src/Infrastructure/Notifications/EmailNotifier.php:778
+#: src/Infrastructure/Notifications/EmailNotifier.php:797
 #, php-format
 msgid "%d more open tasks are not listed."
 msgstr ""
 
 #. translators: %s: Group tasks URL.
-#: src/Infrastructure/Notifications/EmailNotifier.php:796
+#: src/Infrastructure/Notifications/EmailNotifier.php:815
 #, php-format
 msgid "Open the group's tasks: %s"
 msgstr ""
 
-#: src/Infrastructure/Notifications/EmailNotifier.php:806
+#: src/Infrastructure/Notifications/EmailNotifier.php:825
 msgid "Open the group's tasks"
 msgstr ""
 
